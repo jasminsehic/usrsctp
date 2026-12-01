@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   Fuzzing:
@@ -45,7 +45,7 @@ jobs:
           if-no-files-found: warn
 
   FullFuzzAudit:
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci/buildbot-validation' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/ci/buildbot-validation' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
