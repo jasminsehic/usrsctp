@@ -899,20 +899,19 @@ m_dup1(struct mbuf *m, int off, int len, int wait)
 		copyhdr = 1;
 	else
 		copyhdr = 0;
-	if (len >= MINCLSIZE) {
-		if (copyhdr == 1) {
-			m_clget(n, wait); /* TODO: include code for copying the header */
-			m_dup_pkthdr(n, m, wait);
-		} else
-			m_clget(n, wait);
-	} else {
-		if (copyhdr == 1)
-			n = m_gethdr(wait, m->m_type);
-		else
-			n = m_get(wait, m->m_type);
-	}
+	if (copyhdr == 1)
+		n = m_gethdr(wait, m->m_type);
+	else
+		n = m_get(wait, m->m_type);
 	if (!n)
 		return NULL; /* ENOBUFS */
+	if (len >= MINCLSIZE) {
+		m_clget(n, wait);
+		if ((n->m_flags & M_EXT) == 0) {
+			m_free(n);
+			return NULL; /* ENOBUFS */
+		}
+	}
 
 	if (copyhdr && !m_dup_pkthdr(n, m, wait)) {
 		m_free(n);
@@ -1039,14 +1038,18 @@ m_pulldown(struct mbuf *m, int off, int len, int *offp)
 	 * now, we need to do the hard way.  don't m_copy as there's no room
 	 * on both end.
 	 */
-	if (len > MLEN)
-		m_clget(o, M_NOWAIT);
-		/* o = m_getcl(M_NOWAIT, m->m_type, 0);*/
-	else
-		o = m_get(M_NOWAIT, m->m_type);
+	o = m_get(M_NOWAIT, m->m_type);
 	if (!o) {
 		m_freem(m);
 		return NULL;    /* ENOBUFS */
+	}
+	if (len > MLEN) {
+		m_clget(o, M_NOWAIT);
+		if ((o->m_flags & M_EXT) == 0) {
+			m_free(o);
+			m_freem(m);
+			return NULL;    /* ENOBUFS */
+		}
 	}
 	/* get hlen from <n, off> into <o, 0> */
 	o->m_len = hlen;
