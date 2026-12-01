@@ -3,6 +3,8 @@ name: Buildbot platform and test matrix
 on:
   push:
     branches: [ci/buildbot-validation]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -32,17 +34,28 @@ jobs:
             echo "::warning::CPP-Check skipped because the full-feature CMake configuration did not produce a compile database."
             exit 0
           fi
+          queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
+          if [ -z "$queue_header" ]; then
+            echo "::error::Could not locate sys/queue.h for CPP-Check."
+            exit 1
+          fi
+          cppcheck_status=0
           cppcheck --enable=all --inconclusive --inline-suppr \
+            --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
+            --include="$queue_header" --include=/usr/include/netinet/in.h \
+            -D__linux__ \
             --project=build-cmake-ON-ON-ON/compile_commands.json \
-            --output-file=cppcheck-report.txt
+            --output-file=cppcheck-report.txt || cppcheck_status=$?
           errors=$(grep -c ': error:' cppcheck-report.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-report.txt || true)
           {
             echo "### CPP-Check"
             echo "- Errors reported: $errors"
             echo "- Warnings reported: $warnings"
+            echo "- Exit status: $cppcheck_status"
             echo "- Full report is attached as an artifact."
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$cppcheck_status"
       - name: Upload CPP-Check report
         if: ${{ !cancelled() && hashFiles('cppcheck-report.txt') != '' }}
         uses: actions/upload-artifact@v4

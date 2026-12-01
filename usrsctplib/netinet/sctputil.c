@@ -6307,6 +6307,14 @@ sctp_sorecvmsg(struct socket *so,
 	error = sblock(&so->so_rcv, SBLOCKWAIT(in_flags));
 #endif
 	/* we possibly have data we can read */
+	/*
+	 * The read queue entry must be protected before obtaining its pointer.
+	 * Otherwise another reader can remove and free it before we take the lock.
+	 */
+	if (hold_rlock == 0) {
+		SCTP_INP_READ_LOCK(inp);
+		hold_rlock = 1;
+	}
 	/*sa_ignore FREED_MEMORY*/
 	control = TAILQ_FIRST(&inp->read_queue);
 	if (control == NULL) {
@@ -6314,10 +6322,6 @@ sctp_sorecvmsg(struct socket *so,
 		 * the appender did the increment but as not
 		 * yet did the tailq insert onto the read_queue
 		 */
-		if (hold_rlock == 0) {
-			SCTP_INP_READ_LOCK(inp);
-		}
-		control = TAILQ_FIRST(&inp->read_queue);
 		if ((control == NULL) && (SCTP_SBAVAIL(&so->so_rcv) > 0)) {
 #ifdef INVARIANTS
 			panic("Huh, its non zero and nothing on control?");

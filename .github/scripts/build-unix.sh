@@ -32,18 +32,35 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
     -Dsctp_build_programs=ON \
     -Dsctp_build_fuzzer=OFF
   cmake --build "$build_dir" --parallel 2
-  "$build_dir/programs/ekr_loop"
-  "$build_dir/programs/ekr_loop_upcall"
+
+  for test in ekr_loop ekr_loop_upcall; do
+    test_bin="$build_dir/programs/$test"
+    if [ ! -x "$test_bin" ]; then
+      echo "Required test executable not found: $test_bin" >&2
+      exit 1
+    fi
+    echo "== Running $test =="
+    "$test_bin"
+  done
 
   if [ "$inet" = ON ] && [ "$inet6" = ON ] && [ "$invariants" = ON ]; then
-    if [ -x "$build_dir/programs/test_close_race" ]; then
-      "$build_dir/programs/test_close_race" 1000 input
-      "$build_dir/programs/test_close_race" 1000 timer
-      "$build_dir/programs/test_close_race" 1000 listen
-    fi
-    if [ -x "$build_dir/programs/test_partial_delivery_race" ]; then
-      "$build_dir/programs/test_partial_delivery_race" 20000 ordered
-      "$build_dir/programs/test_partial_delivery_race" 20000 unordered
-    fi
+    for test_case in "input" "timer" "listen"; do
+      test_bin="$build_dir/programs/test_close_race"
+      if [ ! -x "$test_bin" ]; then
+        echo "Required test executable not found: $test_bin" >&2
+        exit 1
+      fi
+      echo "== Running test_close_race 1000 $test_case =="
+      "$test_bin" 1000 "$test_case"
+    done
+    for test_case in "ordered" "unordered"; do
+      test_bin="$build_dir/programs/test_partial_delivery_race"
+      if [ ! -x "$test_bin" ]; then
+        echo "Required test executable not found: $test_bin" >&2
+        exit 1
+      fi
+      echo "== Running test_partial_delivery_race 20000 $test_case =="
+      "$test_bin" 20000 "$test_case"
+    done
   fi
 done
