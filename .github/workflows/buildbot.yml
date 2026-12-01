@@ -1,8 +1,6 @@
 name: Buildbot platform and test matrix
 
 on:
-  push:
-    branches: [ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
