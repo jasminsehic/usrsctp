@@ -2,6 +2,7 @@
 set -eu
 
 MAKE_CMD=${1:-make}
+MAKE_PROGRAM=$(command -v "$MAKE_CMD")
 BUILD_ROOT=${BUILD_ROOT:-build-cmake}
 
 echo "== Autotools build =="
@@ -20,7 +21,7 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
 
   echo "== INET=$inet INET6=$inet6 INVARIANTS=$invariants =="
   cmake -S . -B "$build_dir" -G "Unix Makefiles" \
-    -DCMAKE_MAKE_PROGRAM="$MAKE_CMD" \
+    -DCMAKE_MAKE_PROGRAM="$MAKE_PROGRAM" \
     -DCMAKE_BUILD_TYPE=Debug \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -Dsctp_debug=ON \
