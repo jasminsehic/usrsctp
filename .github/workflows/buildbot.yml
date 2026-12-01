@@ -98,9 +98,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # st_client uses UDP encapsulation and the SCTP service port.
-          timeout 600 ./build-cmake/programs/st_client \
-            0.0.0.0 9901 "${SCTP_TEST_IPV4}" "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_SCTP_PORT}"
+          # st_client is IPv4-only.
+          if [ "${{ matrix.inet }}" = ON ]; then
+            timeout 600 ./build-cmake/programs/st_client \
+              0.0.0.0 9901 "${SCTP_TEST_IPV4}" "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_SCTP_PORT}"
+          fi
 
           run_http() {
             local binary="$1"
