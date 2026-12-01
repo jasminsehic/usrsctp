@@ -9,110 +9,96 @@ permissions:
   contents: read
 
 concurrency:
-  group: buildbot-ci-${{ github.ref }}
+  group: buildbot-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  linux-macos:
-    name: ${{ matrix.os }} (Autotools + six CMake configurations)
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            make: make
-          - os: macos-15
-            make: gmake
+  ubuntu:
+    name: Ubuntu (Autotools, CMake matrix, CPP-Check, scan-build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and analysis dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config cppcheck clang-tools
+      - name: Autotools and six CMake configurations
+        run: sh .github/scripts/build-unix.sh make
+      - name: CPP-Check
+        if: always()
+        run: |
+          cppcheck --enable=all --inconclusive --inline-suppr --error-exitcode=1 \
+            --suppress=missingIncludeSystem \
+            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:251 \
+            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:1213 \
+            usrsctplib programs
+      - name: Clang scan-build
+        if: always()
+        run: |
+          cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          scan-build --status-bugs cmake --build build-scan --parallel 2
+
+  macos:
+    name: macOS (Autotools and six CMake configurations)
+    runs-on: macos-15
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
-        shell: bash
-        run: |
-          set -eux
-          if [[ "${{ runner.os }}" == Linux ]]; then
-            sudo apt-get update
-            sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config
-          else
-            brew update
-            brew install cmake autoconf automake libtool
-          fi
-      - name: Build and test all configurations
-        shell: bash
-        run: sh .github/scripts/build-unix.sh "${{ matrix.make }}"
-      - name: Upload CMake diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.os }}-diagnostics
-          path: |
-            build-cmake-*/CMakeFiles/CMakeOutput.log
-            build-cmake-*/CMakeFiles/CMakeError.log
-          if-no-files-found: ignore
+        run: brew install cmake autoconf automake libtool gmake
+      - name: Autotools and six CMake configurations
+        run: sh .github/scripts/build-unix.sh gmake
 
-  freebsd:
-    name: FreeBSD (Buildbot feature matrix)
+  bsd:
+    name: BSD platforms (FreeBSD, NetBSD, OpenBSD, DragonFlyBSD)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Build and test in FreeBSD VM
+      - name: FreeBSD
         uses: vmactions/freebsd-vm@v1
         with:
           release: "15"
           cpu: 2
+          cache-after-prepare: true
           prepare: |
             pkg install -y cmake gmake autoconf automake libtool pkgconf
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
-
-  netbsd:
-    name: NetBSD (Buildbot feature matrix)
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test in NetBSD VM
+      - name: NetBSD
+        if: always()
         uses: vmactions/netbsd-vm@v1
         with:
           release: "10"
           cpu: 2
+          cache-after-prepare: true
           prepare: |
             /usr/sbin/pkg_add -u cmake gmake autoconf automake libtool pkgconf
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
-
-  openbsd:
-    name: OpenBSD (Buildbot feature matrix)
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test in OpenBSD VM
+      - name: OpenBSD
+        if: always()
         uses: vmactions/openbsd-vm@v1
         with:
           release: "7.8"
           cpu: 2
+          cache-after-prepare: true
           prepare: |
             pkg_add cmake gmake autoconf automake libtool pkgconf
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
-
-  dragonflybsd:
-    name: DragonFlyBSD (additional platform coverage)
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test in DragonFlyBSD VM
+      - name: DragonFlyBSD
+        if: always()
         uses: vmactions/dragonflybsd-vm@v1
         with:
           release: "6"
           cpu: 2
+          cache-after-prepare: true
           prepare: |
             pkg install -y cmake gmake autoconf automake libtool pkgconf
           run: |
@@ -122,7 +108,7 @@ jobs:
   raspbian-arm:
     name: Raspbian ARM (QEMU emulation)
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - name: Build and test on 32-bit Raspberry Pi OS
@@ -135,6 +121,127 @@ jobs:
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
             sh .github/scripts/build-unix.sh make
+
+  windows:
+    name: Windows (MSVC, NMake and MinGW x86/x64)
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure MSVC x64
+        if: always()
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build MSVC CMake x64
+        if: always()
+        shell: bash
+        run: |
+          cmake -S . -B build-msvc-x64 -A x64 -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          cmake --build build-msvc-x64 --config Debug --parallel 2
+          ./build-msvc-x64/programs/Debug/ekr_loop.exe
+          ./build-msvc-x64/programs/Debug/ekr_loop_upcall.exe
+
+      - name: Configure MSVC x86
+        if: always()
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build MSVC CMake x86
+        if: always()
+        shell: bash
+        run: |
+          cmake -S . -B build-msvc-x86 -A Win32 -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          cmake --build build-msvc-x86 --config Debug --parallel 2
+          ./build-msvc-x86/programs/Debug/ekr_loop.exe
+          ./build-msvc-x86/programs/Debug/ekr_loop_upcall.exe
+
+      - name: Configure NMake x64
+        if: always()
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build NMake x64
+        if: always()
+        shell: pwsh
+        run: |
+          Push-Location usrsctplib
+          nmake /f Makefile.nmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Push-Location programs
+          nmake /f Makefile.nmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          & .\programs\ekr_loop.exe
+          & .\programs\ekr_loop_upcall.exe
+
+      - name: Configure NMake x86
+        if: always()
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Clean NMake x64 outputs
+        if: always()
+        shell: pwsh
+        run: |
+          Push-Location usrsctplib
+          nmake /f Makefile.nmake clean
+          Pop-Location
+          Push-Location programs
+          nmake /f Makefile.nmake clean
+          Pop-Location
+      - name: Build NMake x86
+        if: always()
+        shell: pwsh
+        run: |
+          Push-Location usrsctplib
+          nmake /f Makefile.nmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Push-Location programs
+          nmake /f Makefile.nmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          & .\programs\ekr_loop.exe
+          & .\programs\ekr_loop_upcall.exe
+
+      - name: Setup MinGW x64
+        if: always()
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake ninja
+      - name: Build MinGW CMake x64
+        if: always()
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build-mingw-x64 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          cmake --build build-mingw-x64 --parallel 2
+          ./build-mingw-x64/programs/ekr_loop.exe
+          ./build-mingw-x64/programs/ekr_loop_upcall.exe
+
+      - name: Setup MinGW x86
+        if: always()
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          update: true
+          install: mingw-w64-i686-gcc mingw-w64-i686-cmake ninja
+      - name: Build MinGW CMake x86
+        if: always()
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build-mingw-x86 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          cmake --build build-mingw-x86 --parallel 2
+          ./build-mingw-x86/programs/ekr_loop.exe
+          ./build-mingw-x86/programs/ekr_loop_upcall.exe
 
   remote-buildbot-tests:
     name: FreeBSD remote Buildbot services (opt-in)
@@ -183,134 +290,3 @@ jobs:
               run_http "$client" "$SCTP_TEST_IPV6" "$((SCTP_TEST_SCTP_PORT + 1))" "$SCTP_TEST_UDP_PORT" failure
               run_http "$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" "$((SCTP_TEST_UDP_PORT + 1))" failure
             done
-
-  cppcheck:
-    name: CPP-Check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install cppcheck
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cppcheck
-      - name: Analyze source
-        run: |
-          cppcheck --enable=all --inconclusive --inline-suppr --error-exitcode=1 \
-            --suppress=missingIncludeSystem \
-            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:251 \
-            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:1213 \
-            usrsctplib programs
-
-  scan-build:
-    name: Clang scan-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Clang static analyzer
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-tools cmake
-      - name: Configure
-        run: |
-          cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
-            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-      - name: Analyze build
-        run: scan-build --status-bugs cmake --build build-scan --parallel 2
-
-  windows-msvc:
-    name: Windows CMake - MSVC ${{ matrix.arch }}
-    runs-on: windows-2022
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            cmake_arch: x64
-          - arch: x86
-            cmake_arch: Win32
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.arch }}
-      - name: Configure
-        shell: bash
-        run: |
-          cmake -S . -B build -A ${{ matrix.cmake_arch }} \
-            -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON \
-            -Dsctp_invariants=ON -Dsctp_build_programs=ON \
-
-      - name: Build
-        run: cmake --build build --config Debug --parallel 2
-      - name: Run local loop tests
-        shell: pwsh
-        run: |
-          & .\build\programs\Debug\ekr_loop.exe
-          & .\build\programs\Debug\ekr_loop_upcall.exe
-
-  windows-mingw:
-    name: Windows CMake - MinGW ${{ matrix.arch }}
-    runs-on: windows-2022
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            msystem: MINGW64
-            gcc: mingw-w64-x86_64-gcc
-            cmake: mingw-w64-x86_64-cmake
-          - arch: x86
-            msystem: MINGW32
-            gcc: mingw-w64-i686-gcc
-            cmake: mingw-w64-i686-cmake
-    steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: ${{ matrix.msystem }}
-          update: true
-          install: ${{ matrix.gcc }} ${{ matrix.cmake }} ninja
-      - name: Configure, build and test
-        shell: msys2 {0}
-        run: |
-          cmake -S . -B build -G "MinGW Makefiles" \
-            -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
-            -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON \
-            -Dsctp_invariants=ON -Dsctp_build_programs=ON
-          cmake --build build --parallel 2
-          ./build/programs/ekr_loop.exe
-          ./build/programs/ekr_loop_upcall.exe
-
-  windows-nmake:
-    name: Windows NMake - ${{ matrix.arch }}
-    runs-on: windows-2022
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86, x64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.arch }}
-      - name: Build library and programs
-        shell: pwsh
-        run: |
-          Push-Location usrsctplib
-          nmake /f Makefile.nmake
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Pop-Location
-          Push-Location programs
-          nmake /f Makefile.nmake
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Pop-Location
-      - name: Run local loop tests
-        shell: pwsh
-        run: |
-          & .\programs\ekr_loop.exe
-          & .\programs\ekr_loop_upcall.exe
