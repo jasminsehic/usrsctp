@@ -5273,7 +5273,8 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 {
 	uint32_t pd_point, length;
 
-	if ((inp->recv_callback == NULL) ||
+	if ((inp == NULL) ||
+	    (inp->recv_callback == NULL) ||
 	    (stcb == NULL) ||
 	    (stcb->sctp_socket == NULL)) {
 		return;
