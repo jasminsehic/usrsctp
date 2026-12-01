@@ -6938,7 +6938,21 @@ sctp_sorecvmsg(struct socket *so,
 		    ((freed_so_far >= rwnd_req) &&
 		     (control->do_not_ref_stcb == 0) &&
 		     (no_rcv_needed == 0))) {
-			sctp_user_rcvd(stcb, &freed_so_far, hold_rlock, rwnd_req);
+			struct sctp_tcb *rcvd_stcb;
+
+			rcvd_stcb = stcb;
+			if (hold_rlock) {
+				SCTP_INP_READ_UNLOCK(inp);
+				hold_rlock = 0;
+			}
+			sctp_user_rcvd(rcvd_stcb, &freed_so_far, 0, rwnd_req);
+			if (freecnt_applied) {
+				atomic_subtract_int(&rcvd_stcb->asoc.refcnt, 1);
+				freecnt_applied = 0;
+			}
+			stcb = NULL;
+			freed_so_far = 0;
+			goto restart;
 		}
 	wait_some_more:
 #if (defined(__FreeBSD__) || defined(_WIN32)) && !defined(__Userspace__)
