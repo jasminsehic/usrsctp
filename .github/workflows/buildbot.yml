@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
-        run: brew install cmake autoconf automake libtool gmake
+        run: brew install cmake autoconf automake libtool make
       - name: Autotools and six CMake configurations
         run: sh .github/scripts/build-unix.sh gmake
 
