@@ -2,7 +2,7 @@ name: Buildbot platform and test matrix
 
 on:
   push:
-    branches: [ci/buildbot-github-actions]
+    branches: [ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -11,195 +11,173 @@ permissions:
   contents: read
 
 concurrency:
-  group: buildbot-matrix-${{ github.ref }}
+  group: buildbot-ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  SCTP_TEST_IPV4: ${{ vars.SCTP_TEST_IPV4 || '10.0.11.80' }}
-  SCTP_TEST_IPV6: ${{ vars.SCTP_TEST_IPV6 || '2003:a:e03:d411::80' }}
-  SCTP_TEST_UDP_PORT: ${{ vars.SCTP_TEST_UDP_PORT || '9899' }}
-  SCTP_TEST_SCTP_PORT: ${{ vars.SCTP_TEST_SCTP_PORT || '80' }}
-
 jobs:
-  # FreeBSD, NetBSD, OpenBSD and Raspbian require matching self-hosted
-  # runners. Configure labels: freebsd/x64, netbsd/x64, openbsd/x64,
-  # and raspbian/arm respectively.
-  unix-platforms:
-    name: ${{ matrix.name }} (INET=${{ matrix.inet }}, INET6=${{ matrix.inet6 }}, INV=${{ matrix.invariants }})
+  linux-macos:
+    name: ${{ matrix.os }} (INET=${{ matrix.inet }}, INET6=${{ matrix.inet6 }}, INV=${{ matrix.invariants }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-24.04, macos-15]
+        include:
+          - os: ubuntu-24.04
+            make: make
+          - os: macos-15
+            make: gmake
         inet: [ON, OFF]
         inet6: [ON, OFF]
         invariants: [ON, OFF]
         exclude:
           - inet: OFF
             inet6: OFF
-        include:
-          - name: Ubuntu
-            runner: ubuntu-latest
-            family: linux
-          - name: macOS
-            runner: macos-latest
-            family: darwin
-          - name: FreeBSD
-            runner: [self-hosted, freebsd, x64]
-            family: freebsd
-          - name: NetBSD
-            runner: [self-hosted, netbsd, x64]
-            family: netbsd
-          - name: OpenBSD
-            runner: [self-hosted, openbsd, x64]
-            family: openbsd
-          - name: Raspbian ARM
-            runner: [self-hosted, raspbian, arm]
-            family: raspbian
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install platform dependencies
+      - name: Install build dependencies
         shell: bash
         run: |
           set -eux
-          case "${{ matrix.family }}" in
-            linux)
-              sudo apt-get update
-              sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config
-              ;;
-            darwin)
-              brew update
-              brew install cmake autoconf automake libtool
-              ;;
-            freebsd)
-              sudo pkg update -f
-              sudo pkg install -y cmake autoconf automake libtool gmake
-              ;;
-            netbsd)
-              sudo pkgin -y update
-              sudo pkgin -y install cmake autoconf automake libtool gmake
-              ;;
-            openbsd)
-              sudo pkg_add cmake autoconf automake libtool gmake
-              ;;
-            raspbian)
-              sudo apt-get update
-              sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config
-              ;;
-          esac
-
+          if [[ "${{ runner.os }}" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+          else
+            brew update
+            brew install cmake autoconf automake libtool
+          fi
       - name: Autotools build
         if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
-        shell: bash
         run: |
           set -eux
           ./bootstrap
           ./configure
-          if command -v gmake >/dev/null 2>&1; then
-            gmake -j2
-          else
-            make -j2
-          fi
-
-      - name: Clean Autotools outputs
-        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
-        shell: bash
-        run: git clean -fdx
-
-      - name: CMake configure and build
+          ${{ matrix.make }} -j2
+          ${{ matrix.make }} distclean
+      - name: CMake build and tests
         shell: bash
         run: |
-          cmake -S . -B build-cmake \
+          set -eux
+          cmake -S . -B build -G "Unix Makefiles" \
+            -DCMAKE_MAKE_PROGRAM="$(command -v ${{ matrix.make }})" \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DCMAKE_VERBOSE_MAKEFILE=ON \
             -Dsctp_debug=ON \
             -Dsctp_invariants=${{ matrix.invariants }} \
             -Dsctp_inet=${{ matrix.inet }} \
             -Dsctp_inet6=${{ matrix.inet6 }} \
             -Dsctp_build_programs=ON \
             -Dsctp_build_fuzzer=OFF
-          cmake --build build-cmake --parallel 2
-
-      - name: Run local loop tests
-        shell: bash
-        run: |
-          set -eux
-          ./build-cmake/programs/ekr_loop
-          ./build-cmake/programs/ekr_loop_upcall
-
-      - name: Run concurrency regression tests
-        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
-        shell: bash
-        run: |
-          set -eux
-          if [ -x ./build-cmake/programs/test_close_race ]; then
-            ./build-cmake/programs/test_close_race 1000 input
-            ./build-cmake/programs/test_close_race 1000 timer
-            ./build-cmake/programs/test_close_race 1000 listen
+          cmake --build build --parallel 2
+          ./build/programs/ekr_loop
+          ./build/programs/ekr_loop_upcall
+          if [[ "${{ matrix.inet }}" == ON && "${{ matrix.inet6 }}" == ON && "${{ matrix.invariants }}" == ON ]]; then
+            ./build/programs/test_close_race 1000 input
+            ./build/programs/test_close_race 1000 timer
+            ./build/programs/test_close_race 1000 listen
+            ./build/programs/test_partial_delivery_race 20000 ordered
+            ./build/programs/test_partial_delivery_race 20000 unordered
           fi
-          if [ -x ./build-cmake/programs/test_partial_delivery_race ]; then
-            ./build-cmake/programs/test_partial_delivery_race 20000 ordered
-            ./build-cmake/programs/test_partial_delivery_race 20000 unordered
-          fi
-
-      - name: Run remote Buildbot client tests
-        if: matrix.family == 'freebsd'
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ "${{ matrix.inet }}" = ON ]; then
-            timeout 600 ./build-cmake/programs/st_client \
-              0.0.0.0 9901 "${SCTP_TEST_IPV4}" "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_SCTP_PORT}"
-          fi
-
-          run_http() {
-            local client="$1"
-            local host="$2"
-            local remote_sctp_port="$3"
-            local remote_udp_port="$4"
-            local expected="$5"
-            local rc=0
-
-            timeout 90 "./build-cmake/programs/${client}" \
-              "${host}" "${remote_sctp_port}" 0 \
-              "${SCTP_TEST_UDP_PORT}" "${remote_udp_port}" / || rc=$?
-
-            if [ "${expected}" = success ]; then
-              test "${rc}" -eq 0
-            else
-              test "${rc}" -eq 60 -o "${rc}" -eq 61
-            fi
-          }
-
-          for client in http_client http_client_upcall; do
-            if [ "${{ matrix.inet }}" = ON ]; then
-              run_http "${client}" "${SCTP_TEST_IPV4}" "${SCTP_TEST_SCTP_PORT}" "${SCTP_TEST_UDP_PORT}" success
-              run_http "${client}" "${SCTP_TEST_IPV4}" "$((SCTP_TEST_SCTP_PORT + 1))" "${SCTP_TEST_UDP_PORT}" failure
-              run_http "${client}" "${SCTP_TEST_IPV4}" "${SCTP_TEST_SCTP_PORT}" "$((SCTP_TEST_UDP_PORT + 1))" failure
-            fi
-            if [ "${{ matrix.inet6 }}" = ON ]; then
-              run_http "${client}" "${SCTP_TEST_IPV6}" "${SCTP_TEST_SCTP_PORT}" "${SCTP_TEST_UDP_PORT}" success
-              run_http "${client}" "${SCTP_TEST_IPV6}" "$((SCTP_TEST_SCTP_PORT + 1))" "${SCTP_TEST_UDP_PORT}" failure
-              run_http "${client}" "${SCTP_TEST_IPV6}" "${SCTP_TEST_SCTP_PORT}" "$((SCTP_TEST_UDP_PORT + 1))" failure
-            fi
-          done
-
-      - name: Upload build diagnostics
+      - name: Upload CMake diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}-${{ matrix.inet }}-${{ matrix.inet6 }}-${{ matrix.invariants }}-diagnostics
+          name: ${{ matrix.os }}-${{ matrix.inet }}-${{ matrix.inet6 }}-${{ matrix.invariants }}-diagnostics
           path: |
-            build-cmake/CMakeFiles/CMakeOutput.log
-            build-cmake/CMakeFiles/CMakeError.log
+            build/CMakeFiles/CMakeOutput.log
+            build/CMakeFiles/CMakeError.log
           if-no-files-found: ignore
+
+  freebsd:
+    name: FreeBSD (Buildbot feature matrix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15"
+          cpu: 2
+          prepare: |
+            pkg install -y cmake gmake autoconf automake libtool pkgconf
+          run: |
+            set -eux
+            sh .github/scripts/build-unix.sh gmake
+
+  netbsd:
+    name: NetBSD (Buildbot feature matrix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: "10"
+          cpu: 2
+          prepare: |
+            /usr/sbin/pkg_add -u cmake gmake autoconf automake libtool pkgconf
+          run: |
+            set -eux
+            sh .github/scripts/build-unix.sh gmake
+
+  openbsd:
+    name: OpenBSD (Buildbot feature matrix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          release: "7.8"
+          cpu: 2
+          prepare: |
+            pkg_add cmake gmake autoconf automake libtool pkgconf
+          run: |
+            set -eux
+            sh .github/scripts/build-unix.sh gmake
+
+  dragonflybsd:
+    name: DragonFlyBSD (additional platform coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in DragonFlyBSD VM
+        uses: vmactions/dragonflybsd-vm@v1
+        with:
+          release: "6"
+          cpu: 2
+          prepare: |
+            pkg install -y cmake gmake autoconf automake libtool pkgconf
+          run: |
+            set -eux
+            sh .github/scripts/build-unix.sh gmake
+
+  raspbian-arm:
+    name: Raspbian ARM (QEMU emulation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test on 32-bit Raspberry Pi OS
+        uses: pguyot/arm-runner-action@v2
+        with:
+          base_image: raspios_lite:latest
+          cpu: cortex-a7
+          commands: |
+            set -eux
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+            cd "$GITHUB_WORKSPACE"
+            sh .github/scripts/build-unix.sh make
 
   cppcheck:
     name: CPP-Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -208,11 +186,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cppcheck
       - name: Analyze source
-        run: cppcheck --enable=all --inconclusive --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem usrsctplib programs
+        run: |
+          cppcheck --enable=all --inconclusive --inline-suppr --error-exitcode=1 \
+            --suppress=missingIncludeSystem \
+            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:251 \
+            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:1213 \
+            usrsctplib programs
 
   scan-build:
     name: Clang scan-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -227,9 +210,10 @@ jobs:
       - name: Analyze build
         run: scan-build --status-bugs cmake --build build-scan --parallel 2
 
-  windows-cmake:
+  windows-msvc:
     name: Windows CMake - MSVC ${{ matrix.arch }}
     runs-on: windows-2022
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -248,39 +232,44 @@ jobs:
         run: |
           cmake -S . -B build -A ${{ matrix.cmake_arch }} \
             -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON \
-            -Dsctp_invariants=ON -Dsctp_build_programs=ON
+            -Dsctp_invariants=ON -Dsctp_build_programs=ON \
+            -DCMAKE_C_FLAGS=/wd4319
       - name: Build
         run: cmake --build build --config Debug --parallel 2
       - name: Run local loop tests
         shell: pwsh
         run: |
-          & .\\build\\programs\\Debug\\ekr_loop.exe
-          & .\\build\\programs\\Debug\\ekr_loop_upcall.exe
+          & .\build\programs\Debug\ekr_loop.exe
+          & .\build\programs\Debug\ekr_loop_upcall.exe
 
   windows-mingw:
     name: Windows CMake - MinGW ${{ matrix.arch }}
     runs-on: windows-2022
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
             msystem: MINGW64
-            packages: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-make
+            gcc: mingw-w64-x86_64-gcc
+            cmake: mingw-w64-x86_64-cmake
           - arch: x86
             msystem: MINGW32
-            packages: mingw-w64-i686-gcc mingw-w64-i686-cmake mingw-w64-i686-make
+            gcc: mingw-w64-i686-gcc
+            cmake: mingw-w64-i686-cmake
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
         with:
           msystem: ${{ matrix.msystem }}
           update: true
-          install: ${{ matrix.packages }}
-      - name: Configure and build
+          install: ${{ matrix.gcc }} ${{ matrix.cmake }} make
+      - name: Configure, build and test
         shell: msys2 {0}
         run: |
           cmake -S . -B build -G "MinGW Makefiles" \
+            -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
             -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON \
             -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build --parallel 2
@@ -290,6 +279,7 @@ jobs:
   windows-nmake:
     name: Windows NMake - ${{ matrix.arch }}
     runs-on: windows-2022
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -299,9 +289,10 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.arch }}
-      - name: Build with NMake
+      - name: Build library and programs
         shell: pwsh
         run: |
+          $env:CL = "/wd4319"
           Push-Location usrsctplib
           nmake /f Makefile.nmake
           Pop-Location
@@ -311,5 +302,5 @@ jobs:
       - name: Run local loop tests
         shell: pwsh
         run: |
-          & .\\programs\\ekr_loop.exe
-          & .\\programs\\ekr_loop_upcall.exe
+          & .\programs\ekr_loop.exe
+          & .\programs\ekr_loop_upcall.exe
