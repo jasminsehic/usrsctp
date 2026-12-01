@@ -6811,7 +6811,17 @@ sctp_sorecvmsg(struct socket *so,
 			if (((stcb) && (in_flags & MSG_PEEK) == 0) &&
 			    (control->do_not_ref_stcb == 0) &&
 			    (freed_so_far >= rwnd_req)) {
-				sctp_user_rcvd(stcb, &freed_so_far, hold_rlock, rwnd_req);
+				/*
+				 * sctp_user_rcvd() may drop the read-queue lock while
+				 * sending a window update. Do not retain control across
+				 * that unlock; restart and fetch the queue entry again.
+				 */
+				if (hold_rlock) {
+					SCTP_INP_READ_UNLOCK(inp);
+					hold_rlock = 0;
+				}
+				sctp_user_rcvd(stcb, &freed_so_far, 0, rwnd_req);
+				goto restart;
 			}
 		} /* end while(m) */
 		/*
