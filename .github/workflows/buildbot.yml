@@ -303,9 +303,11 @@ jobs:
         run: |
           Push-Location usrsctplib
           nmake /f Makefile.nmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           Push-Location programs
           nmake /f Makefile.nmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
       - name: Run local loop tests
         shell: pwsh
