@@ -686,7 +686,7 @@ sctp_handle_heartbeat_ack(struct sctp_heartbeat_chunk *cp,
 	old_error_counter = r_net->error_count;
 	r_net->error_count = 0;
 	r_net->hb_responded = 1;
-	tv.tv_sec = cp->heartbeat.hb_info.time_value_1;
+	tv.tv_sec = (long)cp->heartbeat.hb_info.time_value_1;
 	tv.tv_usec = cp->heartbeat.hb_info.time_value_2;
 	/* Now lets do a RTO with this */
 	sctp_calculate_rto(stcb, &stcb->asoc, r_net, &tv,
