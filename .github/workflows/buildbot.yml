@@ -275,7 +275,7 @@ jobs:
         with:
           msystem: ${{ matrix.msystem }}
           update: true
-          install: ${{ matrix.gcc }} ${{ matrix.cmake }} make
+          install: ${{ matrix.gcc }} ${{ matrix.cmake }} ninja
       - name: Configure, build and test
         shell: msys2 {0}
         run: |
