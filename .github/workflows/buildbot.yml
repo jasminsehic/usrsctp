@@ -21,6 +21,9 @@ env:
   SCTP_TEST_SCTP_PORT: ${{ vars.SCTP_TEST_SCTP_PORT || '80' }}
 
 jobs:
+  # FreeBSD, NetBSD, OpenBSD and Raspbian require matching self-hosted
+  # runners. Configure labels: freebsd/x64, netbsd/x64, openbsd/x64,
+  # and raspbian/arm respectively.
   unix-platforms:
     name: ${{ matrix.name }} build and local tests
     strategy:
@@ -236,8 +239,8 @@ jobs:
       - name: Run local loop tests
         shell: pwsh
         run: |
-          & .\\build\\programs\\ekr_loop.exe
-          & .\\build\\programs\\ekr_loop_upcall.exe
+          & .\\build\\programs\\Debug\\ekr_loop.exe
+          & .\\build\\programs\\Debug\\ekr_loop_upcall.exe
 
   windows-mingw:
     name: Windows CMake - MinGW ${{ matrix.arch }}
