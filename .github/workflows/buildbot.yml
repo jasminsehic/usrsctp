@@ -262,7 +262,7 @@ jobs:
           cmake -S . -B build -A ${{ matrix.cmake_arch }} \
             -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON \
             -Dsctp_invariants=ON -Dsctp_build_programs=ON \
-            -DCMAKE_C_FLAGS=/wd4319
+
       - name: Build
         run: cmake --build build --config Debug --parallel 2
       - name: Run local loop tests
@@ -321,7 +321,6 @@ jobs:
       - name: Build library and programs
         shell: pwsh
         run: |
-          $env:CL = "/wd4319"
           Push-Location usrsctplib
           nmake /f Makefile.nmake
           Pop-Location
