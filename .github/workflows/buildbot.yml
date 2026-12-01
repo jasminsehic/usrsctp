@@ -211,6 +211,7 @@ jobs:
           Push-Location programs
           nmake /f Makefile.nmake clean
           Pop-Location
+          Get-ChildItem -Path usrsctplib,programs -Recurse -Include *.obj,*.lib,*.exe -File | Remove-Item -Force
       - name: Build NMake x86
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -226,13 +227,13 @@ jobs:
           & .\programs\ekr_loop.exe
           & .\programs\ekr_loop_upcall.exe
 
-      - name: Setup MinGW x64
+      - name: Setup MinGW toolchains
         if: ${{ !cancelled() }}
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
           update: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake ninja
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-i686-gcc mingw-w64-i686-cmake ninja
       - name: Build MinGW CMake x64
         if: ${{ !cancelled() }}
         shell: msys2 {0}
@@ -243,18 +244,16 @@ jobs:
           ./build-mingw-x64/programs/ekr_loop.exe
           ./build-mingw-x64/programs/ekr_loop_upcall.exe
 
-      - name: Setup MinGW x86
-        if: ${{ !cancelled() }}
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW32
-          update: true
-          install: mingw-w64-i686-gcc mingw-w64-i686-cmake ninja
       - name: Build MinGW CMake x86
         if: ${{ !cancelled() }}
         shell: msys2 {0}
         run: |
-          cmake -S . -B build-mingw-x86 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+          export PATH="/mingw32/bin:/mingw64/bin:/usr/bin:$PATH"
+          cmake -S . -B build-mingw-x86 -G Ninja \
+            -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe \
+            -DCMAKE_AR=/mingw32/bin/ar.exe \
+            -DCMAKE_RANLIB=/mingw32/bin/ranlib.exe \
+            -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-mingw-x86 --parallel 2
           ./build-mingw-x86/programs/ekr_loop.exe
