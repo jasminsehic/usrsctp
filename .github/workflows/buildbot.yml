@@ -25,7 +25,7 @@ jobs:
   # runners. Configure labels: freebsd/x64, netbsd/x64, openbsd/x64,
   # and raspbian/arm respectively.
   unix-platforms:
-    name: ${{ matrix.name }} build and local tests
+    name: ${{ matrix.name }} (INET=${{ matrix.inet }}, INET6=${{ matrix.inet6 }}, INV=${{ matrix.invariants }})
     strategy:
       fail-fast: false
       matrix:
