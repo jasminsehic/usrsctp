@@ -30,6 +30,14 @@ jobs:
         run: |
           cppcheck --enable=all --inconclusive --inline-suppr \
             --output-file=cppcheck-report.txt .
+          errors=$(grep -c ': error:' cppcheck-report.txt || true)
+          warnings=$(grep -c ': warning:' cppcheck-report.txt || true)
+          {
+            echo "### CPP-Check"
+            echo "- Errors reported: $errors"
+            echo "- Warnings reported: $warnings"
+            echo "- Full report is attached as an artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload CPP-Check report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
