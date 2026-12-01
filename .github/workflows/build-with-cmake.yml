@@ -59,8 +59,8 @@ jobs:
               --clean-first
 
         for test in ekr_loop ekr_loop_upcall; do
-          test_bin=$(find cmake_build -type f \\
-            \\( -name "$test" -o -name "$test.exe" \\) -print -quit)
+          test_bin=$(find cmake_build -type f \
+            \( -name "$test" -o -name "$test.exe" \) -print -quit)
           if [ -z "$test_bin" ]; then
             echo "Required test executable not found: $test" >&2
             exit 1
