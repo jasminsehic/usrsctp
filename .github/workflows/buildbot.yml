@@ -173,7 +173,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}-diagnostics
           name: ${{ matrix.name }}-${{ matrix.inet }}-${{ matrix.inet6 }}-${{ matrix.invariants }}-diagnostics
           path: |
             build-cmake/CMakeFiles/CMakeOutput.log
@@ -234,6 +233,11 @@ jobs:
             -Dsctp_invariants=ON -Dsctp_build_programs=ON
       - name: Build
         run: cmake --build build --config Debug --parallel 2
+      - name: Run local loop tests
+        shell: pwsh
+        run: |
+          & .\\build\\programs\\ekr_loop.exe
+          & .\\build\\programs\\ekr_loop_upcall.exe
 
   windows-mingw:
     name: Windows CMake - MinGW ${{ matrix.arch }}
@@ -262,6 +266,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON \
             -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build --parallel 2
+          ./build/programs/ekr_loop.exe
+          ./build/programs/ekr_loop_upcall.exe
 
   windows-nmake:
     name: Windows NMake - ${{ matrix.arch }}
@@ -276,5 +282,16 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
       - name: Build with NMake
-        shell: cmd
-        run: nmake /f Makefile.nmake
+        shell: pwsh
+        run: |
+          Push-Location usrsctplib
+          nmake /f Makefile.nmake
+          Pop-Location
+          Push-Location programs
+          nmake /f Makefile.nmake
+          Pop-Location
+      - name: Run local loop tests
+        shell: pwsh
+        run: |
+          & .\\programs\\ekr_loop.exe
+          & .\\programs\\ekr_loop_upcall.exe
