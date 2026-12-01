@@ -192,6 +192,7 @@ jobs:
         with:
           release: "15"
           cpu: 2
+          envs: SCTP_TEST_IPV4 SCTP_TEST_IPV6 SCTP_TEST_UDP_PORT SCTP_TEST_SCTP_PORT
           prepare: |
             pkg install -y cmake gmake autoconf automake libtool pkgconf
           run: |
