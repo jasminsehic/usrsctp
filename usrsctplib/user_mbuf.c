@@ -889,7 +889,7 @@ m_dup1(struct mbuf *m, int off, int len, int wait)
 	struct mbuf *n = NULL;
 	int copyhdr;
 
-	if (len > MCLBYTES)
+	if (m == NULL || len > MCLBYTES)
 		return NULL;
 	if (off == 0 && (m->m_flags & M_PKTHDR) != 0)
 		copyhdr = 1;
@@ -929,6 +929,8 @@ m_pulldown(struct mbuf *m, int off, int len, int *offp)
 
 	/* check invalid arguments. */
 	KASSERT(m, ("m == NULL in m_pulldown()"));
+	if (m == NULL)
+		return NULL;
 	if (len > MCLBYTES) {
 		m_freem(m);
 		return NULL;    /* impossible */
@@ -1209,6 +1211,8 @@ m_dup_pkthdr(struct mbuf *to, struct mbuf *from, int how)
 
 	KASSERT(to, ("m_dup_pkthdr: to is NULL"));
 	KASSERT(from, ("m_dup_pkthdr: from is NULL"));
+	if (to == NULL || from == NULL)
+		return 0;
 	to->m_flags = (from->m_flags & M_COPYFLAGS) | (to->m_flags & M_EXT);
 	if ((to->m_flags & M_EXT) == 0)
 		to->m_data = to->m_pktdat;
