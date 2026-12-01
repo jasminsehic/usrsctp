@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
 
 permissions:
   contents: read
@@ -35,5 +37,34 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cifuzz-crashes
+          path: ./out/artifacts
+          if-no-files-found: warn
+
+  FullFuzzAudit:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci/buildbot-validation' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      security-events: write
+    steps:
+      - name: Build Fuzzers
+        id: build
+        uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@master
+        with:
+          oss-fuzz-project-name: 'usrsctp'
+          dry-run: false
+      - name: Run all fuzz targets against the public corpus
+        uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@master
+        with:
+          oss-fuzz-project-name: 'usrsctp'
+          fuzz-seconds: 600
+          mode: batch
+          dry-run: false
+          output-sarif: true
+      - name: Upload fuzz crashes
+        if: failure() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-fuzz-audit-crashes
           path: ./out/artifacts
           if-no-files-found: warn
