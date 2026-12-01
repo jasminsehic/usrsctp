@@ -199,9 +199,27 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
             cd build-cmake-ON-ON-ON
             timeout 600 ./programs/st_client 0.0.0.0 9901 "$SCTP_TEST_IPV4" "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_SCTP_PORT"
+            run_http() {
+              client="$1"
+              host="$2"
+              remote_sctp_port="$3"
+              remote_udp_port="$4"
+              expected="$5"
+              rc=0
+              timeout 90 "./programs/$client" "$host" "$remote_sctp_port" 0 "$SCTP_TEST_UDP_PORT" "$remote_udp_port" / || rc=$?
+              if [ "$expected" = success ]; then
+                test "$rc" -eq 0
+              else
+                test "$rc" -eq 60 -o "$rc" -eq 61
+              fi
+            }
             for client in http_client http_client_upcall; do
-              timeout 90 "./programs/$client" "$SCTP_TEST_IPV4" "$SCTP_TEST_SCTP_PORT" 0 "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_UDP_PORT" /
-              timeout 90 "./programs/$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" 0 "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_UDP_PORT" /
+              run_http "$client" "$SCTP_TEST_IPV4" "$SCTP_TEST_SCTP_PORT" "$SCTP_TEST_UDP_PORT" success
+              run_http "$client" "$SCTP_TEST_IPV4" "$((SCTP_TEST_SCTP_PORT + 1))" "$SCTP_TEST_UDP_PORT" failure
+              run_http "$client" "$SCTP_TEST_IPV4" "$SCTP_TEST_SCTP_PORT" "$((SCTP_TEST_UDP_PORT + 1))" failure
+              run_http "$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" "$SCTP_TEST_UDP_PORT" success
+              run_http "$client" "$SCTP_TEST_IPV6" "$((SCTP_TEST_SCTP_PORT + 1))" "$SCTP_TEST_UDP_PORT" failure
+              run_http "$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" "$((SCTP_TEST_UDP_PORT + 1))" failure
             done
 
   cppcheck:
