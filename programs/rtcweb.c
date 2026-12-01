@@ -335,7 +335,7 @@ send_open_request_message(struct socket *sock, uint16_t o_stream, uint8_t unorde
 	switch (pr_policy) {
 	case SCTP_PR_SCTP_NONE:
 		/* XXX: What about DATA_CHANNEL_RELIABLE_STREAM */
-		req.channel_type = DATA_CHANNEL_RELIABLE;
+		req->channel_type = DATA_CHANNEL_RELIABLE;
 		break;
 	case SCTP_PR_SCTP_TTL:
 		/* XXX: What about DATA_CHANNEL_UNRELIABLE */
@@ -347,11 +347,11 @@ send_open_request_message(struct socket *sock, uint16_t o_stream, uint8_t unorde
 	default:
 		return (0);
 	}
-	req.flags = htons(0);
+	req->flags = htons(0);
 	if (unordered) {
 		req.flags |= htons(DATA_CHANNEL_FLAG_OUT_OF_ORDER_ALLOWED);
 	}
-	req.reliability_params = htons((uint16_t)pr_value); /* XXX Why 16-bit */
+	req->reliability_params = htons((uint16_t)pr_value); /* XXX Why 16-bit */
 	req.priority = htons(0); /* XXX: add support */
 	memset(&sndinfo, 0, sizeof(struct sctp_sndinfo));
 	sndinfo.snd_sid = o_stream;
