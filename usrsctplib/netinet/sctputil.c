@@ -6990,13 +6990,40 @@ sctp_sorecvmsg(struct socket *so,
 			error = sbwait(&so->so_rcv);
 #endif
 			if (error) {
+				if (freecnt_applied) {
+					atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
+					atomic_subtract_int(&stcb->asoc.refcnt, 1);
+					freecnt_applied = 0;
+				}
+				stcb = NULL;
+				freed_so_far = 0;
+				control = NULL;
+				no_rcv_needed = 0;
 #if defined(__APPLE__) && !defined(__Userspace__)
 				goto release_unlocked;
 #else
 				goto release;
 #endif
 			}
+#if defined(__Userspace__)
+			if (freecnt_applied) {
+				atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
+				atomic_subtract_int(&stcb->asoc.refcnt, 1);
+				freecnt_applied = 0;
+			}
+			stcb = NULL;
+			freed_so_far = 0;
+			control = NULL;
+			held_length = 0;
+			no_rcv_needed = 0;
+			if (hold_sblock) {
+				SOCKBUF_UNLOCK(&so->so_rcv);
+				hold_sblock = 0;
+			}
+			goto restart;
+#else
 			control->held_length = 0;
+#endif
 		}
 #if defined(__APPLE__) && !defined(__Userspace__)
 		error = sblock(&so->so_rcv, SBLOCKWAIT(in_flags));
