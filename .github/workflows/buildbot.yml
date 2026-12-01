@@ -30,8 +30,6 @@ jobs:
         run: |
           cppcheck --enable=all --inconclusive --inline-suppr --error-exitcode=1 \
             --suppress=missingIncludeSystem \
-            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:251 \
-            --suppress=ctunullpointer:usrsctplib/user_mbuf.c:1213 \
             usrsctplib programs
       - name: Clang scan-build
         if: always()
