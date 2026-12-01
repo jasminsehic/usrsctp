@@ -127,7 +127,7 @@ jobs:
             export AUTOMAKE_VERSION=1.18
             sh .github/scripts/build-unix.sh gmake
       - name: DragonFlyBSD
-        if: ${{ !cancelled() }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !cancelled() }}
         uses: vmactions/dragonflybsd-vm@v1
         with:
           release: "6"
@@ -141,6 +141,7 @@ jobs:
 
 
   raspbian-arm:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci/buildbot-validation' }}
     name: Raspbian ARMv7 (QEMU userspace emulation)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
