@@ -45,7 +45,7 @@ jobs:
           cppcheck --enable=all --inconclusive --inline-suppr \
             --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
-            -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 \
+            -D__linux__ -D_GNU_SOURCE -D__USE_MISC \
             --project=build-cmake-ON-ON-ON/compile_commands.json \
             --output-file=cppcheck-report.txt || cppcheck_status=$?
           errors=$(grep -c ': error:' cppcheck-report.txt || true)
@@ -136,6 +136,24 @@ jobs:
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
+
+
+  raspbian-arm:
+    name: Raspbian ARM (QEMU emulation)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test on 32-bit Raspberry Pi OS
+        uses: pguyot/arm-runner-action@v2
+        with:
+          base_image: raspios_lite:latest
+          cpu: cortex-a7
+          commands: |
+            set -eux
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+            sh .github/scripts/build-unix.sh make
 
   windows:
     name: Windows (MSVC, NMake and MinGW x86/x64)
