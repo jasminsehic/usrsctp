@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: buildbot-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ubuntu:
@@ -28,7 +28,7 @@ jobs:
       - name: Autotools and six CMake configurations
         run: sh .github/scripts/build-unix.sh make
       - name: CPP-Check
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         run: |
           if [ ! -f build-cmake-ON-ON-ON/compile_commands.json ]; then
             echo "::error::CPP-Check cannot run because the full-feature CMake configuration did not produce a compile database."
@@ -142,7 +142,7 @@ jobs:
 
 
   raspbian-arm:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci/buildbot-validation' }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     name: Raspbian ARMv7 (QEMU userspace emulation)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
