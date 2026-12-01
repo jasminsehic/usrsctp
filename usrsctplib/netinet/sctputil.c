@@ -6467,7 +6467,7 @@ sctp_sorecvmsg(struct socket *so,
 		hold_rlock = 1;
 		SCTP_INP_READ_LOCK(inp);
 	}
-	control->some_taken++;
+	control->some_taken = 1;
 	stcb = control->stcb;
 	if (stcb) {
 		if ((control->do_not_ref_stcb == 0) &&
