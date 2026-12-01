@@ -220,8 +220,10 @@ clust_constructor_dup(caddr_t m_clust, struct mbuf* m)
 
 	refcnt = SCTP_ZONE_GET(zone_ext_refcnt, u_int);
 	if (refcnt == NULL) {
+#if !defined(SCTP_SIMPLE_ALLOCATOR)
 		umem_reap();
 		refcnt = SCTP_ZONE_GET(zone_ext_refcnt, u_int);
+#endif
 	}
 	if (refcnt == NULL) {
 		SCTP_ZONE_FREE(zone_clust, m_clust);
@@ -265,8 +267,10 @@ m_clget(struct mbuf *m, int how)
 	 */
 
 	if (mclust_ret == NULL) {
+#if !defined(SCTP_SIMPLE_ALLOCATOR)
 		umem_reap();
 		mclust_ret = SCTP_ZONE_GET(zone_clust, char);
+#endif
 	}
 	if (mclust_ret == NULL) {
 		SCTPDBG(SCTP_DEBUG_USR, "Memory allocation failure in %s\n", __func__);
