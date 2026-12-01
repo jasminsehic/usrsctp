@@ -2,7 +2,7 @@ name: Build with CMake
 
 on:
   push:
-    branches: [ master, github-actions, ci/buildbot-validation ]
+    branches: [ master, github-actions ]
   pull_request:
     branches: [ master ]
 
