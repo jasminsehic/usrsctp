@@ -29,7 +29,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cppcheck --enable=all --inconclusive --inline-suppr \
-            --output-file=cppcheck-report.txt .
+            --project=build-cmake-ON-ON-ON/compile_commands.json \
+            --output-file=cppcheck-report.txt
           errors=$(grep -c ': error:' cppcheck-report.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-report.txt || true)
           {
