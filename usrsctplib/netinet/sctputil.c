@@ -6647,15 +6647,19 @@ sctp_sorecvmsg(struct socket *so,
 #endif
 	}
 #if !defined(__Userspace__)
+	/*
+	 * Kernel uiomove may sleep. Userland uiomove is a memcpy, so keep
+	 * the read-queue and socket-buffer locks held while copying.
+	 */
 	if (hold_rlock) {
 		SCTP_INP_READ_UNLOCK(inp);
 		hold_rlock = 0;
 	}
-#endif
 	if (hold_sblock) {
 		SOCKBUF_UNLOCK(&so->so_rcv);
 		hold_sblock = 0;
 	}
+#endif
 	/* now copy out what data we can */
 	if (mp == NULL) {
 		/* copy out each mbuf in the chain up to length */

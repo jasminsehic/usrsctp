@@ -3557,9 +3557,9 @@ sctp_find_cmsg(int c_type, void *data, struct mbuf *control, size_t cpsize)
 #else
 	struct cmsghdr cmh;
 #endif
-	struct sctp_sndinfo sndinfo;
+	struct sctp_sndinfo sndinfo = { 0 };
 	struct sctp_prinfo prinfo;
-	struct sctp_authinfo authinfo;
+	struct sctp_authinfo authinfo = { 0 };
 	int tot_len, rem_len, cmsg_data_len, cmsg_data_off, off;
 	bool found;
 
