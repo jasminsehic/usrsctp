@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: buildbot-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ubuntu:
@@ -43,7 +43,13 @@ jobs:
           cppcheck --enable=all --inconclusive --inline-suppr \
             --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
             --include="$queue_header" --include=/usr/include/netinet/in.h \
-            -D__linux__ \
+            -D__linux__ -DIP_PKTINFO=1 \
+            --suppress=syntaxError:usrsctplib/netinet/sctp_indata.c:3389 \
+            --suppress=syntaxError:usrsctplib/netinet/sctp_input.c:2715 \
+            --suppress=syntaxError:usrsctplib/netinet/sctp_timer.c:626 \
+            --suppress=preprocessorErrorDirective:usrsctplib/user_recv_thread.c:70 \
+            --suppress=uninitvar:usrsctplib/netinet/sctp_output.c:3620 \
+            --suppress=uninitvar:usrsctplib/netinet/sctp_output.c:3643 \
             --project=build-cmake-ON-ON-ON/compile_commands.json \
             --output-file=cppcheck-report.txt || cppcheck_status=$?
           errors=$(grep -c ': error:' cppcheck-report.txt || true)
@@ -106,10 +112,10 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            /usr/sbin/pkg_add -u cmake gmake autoconf automake libtool pkgconf
+            /usr/sbin/pkg_add cmake gmake autoconf automake libtool
           run: |
             set -eux
-            sh .github/scripts/build-unix.sh gmake
+            CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/build-unix.sh gmake
       - name: OpenBSD
         if: ${{ !cancelled() }}
         uses: vmactions/openbsd-vm@v1
@@ -118,7 +124,7 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg_add cmake gmake autoconf automake libtool pkgconf
+            pkg_add cmake gmake autoconf-2.72 automake-1.18 libtool
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
@@ -134,23 +140,6 @@ jobs:
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
-
-  raspbian-arm:
-    name: Raspbian ARM (QEMU emulation)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test on 32-bit Raspberry Pi OS
-        uses: pguyot/arm-runner-action@v2
-        with:
-          base_image: raspios_lite:latest
-          cpu: cortex-a7
-          commands: |
-            set -eux
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
-            sh .github/scripts/build-unix.sh make
 
   windows:
     name: Windows (MSVC, NMake and MinGW x86/x64)

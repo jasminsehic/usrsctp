@@ -6646,10 +6646,12 @@ sctp_sorecvmsg(struct socket *so,
 #endif
 #endif
 	}
+#if !defined(__Userspace__)
 	if (hold_rlock) {
 		SCTP_INP_READ_UNLOCK(inp);
 		hold_rlock = 0;
 	}
+#endif
 	if (hold_sblock) {
 		SOCKBUF_UNLOCK(&so->so_rcv);
 		hold_sblock = 0;
@@ -6675,10 +6677,12 @@ sctp_sorecvmsg(struct socket *so,
 				/* not enough in this buf */
 				cp_len = my_len;
 			}
+#if !defined(__Userspace__)
 			if (hold_rlock) {
 				SCTP_INP_READ_UNLOCK(inp);
 				hold_rlock = 0;
 			}
+#endif
 #if defined(__APPLE__) && !defined(__Userspace__)
 			SCTP_SOCKET_UNLOCK(so, 0);
 #endif
@@ -6700,8 +6704,10 @@ sctp_sorecvmsg(struct socket *so,
 				/* error we are out of here */
 				goto release;
 			}
+#if !defined(__Userspace__)
 			SCTP_INP_READ_LOCK(inp);
 			hold_rlock = 1;
+#endif
 			if (cp_len == SCTP_BUF_LEN(m)) {
 				if ((SCTP_BUF_NEXT(m)== NULL) &&
 				    (control->end_added)) {
