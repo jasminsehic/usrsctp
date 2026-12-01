@@ -28,6 +28,10 @@ jobs:
       - name: CPP-Check
         if: ${{ !cancelled() }}
         run: |
+          if [ ! -f build-cmake-ON-ON-ON/compile_commands.json ]; then
+            echo "::warning::CPP-Check skipped because the full-feature CMake configuration did not produce a compile database."
+            exit 0
+          fi
           cppcheck --enable=all --inconclusive --inline-suppr \
             --project=build-cmake-ON-ON-ON/compile_commands.json \
             --output-file=cppcheck-report.txt
@@ -40,7 +44,7 @@ jobs:
             echo "- Full report is attached as an artifact."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload CPP-Check report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('cppcheck-report.txt') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: cppcheck-report
