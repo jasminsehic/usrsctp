@@ -16,24 +16,17 @@ concurrency:
 
 jobs:
   linux-macos:
-    name: ${{ matrix.os }} (INET=${{ matrix.inet }}, INET6=${{ matrix.inet6 }}, INV=${{ matrix.invariants }})
+    name: ${{ matrix.os }} (Autotools + six CMake configurations)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
         include:
           - os: ubuntu-24.04
             make: make
           - os: macos-15
             make: gmake
-        inet: [ON, OFF]
-        inet6: [ON, OFF]
-        invariants: [ON, OFF]
-        exclude:
-          - inet: OFF
-            inet6: OFF
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
@@ -47,46 +40,17 @@ jobs:
             brew update
             brew install cmake autoconf automake libtool
           fi
-      - name: Autotools build
-        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
-        run: |
-          set -eux
-          ./bootstrap
-          ./configure
-          ${{ matrix.make }} -j2
-          ${{ matrix.make }} distclean
-      - name: CMake build and tests
+      - name: Build and test all configurations
         shell: bash
-        run: |
-          set -eux
-          cmake -S . -B build -G "Unix Makefiles" \
-            -DCMAKE_MAKE_PROGRAM="$(command -v ${{ matrix.make }})" \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -Dsctp_debug=ON \
-            -Dsctp_invariants=${{ matrix.invariants }} \
-            -Dsctp_inet=${{ matrix.inet }} \
-            -Dsctp_inet6=${{ matrix.inet6 }} \
-            -Dsctp_build_programs=ON \
-            -Dsctp_build_fuzzer=OFF
-          cmake --build build --parallel 2
-          ./build/programs/ekr_loop
-          ./build/programs/ekr_loop_upcall
-          if [[ "${{ matrix.inet }}" == ON && "${{ matrix.inet6 }}" == ON && "${{ matrix.invariants }}" == ON ]]; then
-            ./build/programs/test_close_race 1000 input
-            ./build/programs/test_close_race 1000 timer
-            ./build/programs/test_close_race 1000 listen
-            ./build/programs/test_partial_delivery_race 20000 ordered
-            ./build/programs/test_partial_delivery_race 20000 unordered
-          fi
+        run: sh .github/scripts/build-unix.sh "${{ matrix.make }}"
       - name: Upload CMake diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.inet }}-${{ matrix.inet6 }}-${{ matrix.invariants }}-diagnostics
+          name: ${{ matrix.os }}-diagnostics
           path: |
-            build/CMakeFiles/CMakeOutput.log
-            build/CMakeFiles/CMakeError.log
+            build-cmake-*/CMakeFiles/CMakeOutput.log
+            build-cmake-*/CMakeFiles/CMakeError.log
           if-no-files-found: ignore
 
   freebsd:
