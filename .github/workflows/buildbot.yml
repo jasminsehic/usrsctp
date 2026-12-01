@@ -45,7 +45,8 @@ jobs:
           cppcheck --enable=all --inconclusive --inline-suppr \
             --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
-            -D__linux__ -D_GNU_SOURCE -D__USE_MISC \
+            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 -Iusrsctplib/user_include -Iprograms \
+            -D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 \
             --project=build-cmake-ON-ON-ON/compile_commands.json \
             --output-file=cppcheck-report.txt || cppcheck_status=$?
           errors=$(grep -c ': error:' cppcheck-report.txt || true)

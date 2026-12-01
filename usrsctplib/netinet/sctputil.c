@@ -6592,7 +6592,7 @@ sctp_sorecvmsg(struct socket *so,
 	}
 #endif
 	if ((fromlen > 0) && (from != NULL)) {
-		union sctp_sockstore store;
+		union sctp_sockstore store = {0};
 		size_t len;
 
 		switch (control->whoFrom->ro._l_addr.sa.sa_family) {
@@ -7601,7 +7601,7 @@ sctp_connectx_helper_find(struct sctp_inpcb *inp, struct sockaddr *addr,
 {
 	struct sockaddr *sa;
 	struct sctp_tcb *stcb;
-	unsigned int incr, at, i;
+	unsigned int incr = 0, at = 0, i;
 
 	at = 0;
 	sa = addr;
@@ -7689,7 +7689,7 @@ sctp_bindx_add_address(struct socket *so, struct sctp_inpcb *inp,
 #ifdef SCTP_MVRF
 	int i;
 #endif
-	uint16_t port;
+	uint16_t port = 0;
 
 	/* see if we're bound all already! */
 	if (inp->sctp_flags & SCTP_PCB_FLAGS_BOUNDALL) {

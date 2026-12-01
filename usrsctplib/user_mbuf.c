@@ -1185,7 +1185,7 @@ nospace:
 int
 m_tag_copy_chain(struct mbuf *to, struct mbuf *from, int how)
 {
-	struct m_tag *p, *t, *tprev = NULL;
+	struct m_tag *p = NULL, *t, *tprev = NULL;
 
 	if (to == NULL || from == NULL)
 		return 0;
@@ -1252,6 +1252,7 @@ m_tag_alloc(uint32_t cookie, int type, int len, int wait)
 	t = malloc(len + sizeof(struct m_tag));
 	if (t == NULL)
 		return NULL;
+	memset(t, 0, sizeof(*t));
 	m_tag_setup(t, cookie, type, len);
 	t->m_tag_free = m_tag_free_default;
 	return t;
