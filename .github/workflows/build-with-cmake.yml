@@ -2,7 +2,7 @@ name: Build with CMake
 
 on:
   push:
-    branches: [ master, github-actions ]
+    branches: [ master, github-actions, ci/buildbot-validation ]
   pull_request:
     branches: [ master ]
 
@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.ref != 'refs/heads/ci/buildbot-validation' }}
     strategy:
       fail-fast: false
       max-parallel: 4
