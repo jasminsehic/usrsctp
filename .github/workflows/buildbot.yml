@@ -225,9 +225,11 @@ jobs:
         run: |
           Push-Location usrsctplib
           nmake /f Makefile.nmake clean
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           Push-Location programs
           nmake /f Makefile.nmake clean
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           Get-ChildItem -Path usrsctplib,programs -Recurse -Include *.obj,*.lib,*.exe -File | Remove-Item -Force
       - name: Build NMake x86
