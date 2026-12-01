@@ -59,6 +59,7 @@ jobs:
           sudo pkg install -y autoconf automake libtool cmake gmake
 
       - name: Autotools bootstrap, configure and build
+        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
         shell: bash
         run: |
           ./bootstrap
@@ -66,6 +67,7 @@ jobs:
           gmake -j2
 
       - name: Clean Autotools output
+        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
         shell: bash
         run: git clean -fdx
 
