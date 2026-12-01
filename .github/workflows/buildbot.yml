@@ -129,6 +129,21 @@ jobs:
           ./build-cmake/programs/ekr_loop
           ./build-cmake/programs/ekr_loop_upcall
 
+      - name: Run concurrency regression tests
+        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
+        shell: bash
+        run: |
+          set -eux
+          if [ -x ./build-cmake/programs/test_close_race ]; then
+            ./build-cmake/programs/test_close_race 1000 input
+            ./build-cmake/programs/test_close_race 1000 timer
+            ./build-cmake/programs/test_close_race 1000 listen
+          fi
+          if [ -x ./build-cmake/programs/test_partial_delivery_race ]; then
+            ./build-cmake/programs/test_partial_delivery_race 20000 ordered
+            ./build-cmake/programs/test_partial_delivery_race 20000 unordered
+          fi
+
       - name: Run remote Buildbot client tests
         if: matrix.family == 'freebsd'
         shell: bash
