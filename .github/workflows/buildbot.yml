@@ -175,6 +175,35 @@ jobs:
             cd "$GITHUB_WORKSPACE"
             sh .github/scripts/build-unix.sh make
 
+  remote-buildbot-tests:
+    name: FreeBSD remote Buildbot services (opt-in)
+    if: vars.SCTP_LAB_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test against Buildbot lab endpoints
+        uses: vmactions/freebsd-vm@v1
+        env:
+          SCTP_TEST_IPV4: ${{ vars.SCTP_TEST_IPV4 || '10.0.11.80' }}
+          SCTP_TEST_IPV6: ${{ vars.SCTP_TEST_IPV6 || '2003:a:e03:d411::80' }}
+          SCTP_TEST_UDP_PORT: ${{ vars.SCTP_TEST_UDP_PORT || '9899' }}
+          SCTP_TEST_SCTP_PORT: ${{ vars.SCTP_TEST_SCTP_PORT || '80' }}
+        with:
+          release: "15"
+          cpu: 2
+          prepare: |
+            pkg install -y cmake gmake autoconf automake libtool pkgconf
+          run: |
+            set -eux
+            sh .github/scripts/build-unix.sh gmake
+            cd build-cmake-ON-ON-ON
+            timeout 600 ./programs/st_client 0.0.0.0 9901 "$SCTP_TEST_IPV4" "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_SCTP_PORT"
+            for client in http_client http_client_upcall; do
+              timeout 90 "./programs/$client" "$SCTP_TEST_IPV4" "$SCTP_TEST_SCTP_PORT" 0 "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_UDP_PORT" /
+              timeout 90 "./programs/$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" 0 "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_UDP_PORT" /
+            done
+
   cppcheck:
     name: CPP-Check
     runs-on: ubuntu-24.04
