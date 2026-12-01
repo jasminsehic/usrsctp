@@ -26,6 +26,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        inet: [ON, OFF]
+        inet6: [ON, OFF]
+        invariants: [ON, OFF]
+        exclude:
+          - inet: OFF
+            inet6: OFF
         include:
           - name: Ubuntu
             runner: ubuntu-latest
@@ -81,6 +87,7 @@ jobs:
           esac
 
       - name: Autotools build
+        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
         shell: bash
         run: |
           set -eux
@@ -93,6 +100,7 @@ jobs:
           fi
 
       - name: Clean Autotools outputs
+        if: matrix.inet == 'ON' && matrix.inet6 == 'ON' && matrix.invariants == 'ON'
         shell: bash
         run: git clean -fdx
 
@@ -104,9 +112,9 @@ jobs:
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
             -DCMAKE_VERBOSE_MAKEFILE=ON \
             -Dsctp_debug=ON \
-            -Dsctp_invariants=ON \
-            -Dsctp_inet=ON \
-            -Dsctp_inet6=ON \
+            -Dsctp_invariants=${{ matrix.invariants }} \
+            -Dsctp_inet=${{ matrix.inet }} \
+            -Dsctp_inet6=${{ matrix.inet6 }} \
             -Dsctp_build_programs=ON \
             -Dsctp_build_fuzzer=OFF
           cmake --build build-cmake --parallel 2
@@ -115,24 +123,50 @@ jobs:
         shell: bash
         run: |
           set -eux
-          timeout 120 ./build-cmake/programs/ekr_loop
-          timeout 120 ./build-cmake/programs/ekr_loop_upcall
+          ./build-cmake/programs/ekr_loop
+          ./build-cmake/programs/ekr_loop_upcall
 
       - name: Run remote Buildbot client tests
         if: matrix.family == 'freebsd'
         shell: bash
         run: |
           set -euo pipefail
-          timeout 600 ./build-cmake/programs/st_client \
-            0.0.0.0 9901 "${SCTP_TEST_IPV4}" "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_SCTP_PORT}"
+
+          if [ "${{ matrix.inet }}" = ON ]; then
+            timeout 600 ./build-cmake/programs/st_client \
+              0.0.0.0 9901 "${SCTP_TEST_IPV4}" "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_SCTP_PORT}"
+          fi
+
+          run_http() {
+            local client="$1"
+            local host="$2"
+            local remote_sctp_port="$3"
+            local remote_udp_port="$4"
+            local expected="$5"
+            local rc=0
+
+            timeout 90 "./build-cmake/programs/${client}" \
+              "${host}" "${remote_sctp_port}" 0 \
+              "${SCTP_TEST_UDP_PORT}" "${remote_udp_port}" / || rc=$?
+
+            if [ "${expected}" = success ]; then
+              test "${rc}" -eq 0
+            else
+              test "${rc}" -eq 60 -o "${rc}" -eq 61
+            fi
+          }
 
           for client in http_client http_client_upcall; do
-            timeout 90 ./build-cmake/programs/${client} \
-              "${SCTP_TEST_IPV4}" "${SCTP_TEST_SCTP_PORT}" 0 \
-              "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_UDP_PORT}" /
-            timeout 90 ./build-cmake/programs/${client} \
-              "${SCTP_TEST_IPV6}" "${SCTP_TEST_SCTP_PORT}" 0 \
-              "${SCTP_TEST_UDP_PORT}" "${SCTP_TEST_UDP_PORT}" /
+            if [ "${{ matrix.inet }}" = ON ]; then
+              run_http "${client}" "${SCTP_TEST_IPV4}" "${SCTP_TEST_SCTP_PORT}" "${SCTP_TEST_UDP_PORT}" success
+              run_http "${client}" "${SCTP_TEST_IPV4}" "$((SCTP_TEST_SCTP_PORT + 1))" "${SCTP_TEST_UDP_PORT}" failure
+              run_http "${client}" "${SCTP_TEST_IPV4}" "${SCTP_TEST_SCTP_PORT}" "$((SCTP_TEST_UDP_PORT + 1))" failure
+            fi
+            if [ "${{ matrix.inet6 }}" = ON ]; then
+              run_http "${client}" "${SCTP_TEST_IPV6}" "${SCTP_TEST_SCTP_PORT}" "${SCTP_TEST_UDP_PORT}" success
+              run_http "${client}" "${SCTP_TEST_IPV6}" "$((SCTP_TEST_SCTP_PORT + 1))" "${SCTP_TEST_UDP_PORT}" failure
+              run_http "${client}" "${SCTP_TEST_IPV6}" "${SCTP_TEST_SCTP_PORT}" "$((SCTP_TEST_UDP_PORT + 1))" failure
+            fi
           done
 
       - name: Upload build diagnostics
@@ -140,6 +174,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}-diagnostics
+          name: ${{ matrix.name }}-${{ matrix.inet }}-${{ matrix.inet6 }}-${{ matrix.invariants }}-diagnostics
           path: |
             build-cmake/CMakeFiles/CMakeOutput.log
             build-cmake/CMakeFiles/CMakeError.log
