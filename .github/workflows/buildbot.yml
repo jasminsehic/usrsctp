@@ -26,13 +26,13 @@ jobs:
       - name: Autotools and six CMake configurations
         run: sh .github/scripts/build-unix.sh make
       - name: CPP-Check
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           cppcheck --enable=all --inconclusive --inline-suppr --error-exitcode=1 \
             --suppress=missingIncludeSystem \
             usrsctplib programs
       - name: Clang scan-build
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
@@ -67,7 +67,7 @@ jobs:
             set -eux
             sh .github/scripts/build-unix.sh gmake
       - name: NetBSD
-        if: always()
+        if: ${{ !cancelled() }}
         uses: vmactions/netbsd-vm@v1
         with:
           release: "10"
@@ -79,7 +79,7 @@ jobs:
             set -eux
             sh .github/scripts/build-unix.sh gmake
       - name: OpenBSD
-        if: always()
+        if: ${{ !cancelled() }}
         uses: vmactions/openbsd-vm@v1
         with:
           release: "7.8"
@@ -91,7 +91,7 @@ jobs:
             set -eux
             sh .github/scripts/build-unix.sh gmake
       - name: DragonFlyBSD
-        if: always()
+        if: ${{ !cancelled() }}
         uses: vmactions/dragonflybsd-vm@v1
         with:
           release: "6"
@@ -128,12 +128,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure MSVC x64
-        if: always()
+        if: ${{ !cancelled() }}
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
       - name: Build MSVC CMake x64
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           cmake -S . -B build-msvc-x64 -A x64 -DCMAKE_BUILD_TYPE=Debug \
@@ -143,12 +143,12 @@ jobs:
           ./build-msvc-x64/programs/Debug/ekr_loop_upcall.exe
 
       - name: Configure MSVC x86
-        if: always()
+        if: ${{ !cancelled() }}
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x86
       - name: Build MSVC CMake x86
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           cmake -S . -B build-msvc-x86 -A Win32 -DCMAKE_BUILD_TYPE=Debug \
@@ -158,12 +158,12 @@ jobs:
           ./build-msvc-x86/programs/Debug/ekr_loop_upcall.exe
 
       - name: Configure NMake x64
-        if: always()
+        if: ${{ !cancelled() }}
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
       - name: Build NMake x64
-        if: always()
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           Push-Location usrsctplib
@@ -178,12 +178,12 @@ jobs:
           & .\programs\ekr_loop_upcall.exe
 
       - name: Configure NMake x86
-        if: always()
+        if: ${{ !cancelled() }}
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x86
       - name: Clean NMake x64 outputs
-        if: always()
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           Push-Location usrsctplib
@@ -193,7 +193,7 @@ jobs:
           nmake /f Makefile.nmake clean
           Pop-Location
       - name: Build NMake x86
-        if: always()
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           Push-Location usrsctplib
@@ -208,14 +208,14 @@ jobs:
           & .\programs\ekr_loop_upcall.exe
 
       - name: Setup MinGW x64
-        if: always()
+        if: ${{ !cancelled() }}
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
           update: true
           install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake ninja
       - name: Build MinGW CMake x64
-        if: always()
+        if: ${{ !cancelled() }}
         shell: msys2 {0}
         run: |
           cmake -S . -B build-mingw-x64 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
@@ -225,14 +225,14 @@ jobs:
           ./build-mingw-x64/programs/ekr_loop_upcall.exe
 
       - name: Setup MinGW x86
-        if: always()
+        if: ${{ !cancelled() }}
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW32
           update: true
           install: mingw-w64-i686-gcc mingw-w64-i686-cmake ninja
       - name: Build MinGW CMake x86
-        if: always()
+        if: ${{ !cancelled() }}
         shell: msys2 {0}
         run: |
           cmake -S . -B build-mingw-x86 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
