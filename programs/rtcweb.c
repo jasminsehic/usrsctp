@@ -138,6 +138,14 @@ struct rtcweb_datachannel_open_request {
 #pragma warning( pop )
 #endif /* defined(_WIN32) && !defined(__MINGW32__) */
 
+struct rtcweb_datachannel_open_request_header {
+	uint8_t msg_type; /* DATA_CHANNEL_OPEN_REQUEST */
+	uint8_t channel_type;
+	uint16_t flags;
+	uint16_t reliability_params;
+	int16_t priority;
+} SCTP_PACKED;
+
 struct rtcweb_datachannel_open_response {
 	uint8_t  msg_type; /* DATA_CHANNEL_OPEN_RESPONSE */
 	uint8_t  error;
@@ -320,38 +328,37 @@ static int
 send_open_request_message(struct socket *sock, uint16_t o_stream, uint8_t unordered, uint16_t pr_policy, uint32_t pr_value)
 {
 	/* XXX: This should be encoded in a better way */
-	uint8_t req_buffer[sizeof(struct rtcweb_datachannel_open_request)] = {0};
-	struct rtcweb_datachannel_open_request *req = (struct rtcweb_datachannel_open_request *)req_buffer;
+	struct rtcweb_datachannel_open_request_header req = {0};
 	struct sctp_sndinfo sndinfo;
 
-	req->msg_type = DATA_CHANNEL_OPEN_REQUEST;
+	req.msg_type = DATA_CHANNEL_OPEN_REQUEST;
 	switch (pr_policy) {
 	case SCTP_PR_SCTP_NONE:
 		/* XXX: What about DATA_CHANNEL_RELIABLE_STREAM */
-		req->channel_type = DATA_CHANNEL_RELIABLE;
+		req.channel_type = DATA_CHANNEL_RELIABLE;
 		break;
 	case SCTP_PR_SCTP_TTL:
 		/* XXX: What about DATA_CHANNEL_UNRELIABLE */
-		req->channel_type = DATA_CHANNEL_PARTIAL_RELIABLE_TIMED;
+		req.channel_type = DATA_CHANNEL_PARTIAL_RELIABLE_TIMED;
 		break;
 	case SCTP_PR_SCTP_RTX:
-		req->channel_type = DATA_CHANNEL_PARTIAL_RELIABLE_REXMIT;
+		req.channel_type = DATA_CHANNEL_PARTIAL_RELIABLE_REXMIT;
 		break;
 	default:
 		return (0);
 	}
-	req->flags = htons(0);
+	req.flags = htons(0);
 	if (unordered) {
-		req->flags |= htons(DATA_CHANNEL_FLAG_OUT_OF_ORDER_ALLOWED);
+		req.flags |= htons(DATA_CHANNEL_FLAG_OUT_OF_ORDER_ALLOWED);
 	}
-	req->reliability_params = htons((uint16_t)pr_value); /* XXX Why 16-bit */
-	req->priority = htons(0); /* XXX: add support */
+	req.reliability_params = htons((uint16_t)pr_value); /* XXX Why 16-bit */
+	req.priority = htons(0); /* XXX: add support */
 	memset(&sndinfo, 0, sizeof(struct sctp_sndinfo));
 	sndinfo.snd_sid = o_stream;
 	sndinfo.snd_flags = SCTP_EOR;
 	sndinfo.snd_ppid = htonl(DATA_CHANNEL_PPID_CONTROL);
 	if (usrsctp_sendv(sock,
-	                  req_buffer, sizeof(req_buffer),
+	                  &req, sizeof(req),
 	                  NULL, 0,
 	                  &sndinfo, (socklen_t)sizeof(struct sctp_sndinfo),
 	                  SCTP_SENDV_SNDINFO, 0) < 0) {
@@ -630,7 +637,7 @@ handle_open_request_message(struct peer_connection *pc,
 		/* XXX: some error handling */
 		return;
 	}
-	switch (req->channel_type) {
+	switch (req.channel_type) {
 	case DATA_CHANNEL_RELIABLE:
 		pr_policy = SCTP_PR_SCTP_NONE;
 		break;
@@ -653,8 +660,8 @@ handle_open_request_message(struct peer_connection *pc,
 		/* XXX error handling */
 		break;
 	}
-	pr_value = ntohs(req->reliability_params);
-	if (ntohs(req->flags) & DATA_CHANNEL_FLAG_OUT_OF_ORDER_ALLOWED) {
+	pr_value = ntohs(req.reliability_params);
+	if (ntohs(req.flags) & DATA_CHANNEL_FLAG_OUT_OF_ORDER_ALLOWED) {
 		unordered = 1;
 	} else {
 		unordered = 0;
