@@ -219,14 +219,14 @@ clust_constructor_dup(caddr_t m_clust, struct mbuf* m)
 	size = MCLBYTES;
 
 	refcnt = SCTP_ZONE_GET(zone_ext_refcnt, u_int);
-	/*refcnt = (u_int *)umem_cache_alloc(zone_ext_refcnt, UMEM_DEFAULT);*/
-#if !defined(SCTP_SIMPLE_ALLOCATOR)
 	if (refcnt == NULL) {
 		umem_reap();
 		refcnt = SCTP_ZONE_GET(zone_ext_refcnt, u_int);
-		/*refcnt = (u_int *)umem_cache_alloc(zone_ext_refcnt, UMEM_DEFAULT);*/
 	}
-#endif
+	if (refcnt == NULL) {
+		SCTP_ZONE_FREE(zone_clust, m_clust);
+		return;
+	}
 	*refcnt = 1;
 	m->m_ext.ext_buf = (caddr_t)m_clust;
 	m->m_data = m->m_ext.ext_buf;
@@ -248,40 +248,36 @@ m_clget(struct mbuf *m, int how)
 #if defined(SCTP_SIMPLE_ALLOCATOR)
 	struct clust_args clust_mb_args_l;
 #endif
+	if (m == NULL)
+		return;
 	if (m->m_flags & M_EXT) {
 		SCTPDBG(SCTP_DEBUG_USR, "%s: %p mbuf already has cluster\n", __func__, (void *)m);
+		return;
 	}
 	m->m_ext.ext_buf = (char *)NULL;
 #if defined(SCTP_SIMPLE_ALLOCATOR)
 	clust_mb_args_l.parent_mbuf = m;
 #endif
 	mclust_ret = SCTP_ZONE_GET(zone_clust, char);
-#if defined(SCTP_SIMPLE_ALLOCATOR)
-	mb_ctor_clust(mclust_ret, &clust_mb_args_l, 0);
-#endif
 	/*mclust_ret = umem_cache_alloc(zone_clust, UMEM_DEFAULT);*/
 	/*
 	 On a cluster allocation failure, call umem_reap() and retry.
 	 */
 
 	if (mclust_ret == NULL) {
-#if !defined(SCTP_SIMPLE_ALLOCATOR)
-	/*	mclust_ret = SCTP_ZONE_GET(zone_clust, char);
-		mb_ctor_clust(mclust_ret, &clust_mb_args, 0);
-#else*/
 		umem_reap();
 		mclust_ret = SCTP_ZONE_GET(zone_clust, char);
-#endif
-		/*mclust_ret = umem_cache_alloc(zone_clust, UMEM_DEFAULT);*/
-		/* if (NULL == mclust_ret) { */
+	}
+	if (mclust_ret == NULL) {
 		SCTPDBG(SCTP_DEBUG_USR, "Memory allocation failure in %s\n", __func__);
-		/* } */
+		return;
 	}
-
+#if defined(SCTP_SIMPLE_ALLOCATOR)
+	mb_ctor_clust(mclust_ret, &clust_mb_args_l, 0);
+#endif
 #if USING_MBUF_CONSTRUCTOR
-	if ((m->m_ext.ext_buf == NULL)) {
+	if (m->m_ext.ext_buf == NULL)
 		clust_constructor_dup(mclust_ret, m);
-	}
 #else
 	clust_constructor_dup(mclust_ret, m);
 #endif
