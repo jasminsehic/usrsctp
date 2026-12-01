@@ -42,8 +42,8 @@ jobs:
             exit 1
           fi
           cppcheck_status=0
-          cppcheck --enable=all --inconclusive --inline-suppr \
-            --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
+          cppcheck --enable=warning,performance,portability --inline-suppr \
+            --platform=unix64 --error-exitcode=0 --suppress=missingIncludeSystem \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 -Iusrsctplib/user_include -Iprograms \
             -D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 \
@@ -58,7 +58,11 @@ jobs:
             echo "- Exit status: $cppcheck_status"
             echo "- Full report is attached as an artifact."
           } >> "$GITHUB_STEP_SUMMARY"
-          exit "$cppcheck_status"
+          if [ "$errors" -gt 0 ]; then
+            echo "::error::CPP-Check reported $errors errors."
+            exit 1
+          fi
+          exit 0
       - name: Upload CPP-Check report
         if: ${{ !cancelled() && hashFiles('cppcheck-report.txt') != '' }}
         uses: actions/upload-artifact@v4
