@@ -23,6 +23,7 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
   cmake -S . -B "$build_dir" -G "Unix Makefiles" \
     -DCMAKE_MAKE_PROGRAM="$MAKE_PROGRAM" \
     -DCMAKE_BUILD_TYPE=Debug \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -Dsctp_debug=ON \
     -Dsctp_invariants="$invariants" \
