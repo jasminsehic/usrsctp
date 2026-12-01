@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: buildbot-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ubuntu:
@@ -139,23 +139,6 @@ jobs:
             set -eux
             sh .github/scripts/build-unix.sh gmake
 
-
-  raspbian-arm:
-    name: Raspbian ARM (QEMU emulation)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test on 32-bit Raspberry Pi OS
-        uses: pguyot/arm-runner-action@v2
-        with:
-          base_image: raspios_lite:latest
-          cpu: cortex-a7
-          commands: |
-            set -eux
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
-            sh .github/scripts/build-unix.sh make
 
   raspbian-arm:
     name: Raspbian ARMv7 (QEMU userspace emulation)
