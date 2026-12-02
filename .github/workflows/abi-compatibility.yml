@@ -27,7 +27,9 @@ jobs:
       - name: Install ABI comparison tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes             build-essential cmake git             abi-dumper abi-compliance-checker
+          sudo apt-get install --yes \
+            build-essential cmake git \
+            abi-dumper abi-compliance-checker
 
       - name: Check out baseline release
         uses: actions/checkout@v4
@@ -46,16 +48,15 @@ jobs:
           fetch-depth: 0
 
       - name: Record source revisions
-        id: revisions
         shell: bash
         run: |
-          echo "old_sha=$(git -C source-old rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "new_sha=$(git -C source-new rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          old_sha="$(git -C source-old rev-parse HEAD)"
+          new_sha="$(git -C source-new rev-parse HEAD)"
           {
             echo "## ABI comparison inputs"
             echo
-            echo "- Baseline: ${{ inputs.release_ref }} ($(git -C source-old rev-parse HEAD))"
-            echo "- Candidate: ${{ inputs.upstream_ref }} ($(git -C source-new rev-parse HEAD))"
+            echo "- Baseline: ${{ inputs.release_ref }} ($old_sha)"
+            echo "- Candidate: ${{ inputs.upstream_ref }} ($new_sha)"
             echo "- Platform: Ubuntu 24.04, x86_64, GCC"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -68,7 +69,14 @@ jobs:
             local source_dir="$1"
             local build_dir="$2"
 
-            cmake -S "$source_dir" -B "$build_dir"               -DCMAKE_BUILD_TYPE=Debug               -DCMAKE_C_FLAGS="-g -Og"               -DCMAKE_POSITION_INDEPENDENT_CODE=ON               -Dsctp_build_shared_lib=ON               -Dsctp_build_programs=OFF               -Dsctp_build_fuzzer=OFF               -Dsctp_werror=OFF
+            cmake -S "$source_dir" -B "$build_dir" \
+              -DCMAKE_BUILD_TYPE=Debug \
+              -DCMAKE_C_FLAGS="-g -Og" \
+              -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -Dsctp_build_shared_lib=ON \
+              -Dsctp_build_programs=OFF \
+              -Dsctp_build_fuzzer=OFF \
+              -Dsctp_werror=OFF
 
             cmake --build "$build_dir" --parallel "$(nproc)"
           }
@@ -80,29 +88,39 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          mkdir -p abi-results
+          mkdir -p abi-results/public-old abi-results/public-new
+
+          cp source-old/usrsctplib/usrsctp.h abi-results/public-old/
+          cp source-new/usrsctplib/usrsctp.h abi-results/public-new/
 
           find_shared_library() {
-            local build_dir="$1"
-            find "$build_dir" -type f -name 'libusrsctp.so*' -print -quit
+            find "$1" -type f -name 'libusrsctp.so*' -print -quit
           }
 
           old_lib="$(find_shared_library build-old)"
           new_lib="$(find_shared_library build-new)"
-
           test -n "$old_lib"
           test -n "$new_lib"
 
-          abi-dumper "$old_lib"             -o abi-results/usrsctp-old.dump             -lver "${{ inputs.release_ref }}"             -public-headers source-old/usrsctplib
+          abi-dumper "$old_lib" \
+            -o abi-results/usrsctp-old.dump \
+            -lver "${{ inputs.release_ref }}" \
+            -public-headers abi-results/public-old
 
-          abi-dumper "$new_lib"             -o abi-results/usrsctp-new.dump             -lver "${{ inputs.upstream_ref }}"             -public-headers source-new/usrsctplib
+          abi-dumper "$new_lib" \
+            -o abi-results/usrsctp-new.dump \
+            -lver "${{ inputs.upstream_ref }}" \
+            -public-headers abi-results/public-new
 
       - name: Compare ABI
-        id: compare
         shell: bash
         run: |
           set +e
-          abi-compliance-checker             -l usrsctp             -old abi-results/usrsctp-old.dump             -new abi-results/usrsctp-new.dump             2>&1 | tee abi-results/comparison.log
+          abi-compliance-checker \
+            -l usrsctp \
+            -old abi-results/usrsctp-old.dump \
+            -new abi-results/usrsctp-new.dump \
+            2>&1 | tee abi-results/comparison.log
           result=${PIPESTATUS[0]}
 
           report="$(find compat_reports -type f -name 'compat_report.html' -print -quit 2>/dev/null)"
@@ -110,13 +128,12 @@ jobs:
             cp "$report" abi-results/compat_report.html
           fi
 
-          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
           if [ "$result" -ne 0 ]; then
-            echo "ABI compatibility check reported a failure (exit code $result)." >> "$GITHUB_STEP_SUMMARY"
+            echo "ABI compatibility check failed (exit code $result)." >> "$GITHUB_STEP_SUMMARY"
             exit "$result"
           fi
 
-          echo "ABI compatibility checker completed successfully. Review the report for compatibility details." >> "$GITHUB_STEP_SUMMARY"
+          echo "ABI compatibility checker completed successfully. Review the HTML report and logs." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ABI comparison results
         if: always()
