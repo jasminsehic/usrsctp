@@ -205,9 +205,26 @@ jobs:
             pkg install -y cmake gmake autoconf automake libtool pkgconf gdb
           run: |
             set -eux
+            ulimit -c unlimited
             export SCTP_SHUTDOWN_TRACE=ON
+            export SCTP_CLOSE_RACE_TRACE=1
             export SCTP_TIMEOUT_DIAGNOSTICS=1
             export CFLAGS="${CFLAGS:-} -DSCTP_TIMER_TRACE"
+            collect_core() {
+              status=$?
+              trap - EXIT
+              if [ "$status" -ne 0 ]; then
+                echo "DragonFlyBSD test failed; collecting core dumps and thread backtraces"
+                sysctl kern.corefile || true
+                find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \) -print
+                for core in $(find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \)); do
+                  echo "===== GDB backtrace: $core ====="
+                  gdb -batch -c "$core" -ex 'set pagination off' -ex 'info threads' -ex 'thread apply all bt full' || true
+                done
+              fi
+              exit "$status"
+            }
+            trap collect_core EXIT
             sh .github/scripts/build-unix.sh gmake
 
   raspbian-arm:
