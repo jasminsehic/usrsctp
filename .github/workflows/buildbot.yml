@@ -206,6 +206,7 @@ jobs:
           run: |
             set -eux
             ulimit -c unlimited
+            sysctl kern.corefile="$PWD/core.%N.%P" || true
             export SCTP_SHUTDOWN_TRACE=ON
             export SCTP_CLOSE_RACE_TRACE=1
             export SCTP_TIMEOUT_DIAGNOSTICS=1
@@ -219,7 +220,7 @@ jobs:
                 find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \) -print
                 for core in $(find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \)); do
                   echo "===== GDB backtrace: $core ====="
-                  gdb -batch -c "$core" -ex 'set pagination off' -ex 'info threads' -ex 'thread apply all bt full' || true
+                  gdb -batch "$PWD/build-cmake-ON-ON-ON/programs/test_close_race" -c "$core" -ex 'set pagination off' -ex 'info threads' -ex 'thread apply all bt full' || true
                 done
               fi
               exit "$status"
