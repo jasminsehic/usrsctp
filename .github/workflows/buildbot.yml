@@ -182,6 +182,8 @@ jobs:
             export AUTOCONF_VERSION=2.72
             export AUTOMAKE_VERSION=1.18
             ulimit -c unlimited
+            export SCTP_SHUTDOWN_TRACE=ON
+            export CPPFLAGS="${CPPFLAGS:-} -DSCTP_SHUTDOWN_TRACE"
             export SCTP_CLOSE_RACE_TRACE=1
             export SCTP_TIMEOUT_DIAGNOSTICS=1
             export CFLAGS="${CFLAGS:-} -DSCTP_TIMER_TRACE"
@@ -208,6 +210,7 @@ jobs:
             ulimit -c unlimited
             sysctl kern.corefile="$PWD/core.%N.%P" || true
             export SCTP_SHUTDOWN_TRACE=ON
+            export CPPFLAGS="${CPPFLAGS:-} -DSCTP_SHUTDOWN_TRACE"
             export SCTP_CLOSE_RACE_TRACE=1
             export SCTP_TIMEOUT_DIAGNOSTICS=1
             export CFLAGS="${CFLAGS:-} -DSCTP_TIMER_TRACE"
