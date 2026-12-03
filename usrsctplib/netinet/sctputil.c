@@ -55,12 +55,19 @@
 #include <pthread.h>
 #include <stdio.h>
 #define SCTP_TIMER_TRACE_LOG(event, tmr) \
-	fprintf(stderr, "SCTP_TIMER event=%s tid=%llu timer=%p self=%p type=%d ep=%p tcb=%p net=%p ticks=%u stopped_from=0x%x\n", \
+	fprintf(stderr, "SCTP_TIMER event=%s tid=%llu timer=%p self=%p type=%d ep=%p tcb=%p net=%p ticks=%u stopped_from=0x%x\\n", \
 	        event, (unsigned long long)pthread_self(), (void *)(tmr), (tmr)->self, \
 	        (tmr)->type, (tmr)->ep, (tmr)->tcb, (tmr)->net, \
 	        (tmr)->ticks, (tmr)->stopped_from)
+#define SCTP_TIMER_TRACE_ASSOC(event, tmr, inp, stcb) \
+	fprintf(stderr, "SCTP_TIMER_ASSOC event=%s tid=%llu timer=%p type=%d timer_ep=%p local_ep=%p assoc_ep=%p stcb=%p state=0x%x refcnt=%u\\n", \
+	        event, (unsigned long long)pthread_self(), (void *)(tmr), (tmr)->type, \
+	        (tmr)->ep, (void *)(inp), (stcb) ? (void *)(stcb)->sctp_ep : NULL, \
+	        (void *)(stcb), (stcb) ? (stcb)->asoc.state : 0, \
+	        (stcb) ? (unsigned int)(stcb)->asoc.refcnt : 0)
 #else
 #define SCTP_TIMER_TRACE_LOG(event, tmr) ((void)0)
+#define SCTP_TIMER_TRACE_ASSOC(event, tmr, inp, stcb) ((void)0)
 #endif
 
 #if defined(SCTP_TIMER_TRACE) && defined(__Userspace__)
@@ -1878,6 +1885,7 @@ sctp_timeout_handler(void *t)
 	inp = (struct sctp_inpcb *)tmr->ep;
 	stcb = (struct sctp_tcb *)tmr->tcb;
 	net = (struct sctp_nets *)tmr->net;
+	SCTP_TIMER_TRACE_ASSOC("handler-snapshot", tmr, inp, stcb);
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 	CURVNET_SET((struct vnet *)tmr->vnet);
 	NET_EPOCH_ENTER(et);
@@ -1917,6 +1925,7 @@ sctp_timeout_handler(void *t)
 	tmr->stopped_from = 0xa003;
 	if (stcb) {
 		SCTP_TCB_LOCK(stcb);
+		SCTP_TIMER_TRACE_ASSOC("handler-locked", tmr, inp, stcb);
 		/*
 		 * Release reference so that association can be freed if
 		 * necessary below.
