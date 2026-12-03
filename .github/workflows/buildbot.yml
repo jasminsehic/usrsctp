@@ -229,7 +229,7 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
 
   raspbian-arm:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: Raspberry Pi OS - ARMv7 (QEMU)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
