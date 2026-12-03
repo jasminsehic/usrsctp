@@ -5421,10 +5421,10 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		}
 		so = stcb->sctp_socket;
 		for (m = control->data; m; m = SCTP_BUF_NEXT(m)) {
-			if ((so->so_rcv.sb_cc < (int)SCTP_BUF_LEN(m)) ||
+			if ((so->so_rcv.sb_cc < (uint32_t)SCTP_BUF_LEN(m)) ||
 			    (so->so_rcv.sb_mbcnt < MSIZE) ||
 			    ((control->do_not_ref_stcb == 0) && (control->stcb != NULL) &&
-			     ((control->stcb->asoc.sb_cc < (int)SCTP_BUF_LEN(m)) ||
+			     ((control->stcb->asoc.sb_cc < (uint32_t)SCTP_BUF_LEN(m)) ||
 			      (control->stcb->asoc.my_rwnd_control_len < MSIZE)))) {
 				fprintf(stderr,
 				        "SCTP_RECVQ_ACCOUNTING: so=%p stcb=%p control=%p m=%p "
