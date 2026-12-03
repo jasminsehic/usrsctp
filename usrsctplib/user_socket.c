@@ -2076,11 +2076,33 @@ usrsctp_finish(void)
 	}
 	if (SCTP_INP_INFO_TRYLOCK()) {
 		if (!LIST_EMPTY(&SCTP_BASE_INFO(listhead))) {
+#if defined(SCTP_SHUTDOWN_TRACE)
+			struct sctp_inpcb *inp;
+			unsigned int endpoint_count = 0;
+
+			LIST_FOREACH(inp, &SCTP_BASE_INFO(listhead), sctp_list) {
+				struct sctp_queued_to_read *control;
+				unsigned int readq_count = 0;
+
+				TAILQ_FOREACH(control, &inp->read_queue, next) {
+					readq_count++;
+				}
+				endpoint_count++;
+				fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint=%p socket=%p flags=0x%08x readq=%u thread=%llu\n",
+				        (void *)inp, (void *)inp->sctp_socket, inp->sctp_flags,
+				        readq_count, (unsigned long long)pthread_self());
+			}
+			fprintf(stderr, "SCTP_FINISH_BLOCKED endpoints=%u\n", endpoint_count);
+#endif
 			SCTP_INP_INFO_RUNLOCK();
 			return (-1);
 		}
 		SCTP_INP_INFO_RUNLOCK();
 	} else {
+#if defined(SCTP_SHUTDOWN_TRACE)
+		fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint-list-lock-busy thread=%llu\n",
+		        (unsigned long long)pthread_self());
+#endif
 		return (-1);
 	}
 	sctp_finish();

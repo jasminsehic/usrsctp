@@ -686,7 +686,14 @@ main(int argc, char *argv[])
 #endif
 	}
 	free(line);
-	usrsctp_shutdown(s_c, SHUT_WR);
+	if (usrsctp_shutdown(s_c, SHUT_WR) < 0) {
+		perror("usrsctp_shutdown client");
+		exit(EXIT_FAILURE);
+	}
+	if (usrsctp_shutdown(s_s, SHUT_WR) < 0) {
+		perror("usrsctp_shutdown server");
+		exit(EXIT_FAILURE);
+	}
 
 	while (usrsctp_finish() != 0) {
 		debug_printf("Waiting for usrsctp_finish()\n");

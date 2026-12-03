@@ -1,29 +1,169 @@
-name: CIFuzz
-on: 
+name: Fuzzing - Continuous and scheduled checks
+
+on:
   push:
-    branches: [ master, github-actions ]
+    branches: [master, github-actions, ci/buildbot-github-actions-v2 ]
   pull_request:
-    branches: [ master ]
-    
+    branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  Fuzzing:
-    runs-on: ubuntu-latest
+  continuous-fuzzing:
+    name: Fuzz - Pull request and commit smoke run
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      security-events: write
     steps:
-    - name: Build Fuzzers
-      id: build
-      uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@master
-      with:
-        oss-fuzz-project-name: 'usrsctp'
-        dry-run: false
-    - name: Run Fuzzers
-      uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@master
-      with:
-        oss-fuzz-project-name: 'usrsctp'
-        fuzz-seconds: 600
-        dry-run: false
-    - name: Upload Crash
-      uses: actions/upload-artifact@v4
-      if: failure() && steps.build.outcome == 'success'
-      with:
-        name: artifacts
-        path: ./out/artifacts
+      - name: Build fuzz targets
+        id: build
+        uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@master
+        with:
+          oss-fuzz-project-name: 'usrsctp'
+          dry-run: false
+      - name: Run short fuzzing session
+        uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@master
+        with:
+          oss-fuzz-project-name: 'usrsctp'
+          fuzz-seconds: 600
+          dry-run: false
+          output-sarif: true
+      - name: Upload fuzz crash artifacts
+        if: failure() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cifuzz-crashes
+          path: ./out/artifacts
+          if-no-files-found: warn
+
+  full-fuzz-audit:
+    name: Fuzz - Full public corpus audit
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      security-events: write
+    steps:
+      - name: Build Fuzzers
+        id: build
+        uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@master
+        with:
+          oss-fuzz-project-name: 'usrsctp'
+          dry-run: false
+      - name: Run all fuzz targets against the public corpus
+        uses: google/oss-fuzz/infra/cifuzz/actions/run_fuzzers@master
+        with:
+          oss-fuzz-project-name: 'usrsctp'
+          fuzz-seconds: 600
+          mode: batch
+          dry-run: false
+          output-sarif: true
+      - name: Upload full-audit crash artifacts
+        if: failure() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-fuzz-audit-crashes
+          path: ./out/artifacts
+          if-no-files-found: warn
+
+  diagnostic-replay:
+    name: Fuzz - Sanitizer regression replay
+    if: ${{ always() && (needs.FullFuzzAudit.result == 'failure' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2')) }}
+    needs: FullFuzzAudit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Download full-audit crash artifacts
+        if: ${{ needs.FullFuzzAudit.result == 'failure' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: full-fuzz-audit-crashes
+          path: crash-artifacts
+      - name: Configure AddressSanitizer diagnostic fuzzer
+        run: |
+          cmake -S . -B build-diagnostic -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -Dsctp_build_programs=0 \
+            -Dsctp_build_fuzzer=1 \
+            -Dsctp_sanitizer_address=1 \
+            -Dsctp_invariants=1 \
+            -Dsctp_debug=1 \
+            -Dsctp_fuzz_trace=1 \
+            -Dsctp_werror=0
+      - name: Build diagnostic fuzz target
+        run: cmake --build build-diagnostic --target fuzzer_connect_multi --parallel 2
+      - name: Replay regression corpus and crash inputs (receive-queue tracing)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p replay-corpus
+          printf '%s' '8Q/+ABQTiDo5NQAABjEUAAD//wUVwS8Ayu1pWOwBIgAKAAAIO0JPCZ7AAQAcAdD/IQAGABQA5rCwsLBQ1DBCsDsInAlxwAEAHAHQfzMABgAU/qawsLCwUE8wSrAInDsJdcABABwB0P8pWAD2/gDqtGNPsFBKCLBPMGQT9oLAAQAcATUg2LcDABT+pmCwKLA7ATBKTwgteAB0wAQAHCHQ/wgABgAU/qawsLCwUE8wSrAInDsJdcAEAAAAFgD+pokBAAAAAAAA//8AABoACAD4JfsABAAECQCk0f///wAACwAECQAABAkAAAQJfgAECQAABAkAAAQJAAAECYAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECf8ABAlAAAQJPQAECeoABAndAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkIAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkxAAQJAAAECQAABAkAAAQJAAAECS0ABAkAAAQJAAAECeAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJBAAECQAABAkEAAQJewAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECRAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAgAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAlAAAQJPQAECeoABAndAAQJAAAECQAABAkAAAQJAAAECWgABAkAAAQJAAAECQAABAkAAAQJAAAECQAACACwAATBwwBn7WlY7QEiAAoACgBPnjsJdcABABwD0HoBAAYAFP6eCoqwsE5PMEuwCJw7CXXAAgAcAdD/IQAGABT+prCwsLBQTzBKsAicOwl1wAYAADgQsywAAAQAAAQJAAAECQAABBT+prCwsAYAAAQA' | base64 --decode > replay-corpus/regression-crash
+          base64 --decode .github/fuzz/receive-queue-uaf-crash.gz.b64 | gzip -d > replay-corpus/receive-queue-uaf-crash
+          crash_inputs=()
+          declare -A seen_inputs=()
+          add_crash_input() {
+            local crash="$1"
+            local digest
+            [[ -f "$crash" ]] || return 0
+            digest="$(sha256sum "$crash" | cut -d ' ' -f 1)"
+            if [[ -z "${seen_inputs[$digest]+present}" ]]; then
+              seen_inputs[$digest]=1
+              crash_inputs+=("$crash")
+            fi
+          }
+          add_crash_input replay-corpus/receive-queue-uaf-crash
+          add_crash_input replay-corpus/regression-crash
+          corpus_seed_count="$(find tests/fuzz-corpus/fuzzer_connect -type f | wc -l)"
+          if [[ "$corpus_seed_count" -lt 2 ]]; then
+            echo "Expected at least two committed fuzzer_connect corpus seeds; found $corpus_seed_count." >&2
+            exit 1
+          fi
+          while IFS= read -r -d '' crash; do
+            add_crash_input "$crash"
+          done < <(find tests/fuzz-corpus/fuzzer_connect -type f -print0 | sort -z)
+          while IFS= read -r -d '' crash; do
+            add_crash_input "$crash"
+          done < <(find crash-artifacts -type f -path '*/fuzzer_connect/*' ! -name '*.summary' -print0 2>/dev/null | sort -z)
+          replay_failures=0
+          printf 'Replaying %d unique regression/corpus/crash input(s), 100 attempts each\n' "${#crash_inputs[@]}" | tee fuzz-diagnostic.log
+          for crash in "${crash_inputs[@]}"; do
+            printf 'INPUT %s (%s bytes)\n' "$crash" "$(wc -c < "$crash")" | tee -a fuzz-diagnostic.log
+            for attempt in $(seq 1 100); do
+              printf 'ATTEMPT %03d\n' "$attempt" >> fuzz-diagnostic.log
+              set +e
+              ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-diagnostic/fuzzer/fuzzer_connect_multi -runs=1 -verbosity=0 "$crash" >> fuzz-diagnostic.log 2>&1
+              replay_status=$?
+              set -e
+              if [[ "$replay_status" -ne 0 ]]; then
+                replay_failures=$((replay_failures + 1))
+                printf 'FAILED input=%s attempt=%d status=%d\n' "$crash" "$attempt" "$replay_status" | tee -a fuzz-diagnostic.log
+              fi
+            done
+          done
+          if [[ "$replay_failures" -ne 0 ]]; then
+            printf 'Observed %d failed replay attempt(s).\n' "$replay_failures" | tee -a fuzz-diagnostic.log
+            exit 1
+          fi
+          echo "All exact-input replay attempts completed without a sanitizer failure." | tee -a fuzz-diagnostic.log
+      - name: Upload sanitizer replay logs and inputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-readq-diagnostic
+          path: |
+            fuzz-diagnostic.log
+            replay-corpus/
+          if-no-files-found: ignore
