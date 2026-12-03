@@ -1881,16 +1881,37 @@ sctp_timeout_handler(void *t)
 	 * function returns.
 	 */
 	tmr = (struct sctp_timer *)t;
-	SCTP_TIMER_TRACE_LOG("handler-enter", tmr);
-	inp = (struct sctp_inpcb *)tmr->ep;
 	stcb = (struct sctp_tcb *)tmr->tcb;
 	net = (struct sctp_nets *)tmr->net;
-	SCTP_TIMER_TRACE_ASSOC("handler-snapshot", tmr, inp, stcb);
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 	CURVNET_SET((struct vnet *)tmr->vnet);
 	NET_EPOCH_ENTER(et);
 #endif
 	released_asoc_reference = false;
+
+	/*
+	 * Serialize with association migration before reading the endpoint.
+	 * Migration updates both stcb->sctp_ep and the timer's endpoint
+	 * reference while holding the TCB lock.
+	 */
+	if (stcb != NULL) {
+		SCTP_TCB_LOCK(stcb);
+		inp = stcb->sctp_ep;
+	} else {
+		inp = (struct sctp_inpcb *)tmr->ep;
+		if (inp != NULL) {
+			SCTP_INP_WLOCK(inp);
+		} else {
+			SCTP_ADDR_WQ_TRACE("lock-acquire-enter", NULL, 0, 0);
+			SCTP_WQ_ADDR_LOCK();
+			SCTP_ADDR_WQ_TRACE("lock-acquired", NULL, 0, 0);
+		}
+	}
+	SCTP_TIMER_TRACE_LOG("handler-enter", tmr);
+	SCTP_TIMER_TRACE_ASSOC("handler-snapshot", tmr, inp, stcb);
+	if (stcb != NULL) {
+		SCTP_TIMER_TRACE_ASSOC("handler-locked", tmr, inp, stcb);
+	}
 
 #ifdef SCTP_AUDITING_ENABLED
 	sctp_audit_log(0xF0, (uint8_t) tmr->type);
@@ -1905,27 +1926,18 @@ sctp_timeout_handler(void *t)
 	type = tmr->type;
 	KASSERT(stcb == NULL || stcb->sctp_ep == inp,
 	        ("sctp_timeout_handler of type %d: inp = %p, stcb->sctp_ep %p",
-	         type, stcb, stcb->sctp_ep));
-	tmr->stopped_from = 0xa001;
-	if ((stcb != NULL) && (stcb->asoc.state == SCTP_STATE_EMPTY)) {
-		SCTPDBG(SCTP_DEBUG_TIMER2,
-		        "Timer type %d handler exiting due to CLOSED association.\n",
-		        type);
-		goto out_decr;
-	}
+	         type, inp, stcb->sctp_ep));
 	tmr->stopped_from = 0xa002;
 	SCTPDBG(SCTP_DEBUG_TIMER2, "Timer type %d goes off.\n", type);
 	if (!SCTP_OS_TIMER_ACTIVE(&tmr->timer)) {
 		SCTPDBG(SCTP_DEBUG_TIMER2,
 			"Timer type %d handler exiting due to not being active.\n",
 			type);
-		goto out_decr;
+		goto out;
 	}
 
 	tmr->stopped_from = 0xa003;
-	if (stcb) {
-		SCTP_TCB_LOCK(stcb);
-		SCTP_TIMER_TRACE_ASSOC("handler-locked", tmr, inp, stcb);
+	if (stcb != NULL) {
 		/*
 		 * Release reference so that association can be freed if
 		 * necessary below.
@@ -1939,14 +1951,9 @@ sctp_timeout_handler(void *t)
 			SCTPDBG(SCTP_DEBUG_TIMER2,
 			        "Timer type %d handler exiting due to CLOSED association.\n",
 			        type);
+			SCTP_OS_TIMER_DEACTIVATE(&tmr->timer);
 			goto out;
 		}
-	} else if (inp != NULL) {
-		SCTP_INP_WLOCK(inp);
-	} else {
-		SCTP_ADDR_WQ_TRACE("lock-acquire-enter", NULL, 0, 0);
-		SCTP_WQ_ADDR_LOCK();
-		SCTP_ADDR_WQ_TRACE("lock-acquired", NULL, 0, 0);
 	}
 
 	/* Record in stopped_from which timeout occurred. */
@@ -2280,6 +2287,18 @@ sctp_timeout_handler(void *t)
 	}
 out:
 	if (stcb != NULL) {
+		/*
+		 * Release the callback's endpoint reference before dropping the
+		 * TCB lock, so migration cannot transfer a reference already
+		 * released by this callback.
+		 */
+		if (inp != NULL) {
+			if (!SCTP_OS_TIMER_ACTIVE(&tmr->timer)) {
+				tmr->ep = NULL;
+			}
+			SCTP_INP_DECR_REF(inp);
+			inp = NULL;
+		}
 		SCTP_TCB_UNLOCK(stcb);
 	} else if (inp != NULL) {
 		SCTP_INP_WUNLOCK(inp);
