@@ -5430,7 +5430,7 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 				        "SCTP_RECVQ_ACCOUNTING: so=%p stcb=%p control=%p m=%p "
 				        "len=%d MSIZE=%d on_read_q=%u end_added=%u held_length=%u "
 				        "do_not_ref_stcb=%u sb_cc=%u@%p sb_mbcnt=%u@%p "
-				        "asoc_sb_cc=%u@%p my_rwnd_control_len=%u@%p\\n",
+				        "asoc_sb_cc=%u@%p my_rwnd_control_len=%u@%p\n",
 				        (void *)so, (void *)stcb, (void *)control, (void *)m,
 				        SCTP_BUF_LEN(m), MSIZE, control->on_read_q, control->end_added,
 				        control->held_length, control->do_not_ref_stcb,
