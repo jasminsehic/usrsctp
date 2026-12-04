@@ -1403,7 +1403,7 @@ sctp_queue_data_for_reasm(struct sctp_tcb *stcb, struct sctp_association *asoc,
 	struct sctp_stream_in *strm;
 	int do_wakeup, unordered;
 	uint32_t lenadded;
-	bool read_locked;
+	bool read_locked = false;
 
 	strm = &asoc->strmin[control->sinfo_stream];
 	/*
