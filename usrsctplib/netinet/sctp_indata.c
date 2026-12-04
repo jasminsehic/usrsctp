@@ -897,12 +897,12 @@ restart:
 							  &stcb->sctp_socket->so_rcv, control->end_added,
 							  inp_read_lock_held, SCTP_SO_NOT_LOCKED);
 				} else {
+#if defined(__Userspace__)
+					sctp_invoke_recv_callback(stcb->sctp_ep, stcb, control, SCTP_READ_LOCK_HELD);
+#endif
 					if (read_locked) {
 						SCTP_INP_READ_UNLOCK(stcb->sctp_ep);
 					}
-#if defined(__Userspace__)
-					sctp_invoke_recv_callback(stcb->sctp_ep, stcb, control, inp_read_lock_held);
-#endif
 				}
 				sctp_wakeup_the_read_socket(stcb->sctp_ep, stcb, SCTP_SO_NOT_LOCKED);
 				if ((nc->first_frag_seen) && !TAILQ_EMPTY(&nc->reasm)) {
@@ -928,7 +928,13 @@ restart:
 	}
 	if (cnt_added && strm->pd_api_started) {
 #if defined(__Userspace__)
-		sctp_invoke_recv_callback(stcb->sctp_ep, stcb, control, inp_read_lock_held);
+		if (inp_read_lock_held == SCTP_READ_LOCK_NOT_HELD) {
+			SCTP_INP_READ_LOCK(stcb->sctp_ep);
+		}
+		sctp_invoke_recv_callback(stcb->sctp_ep, stcb, control, SCTP_READ_LOCK_HELD);
+		if (inp_read_lock_held == SCTP_READ_LOCK_NOT_HELD) {
+			SCTP_INP_READ_UNLOCK(stcb->sctp_ep);
+		}
 #endif
 		sctp_wakeup_the_read_socket(stcb->sctp_ep, stcb, SCTP_SO_NOT_LOCKED);
 	}
@@ -1674,14 +1680,16 @@ sctp_queue_data_for_reasm(struct sctp_tcb *stcb, struct sctp_association *asoc,
 				break;
 			}
 		}
-		if (read_locked) {
-			SCTP_INP_READ_UNLOCK(stcb->sctp_ep);
-		}
 	}
 	if (do_wakeup) {
 #if defined(__Userspace__)
-		sctp_invoke_recv_callback(stcb->sctp_ep, stcb, control, SCTP_READ_LOCK_NOT_HELD);
+		sctp_invoke_recv_callback(stcb->sctp_ep, stcb, control, SCTP_READ_LOCK_HELD);
 #endif
+	}
+	if (read_locked) {
+		SCTP_INP_READ_UNLOCK(stcb->sctp_ep);
+	}
+	if (do_wakeup) {
 		/* Need to wakeup the reader */
 		sctp_wakeup_the_read_socket(stcb->sctp_ep, stcb, SCTP_SO_NOT_LOCKED);
 	}
