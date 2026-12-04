@@ -7240,7 +7240,9 @@ sctp_sorecvmsg(struct socket *so,
 		stcb = NULL;
 		freed_so_far = 0;
 		control = NULL;
-		held_length = 0;
+		if (SCTP_SBAVAIL(&so->so_rcv) > held_length) {
+			held_length = 0;
+		}
 		no_rcv_needed = 0;
 		if (hold_sblock) {
 			SOCKBUF_UNLOCK(&so->so_rcv);
