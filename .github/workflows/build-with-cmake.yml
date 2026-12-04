@@ -156,3 +156,16 @@ jobs:
           fi
           echo "== END: $test_bin =="
         done
+
+        if [ "$RUNNER_OS" != "Windows" ]; then
+          test_bin=$(find cmake_build -type f -name test_partial_delivery_race -print -quit)
+          if [ -z "$test_bin" ]; then
+            echo "Required test executable not found: test_partial_delivery_race" >&2
+            exit 1
+          fi
+          for mode in ordered unordered; do
+            echo "== START: $test_bin 2000 $mode =="
+            "$test_bin" 2000 "$mode"
+            echo "== END: $test_bin 2000 $mode =="
+          done
+        fi
