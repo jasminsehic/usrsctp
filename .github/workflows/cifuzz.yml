@@ -145,8 +145,8 @@ jobs:
 
   diagnostic-replay:
     name: Fuzz - Sanitizer regression replay
-    if: ${{ always() && (needs['full-fuzz-audit'].result == 'failure' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2')) }}
-    needs: [full-fuzz-audit, uaf-vulnerable-repro]
+    if: ${{ always() && (needs['full-fuzz-audit'].result == 'failure' || needs['continuous-fuzzing'].result == 'failure' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2')) }}
+    needs: [continuous-fuzzing, full-fuzz-audit, uaf-vulnerable-repro]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -159,6 +159,13 @@ jobs:
         with:
           name: full-fuzz-audit-crashes
           path: crash-artifacts
+      - name: Download smoke-run crash artifacts
+        if: ${{ needs['continuous-fuzzing'].result == 'failure' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: cifuzz-crashes
+          path: smoke-crash-artifacts
       - name: Configure AddressSanitizer diagnostic fuzzer
         run: |
           cmake -S . -B build-diagnostic -G Ninja \
@@ -179,6 +186,8 @@ jobs:
           mkdir -p replay-corpus
           printf '%s' '8Q/+ABQTiDo5NQAABjEUAAD//wUVwS8Ayu1pWOwBIgAKAAAIO0JPCZ7AAQAcAdD/IQAGABQA5rCwsLBQ1DBCsDsInAlxwAEAHAHQfzMABgAU/qawsLCwUE8wSrAInDsJdcABABwB0P8pWAD2/gDqtGNPsFBKCLBPMGQT9oLAAQAcATUg2LcDABT+pmCwKLA7ATBKTwgteAB0wAQAHCHQ/wgABgAU/qawsLCwUE8wSrAInDsJdcAEAAAAFgD+pokBAAAAAAAA//8AABoACAD4JfsABAAECQCk0f///wAACwAECQAABAkAAAQJfgAECQAABAkAAAQJAAAECYAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECf8ABAlAAAQJPQAECeoABAndAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkIAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkxAAQJAAAECQAABAkAAAQJAAAECS0ABAkAAAQJAAAECeAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJBAAECQAABAkEAAQJewAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECRAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAgAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAkAAAQJAAAECQAABAlAAAQJPQAECeoABAndAAQJAAAECQAABAkAAAQJAAAECWgABAkAAAQJAAAECQAABAkAAAQJAAAECQAACACwAATBwwBn7WlY7QEiAAoACgBPnjsJdcABABwD0HoBAAYAFP6eCoqwsE5PMEuwCJw7CXXAAgAcAdD/IQAGABT+prCwsLBQTzBKsAicOwl1wAYAADgQsywAAAQAAAQJAAAECQAABBT+prCwsAYAAAQA' | base64 --decode > replay-corpus/regression-crash
           base64 --decode .github/fuzz/receive-queue-uaf-crash.gz.b64 | gzip -d > replay-corpus/receive-queue-uaf-crash
+          base64 --decode .github/fuzz/full-fuzz-audit-crash.gz.b64 | gzip -d > replay-corpus/full-fuzz-audit-crash
+          base64 --decode .github/fuzz/cifuzz-smoke-crash.gz.b64 | gzip -d > replay-corpus/cifuzz-smoke-crash
           crash_inputs=()
           declare -A seen_inputs=()
           add_crash_input() {
@@ -193,6 +202,8 @@ jobs:
           }
           add_crash_input replay-corpus/receive-queue-uaf-crash
           add_crash_input replay-corpus/regression-crash
+          add_crash_input replay-corpus/full-fuzz-audit-crash
+          add_crash_input replay-corpus/cifuzz-smoke-crash
           corpus_seed_count="$(find tests/fuzz-corpus/fuzzer_connect -type f | wc -l)"
           if [[ "$corpus_seed_count" -lt 2 ]]; then
             echo "Expected at least two committed fuzzer_connect corpus seeds; found $corpus_seed_count." >&2
@@ -203,7 +214,7 @@ jobs:
           done < <(find tests/fuzz-corpus/fuzzer_connect -type f -print0 | sort -z)
           while IFS= read -r -d '' crash; do
             add_crash_input "$crash"
-          done < <(find crash-artifacts -type f -path '*/fuzzer_connect/*' ! -name '*.summary' -print0 2>/dev/null | sort -z)
+          done < <(find crash-artifacts smoke-crash-artifacts -type f -path '*/fuzzer_connect/*' ! -name '*.summary' -print0 2>/dev/null | sort -z)
           replay_failures=0
           printf 'Replaying %d unique regression/corpus/crash input(s), 100 attempts each\n' "${#crash_inputs[@]}" | tee fuzz-diagnostic.log
           for crash in "${crash_inputs[@]}"; do
