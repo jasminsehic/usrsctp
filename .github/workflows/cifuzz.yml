@@ -17,9 +17,76 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  uaf-vulnerable-repro:
+    name: Fuzz - Confirm receive-queue UAF on pre-fix revision
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out candidate and pre-fix source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: candidate-source
+          fetch-depth: 1
+      - name: Check out pre-fix revision
+        uses: actions/checkout@v4
+        with:
+          ref: 851ecbb326f331b0d898f80e111e53b9f33b2da0
+          path: vulnerable-source
+          fetch-depth: 1
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang cmake ninja-build
+      - name: Build pre-fix AddressSanitizer fuzzer
+        run: |
+          cmake -S vulnerable-source -B vulnerable-build -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -Dsctp_build_programs=0 \
+            -Dsctp_build_fuzzer=1 \
+            -Dsctp_sanitizer_address=1 \
+            -Dsctp_invariants=1 \
+            -Dsctp_debug=1 \
+            -Dsctp_werror=0
+          cmake --build vulnerable-build --target fuzzer_connect_multi --parallel 2
+      - name: Verify the original input reproduces heap-use-after-free
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode candidate-source/.github/fuzz/receive-queue-uaf-crash.gz.b64 | gzip -d > receive-queue-uaf-crash
+          reproduced=0
+          for attempt in $(seq 1 20); do
+            set +e
+            ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./vulnerable-build/fuzzer/fuzzer_connect_multi -runs=1 -verbosity=0 receive-queue-uaf-crash > "uaf-vulnerable-${attempt}.log" 2>&1
+            status=$?
+            set -e
+            if grep -q "ERROR: AddressSanitizer: heap-use-after-free" "uaf-vulnerable-${attempt}.log"; then
+              echo "Original receive-queue input reproduced heap-use-after-free on pre-fix revision (attempt ${attempt}, exit ${status})."
+              reproduced=1
+              cp "uaf-vulnerable-${attempt}.log" uaf-vulnerable-reproduction.log
+              break
+            fi
+          done
+          if [[ "${reproduced}" -ne 1 ]]; then
+            cat uaf-vulnerable-*.log
+            echo "The original input did not reproduce the expected heap-use-after-free on the pre-fix revision." >&2
+            exit 1
+          fi
+      - name: Upload vulnerable-revision reproduction
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uaf-vulnerable-reproduction
+          path: |
+            uaf-vulnerable-reproduction.log
+            uaf-vulnerable-*.log
+            receive-queue-uaf-crash
+          if-no-files-found: ignore
+
   continuous-fuzzing:
     name: Fuzz - Pull request and commit smoke run
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -48,7 +115,7 @@ jobs:
 
   full-fuzz-audit:
     name: Fuzz - Full public corpus audit
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -78,15 +145,15 @@ jobs:
 
   diagnostic-replay:
     name: Fuzz - Sanitizer regression replay
-    if: ${{ always() && (needs.FullFuzzAudit.result == 'failure' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2')) }}
-    needs: FullFuzzAudit
+    if: ${{ always() && (needs['full-fuzz-audit'].result == 'failure' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2')) }}
+    needs: [full-fuzz-audit, uaf-vulnerable-repro]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Download full-audit crash artifacts
-        if: ${{ needs.FullFuzzAudit.result == 'failure' }}
+        if: ${{ needs['full-fuzz-audit'].result == 'failure' }}
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
