@@ -7165,26 +7165,45 @@ sctp_sorecvmsg(struct socket *so,
 		if (inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE)
 			goto release;
 
+#if defined(__Userspace__)
+		/*
+		 * A receive upcall may have removed control while the read lock
+		 * was dropped. Restart before dereferencing it without the lock.
+		 */
+		if (hold_rlock == 0) {
+			if (freecnt_applied) {
+				atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
+				atomic_subtract_int(&stcb->asoc.refcnt, 1);
+				freecnt_applied = 0;
+			}
+			stcb = NULL;
+			freed_so_far = 0;
+			control = NULL;
+			no_rcv_needed = 0;
+			held_length = 0;
+			goto restart;
+		}
+#endif
+		if ((copied_so_far) && (control->length == 0) &&
+		    (sctp_is_feature_on(inp, SCTP_PCB_FLAGS_FRAG_INTERLEAVE))) {
+			goto release;
+		}
+
 		if (hold_rlock == 1) {
 			SCTP_FUZZ_TRACE_READQ("read-unlock", inp, control, hold_rlock);
-		SCTP_INP_READ_UNLOCK(inp);
+			SCTP_INP_READ_UNLOCK(inp);
 			hold_rlock = 0;
-		SCTP_FUZZ_TRACE_READQ("read-unlock-released", inp, control, hold_rlock);
+			SCTP_FUZZ_TRACE_READQ("read-unlock-released", inp, control, hold_rlock);
 		}
 		if (hold_sblock == 0) {
 			SOCKBUF_LOCK(&so->so_rcv);
 			hold_sblock = 1;
 		}
-		SCTP_FUZZ_TRACE_HELD("before-unlocked-length-read", inp, control, held_length);
-		if ((copied_so_far) && (control->length == 0) &&
-		    (sctp_is_feature_on(inp, SCTP_PCB_FLAGS_FRAG_INTERLEAVE))) {
-			goto release;
-		}
 #if defined(__APPLE__) && !defined(__Userspace__)
 		sbunlock(&so->so_rcv, 1);
 #endif
 		SCTP_FUZZ_TRACE_HELD("before-unlocked-held-length-read", inp, control, held_length);
-		if (SCTP_SBAVAIL(&so->so_rcv) <= control->held_length) {
+		if (SCTP_SBAVAIL(&so->so_rcv) <= held_length) {
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 			error = sbwait(so, SO_RCV);
 #else
@@ -7206,26 +7225,33 @@ sctp_sorecvmsg(struct socket *so,
 				goto release;
 #endif
 			}
-#if defined(__Userspace__)
-			if (freecnt_applied) {
-				atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
-				atomic_subtract_int(&stcb->asoc.refcnt, 1);
-				freecnt_applied = 0;
-			}
-			stcb = NULL;
-			freed_so_far = 0;
-			control = NULL;
-			held_length = 0;
-			no_rcv_needed = 0;
-			if (hold_sblock) {
-				SOCKBUF_UNLOCK(&so->so_rcv);
-				hold_sblock = 0;
-			}
-			goto restart;
-#else
-			control->held_length = 0;
-#endif
 		}
+#if defined(__Userspace__)
+		/*
+		 * The read queue may have changed while sbwait released the
+		 * socket-buffer lock, or while this reader reacquired it.
+		 * Re-select the queue entry under the read lock on every wakeup.
+		 */
+		if (freecnt_applied) {
+			atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
+			atomic_subtract_int(&stcb->asoc.refcnt, 1);
+			freecnt_applied = 0;
+		}
+		stcb = NULL;
+		freed_so_far = 0;
+		control = NULL;
+		held_length = 0;
+		no_rcv_needed = 0;
+		if (hold_sblock) {
+			SOCKBUF_UNLOCK(&so->so_rcv);
+			hold_sblock = 0;
+		}
+		goto restart;
+#else
+		if (SCTP_SBAVAIL(&so->so_rcv) <= held_length) {
+			control->held_length = 0;
+		}
+#endif
 #if defined(__APPLE__) && !defined(__Userspace__)
 		error = sblock(&so->so_rcv, SBLOCKWAIT(in_flags));
 #endif
