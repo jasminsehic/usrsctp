@@ -35,6 +35,7 @@
 #if defined(SCTP_SHUTDOWN_TRACE)
 #include <stdio.h>
 #endif
+#include <stdio.h>
 #include <netinet/sctp_os.h>
 #include <netinet/sctp_pcb.h>
 #include <netinet/sctputil.h>
