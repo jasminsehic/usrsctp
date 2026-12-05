@@ -33,7 +33,6 @@
  */
 
 #include <netinet/sctp_os.h>
-#include <stdio.h>
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 #include <sys/proc.h>
 #endif
@@ -8976,18 +8975,12 @@ register_recv_cb(struct socket *so,
 	struct sctp_inpcb *inp;
 
 	inp = (struct sctp_inpcb *) so->so_pcb;
-	fprintf(stderr, "PD register callback: so=%p inp=%p callback=%u\n",
-	        (void *)so, (void *)inp, (unsigned int)(receive_cb != NULL));
-	fflush(stderr);
 	if (inp == NULL) {
 		return (0);
 	}
 	SCTP_INP_WLOCK(inp);
 	inp->recv_callback = receive_cb;
 	SCTP_INP_WUNLOCK(inp);
-	fprintf(stderr, "PD registered callback: inp=%p callback_set=%u\n",
-	        (void *)inp, (unsigned int)(inp->recv_callback != NULL));
-	fflush(stderr);
 	return (1);
 }
 

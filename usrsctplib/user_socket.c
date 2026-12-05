@@ -35,7 +35,6 @@
 #if defined(SCTP_SHUTDOWN_TRACE)
 #include <stdio.h>
 #endif
-#include <stdio.h>
 #include <netinet/sctp_os.h>
 #include <netinet/sctp_pcb.h>
 #include <netinet/sctputil.h>
@@ -1366,9 +1365,6 @@ usrsctp_socket(int domain, int type, int protocol,
 	 * td->td_retval[0] = fd.
 	 * We are returning struct socket *so.
 	 */
-	fprintf(stderr, "PD socket create: so=%p pcb=%p receive_cb=%u\n",
-	        (void *)so, (void *)so->so_pcb, (unsigned int)(receive_cb != NULL));
-	fflush(stderr);
 	register_recv_cb(so, receive_cb);
 	register_send_cb(so, sb_threshold, send_cb);
 	register_ulp_info(so, ulp_info);
@@ -3381,9 +3377,6 @@ usrsctp_conninput(void *addr, const void *buffer, size_t length, uint8_t ecn_bit
 	offset -= sizeof(struct sctp_chunkhdr);
 	src.sconn_port = sh->src_port;
 	dst.sconn_port = sh->dest_port;
-	fprintf(stderr, "AF_CONN dispatch len=%zu chunk=%u addr=%p\n", length,
-	        (unsigned int)ch->chunk_type, addr);
-	fflush(stderr);
 	sctp_common_input_processing(&m, 0, offset, (int)length,
 	                             (struct sockaddr *)&src,
 	                             (struct sockaddr *)&dst,
@@ -3391,9 +3384,6 @@ usrsctp_conninput(void *addr, const void *buffer, size_t length, uint8_t ecn_bit
 	                             SCTP_BASE_VAR(crc32c_offloaded) == 1 ? 0 : 1,
 	                             ecn_bits,
 	                             SCTP_DEFAULT_VRFID, 0);
-	fprintf(stderr, "AF_CONN returned len=%zu chunk=%u\n", length,
-	        (unsigned int)ch->chunk_type);
-	fflush(stderr);
 	if (m) {
 		sctp_m_freem(m);
 	}
