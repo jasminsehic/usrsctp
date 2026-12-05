@@ -168,4 +168,13 @@ jobs:
             "$test_bin" 2000 "$mode"
             echo "== END: $test_bin 2000 $mode =="
           done
+
+          test_bin=$(find cmake_build -type f -name test_callback_reentrancy -print -quit)
+          if [ -z "$test_bin" ]; then
+            echo "Required test executable not found: test_callback_reentrancy" >&2
+            exit 1
+          fi
+          echo "== START: $test_bin (timeout 60s) =="
+          python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1]], timeout=60, check=True)' "$test_bin"
+          echo "== END: $test_bin =="
         fi
