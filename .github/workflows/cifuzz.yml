@@ -224,7 +224,6 @@ jobs:
             -Dsctp_sanitizer_address=1 \
             -Dsctp_invariants=1 \
             -Dsctp_debug=1 \
-            -Dsctp_fuzz_trace=1 \
             -Dsctp_werror=0
       - name: Build diagnostic fuzz target
         run: cmake --build build-diagnostic --target fuzzer_connect_multi --parallel 2
