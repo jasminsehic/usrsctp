@@ -208,6 +208,55 @@ jobs:
             timeout-*
           if-no-files-found: ignore
 
+  macos-unordered-reassembly-stress:
+    name: Fuzz - macOS unordered reassembly accounting stress
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2') }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out candidate source
+        uses: actions/checkout@v4
+      - name: Install build tools
+        run: brew install cmake ninja
+      - name: Configure traced invariant build
+        run: |
+          cmake -S . -B build-reasm-trace -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS=-DSCTP_REASM_ACCOUNTING_TRACE \
+            -Dsctp_build_programs=ON \
+            -Dsctp_build_fuzzer=OFF \
+            -Dsctp_invariants=ON \
+            -Dsctp_debug=ON \
+            -Dsctp_inet=ON \
+            -Dsctp_inet6=ON
+      - name: Build unordered partial-delivery regression
+        run: cmake --build build-reasm-trace --target test_partial_delivery_race --parallel 2
+      - name: Repeat unordered partial-delivery race with accounting trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reassembly-traces
+          for iteration in $(seq 1 5); do
+            echo "Running unordered partial-delivery iteration ${iteration}/5"
+            if ./build-reasm-trace/programs/test_partial_delivery_race 20000 unordered \
+              > "reassembly-traces/iteration-${iteration}.log" 2>&1; then
+              echo "Iteration ${iteration} passed."
+            else
+              status=$?
+              echo "Iteration ${iteration} failed (exit ${status}); last 200 lines:"
+              tail -n 200 "reassembly-traces/iteration-${iteration}.log"
+              exit "${status}"
+            fi
+          done
+          echo "All five unordered partial-delivery stress iterations passed."
+      - name: Upload reassembly trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-unordered-reassembly-traces
+          path: reassembly-traces/
+          if-no-files-found: ignore
+
   diagnostic-replay:
     name: Fuzz - Sanitizer regression replay
     if: ${{ always() && (needs['full-fuzz-audit'].result == 'failure' || needs['continuous-fuzzing'].result == 'failure' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2')) }}
