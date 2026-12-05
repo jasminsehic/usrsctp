@@ -69,6 +69,10 @@ static struct endpoint endpoint_a, endpoint_b;
 static size_t received;
 static unsigned int callbacks;
 static int callback_error;
+static int callback_api;
+
+#define CALLBACK_GETSOCKOPT 1
+#define CALLBACK_GET_EVENTS 2
 
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
@@ -129,14 +133,17 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 	 * These calls deliberately re-enter the public API on the same socket
 	 * from inside the receive callback.
 	 */
-	if ((usrsctp_getsockopt(sock, IPPROTO_SCTP, SCTP_STATUS,
-	                        &status, &status_length) < 0) ||
-	    (status.sstat_state != SCTP_ESTABLISHED)) {
-		callback_error = 1;
-	}
-	events = usrsctp_get_events(sock);
-	if (events < 0) {
-		callback_error = 1;
+	if (callback_api == CALLBACK_GETSOCKOPT) {
+		if ((usrsctp_getsockopt(sock, IPPROTO_SCTP, SCTP_STATUS,
+		                        &status, &status_length) < 0) ||
+		    (status.sstat_state != SCTP_ESTABLISHED)) {
+			callback_error = 1;
+		}
+	} else if (callback_api == CALLBACK_GET_EVENTS) {
+		events = usrsctp_get_events(sock);
+		if (events < 0) {
+			callback_error = 1;
+		}
 	}
 	if (received + length > MESSAGE_SIZE) {
 		callback_error = 1;
@@ -208,12 +215,23 @@ established(struct socket *sock)
 }
 
 int
-main(void)
+main(int argc, char **argv)
 {
 	uint8_t message[MESSAGE_SIZE];
 	uint32_t point = PARTIAL_DELIVERY_POINT;
 	unsigned int i;
 	int ms;
+
+	if ((argc != 2) ||
+	    ((strcmp(argv[1], "getsockopt") != 0) &&
+	     (strcmp(argv[1], "get_events") != 0))) {
+		fprintf(stderr, "Usage: %s getsockopt|get_events\\n", argv[0]);
+		return (EXIT_FAILURE);
+	}
+	callback_api = (strcmp(argv[1], "getsockopt") == 0) ?
+	    CALLBACK_GETSOCKOPT : CALLBACK_GET_EVENTS;
+	printf("Testing receive callback re-entry: %s\\n", argv[1]);
+	fflush(stdout);
 
 	endpoint_a.peer = &endpoint_b;
 	endpoint_b.peer = &endpoint_a;
