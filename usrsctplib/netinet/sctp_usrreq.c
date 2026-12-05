@@ -33,6 +33,7 @@
  */
 
 #include <netinet/sctp_os.h>
+#include <stdio.h>
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 #include <sys/proc.h>
 #endif
