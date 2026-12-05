@@ -134,21 +134,13 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 	 * from inside the receive callback.
 	 */
 	if (callback_api == CALLBACK_GETSOCKOPT) {
-		fprintf(stderr, "callback: entering SCTP_STATUS getsockopt\n");
-		fflush(stderr);
 		if ((usrsctp_getsockopt(sock, IPPROTO_SCTP, SCTP_STATUS,
 		                        &status, &status_length) < 0) ||
 		    (status.sstat_state != SCTP_ESTABLISHED)) {
 			callback_error = 1;
 		}
-		fprintf(stderr, "callback: returned from SCTP_STATUS getsockopt\n");
-		fflush(stderr);
 	} else if (callback_api == CALLBACK_GET_EVENTS) {
-		fprintf(stderr, "callback: entering get_events\n");
-		fflush(stderr);
 		events = usrsctp_get_events(sock);
-		fprintf(stderr, "callback: returned from get_events\n");
-		fflush(stderr);
 		if (events < 0) {
 			callback_error = 1;
 		}
