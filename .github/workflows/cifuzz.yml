@@ -280,10 +280,10 @@ jobs:
             add_crash_input "$crash"
           done < <(find crash-artifacts smoke-crash-artifacts -type f -path '*/fuzzer_connect/*' ! -name '*.summary' -print0 2>/dev/null | sort -z)
           replay_failures=0
-          printf 'Replaying %d unique regression/corpus/crash input(s), 100 attempts each\\n' "${#crash_inputs[@]}" > fuzz-diagnostic.log
+          printf 'Replaying %d unique regression/corpus/crash input(s), 100 attempts each\n' "${#crash_inputs[@]}" > fuzz-diagnostic.log
           for crash in "${crash_inputs[@]}"; do
             input_failures=0
-            printf 'INPUT %s (%s bytes)\\n' "$crash" "$(wc -c < "$crash")" >> fuzz-diagnostic.log
+            printf 'INPUT %s (%s bytes)\n' "$crash" "$(wc -c < "$crash")" >> fuzz-diagnostic.log
             for attempt in $(seq 1 100); do
               set +e
               ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-diagnostic/fuzzer/fuzzer_connect_multi -runs=1 -verbosity=0 "$crash" > attempt.log 2>&1
@@ -293,12 +293,12 @@ jobs:
                 replay_failures=$((replay_failures + 1))
                 input_failures=$((input_failures + 1))
                 if [[ "$input_failures" -eq 1 ]]; then
-                  printf 'FIRST FAILURE input=%s attempt=%d status=%d\\n' "$crash" "$attempt" "$replay_status" >> fuzz-diagnostic.log
+                  printf 'FIRST FAILURE input=%s attempt=%d status=%d\n' "$crash" "$attempt" "$replay_status" >> fuzz-diagnostic.log
                   tail -n 100 attempt.log >> fuzz-diagnostic.log
                 fi
               fi
             done
-            printf 'RESULT input=%s failures=%d/100\\n' "$crash" "$input_failures" >> fuzz-diagnostic.log
+            printf 'RESULT input=%s failures=%d/100\n' "$crash" "$input_failures" >> fuzz-diagnostic.log
           done
           if [[ "$replay_failures" -ne 0 ]]; then
             printf 'Observed %d failed replay attempt(s).\n' "$replay_failures" | tee -a fuzz-diagnostic.log
