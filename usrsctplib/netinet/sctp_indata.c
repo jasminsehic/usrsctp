@@ -50,6 +50,31 @@
 #include <netinet/sctp_bsd_addr.h>
 #include <netinet/sctp_input.h>
 #include <netinet/sctp_crc32.h>
+
+#if defined(SCTP_REASM_ACCOUNTING_TRACE)
+#include <stdio.h>
+static void
+sctp_trace_reasm_accounting(const char *event,
+                            struct sctp_association *asoc,
+                            struct sctp_queued_to_read *control,
+                            struct sctp_tmit_chunk *chk)
+{
+	fprintf(stderr,
+	        "SCTP_REASM_ACCOUNT event=%s assoc=%u stream=%u mid=%u "
+	        "fsn=%u chunk_bytes=%u entries=%u bytes=%u control=%p chunk=%p\\n",
+	        event, (unsigned int)asoc->assoc_id,
+	        control != NULL ? (unsigned int)control->sinfo_stream : 0,
+	        control != NULL ? control->mid : 0,
+	        chk != NULL ? chk->rec.data.fsn : 0,
+	        chk != NULL ? chk->send_size : 0,
+	        asoc->cnt_on_reasm_queue, asoc->size_on_reasm_queue,
+	        (void *)control, (void *)chk);
+}
+#define SCTP_REASM_ACCOUNT_TRACE(event, asoc, control, chk) \
+	sctp_trace_reasm_accounting((event), (asoc), (control), (chk))
+#else
+#define SCTP_REASM_ACCOUNT_TRACE(event, asoc, control, chk) ((void)0)
+#endif
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 #include <netinet/sctp_lock_bsd.h>
 #endif
@@ -858,6 +883,7 @@ restart:
 #endif
 						}
 						sctp_ucount_decr(asoc->cnt_on_reasm_queue);
+						SCTP_REASM_ACCOUNT_TRACE("split-first-fragment", asoc, control, tchk);
 						nc->first_frag_seen = 1;
 						nc->fsn_included = tchk->rec.data.fsn;
 						nc->data = tchk->data;
@@ -1060,6 +1086,7 @@ place_chunk:
 			 */
 			asoc->size_on_reasm_queue += chk->send_size;
 			sctp_ucount_incr(asoc->cnt_on_reasm_queue);
+			SCTP_REASM_ACCOUNT_TRACE("idata-insert-before", asoc, control, chk);
 			inserted = 1;
 			TAILQ_INSERT_BEFORE(at, chk, sctp_next);
 			break;
@@ -1079,6 +1106,7 @@ place_chunk:
 		/* Its at the end */
 		asoc->size_on_reasm_queue += chk->send_size;
 		sctp_ucount_incr(asoc->cnt_on_reasm_queue);
+		SCTP_REASM_ACCOUNT_TRACE("idata-insert-tail", asoc, control, chk);
 		control->top_fsn = chk->rec.data.fsn;
 		TAILQ_INSERT_TAIL(&control->reasm, chk, sctp_next);
 	}
@@ -1340,6 +1368,7 @@ sctp_add_chk_to_control(struct sctp_queued_to_read *control,
 	control->fsn_included = chk->rec.data.fsn;
 	asoc->size_on_reasm_queue -= chk->send_size;
 	sctp_ucount_decr(asoc->cnt_on_reasm_queue);
+	SCTP_REASM_ACCOUNT_TRACE("idata-dequeue", asoc, control, chk);
 	sctp_mark_non_revokable(asoc, chk->rec.data.tsn);
 	chk->data = NULL;
 	if (chk->rec.data.rcv_flags & SCTP_DATA_FIRST_FRAG) {
@@ -1591,6 +1620,7 @@ sctp_queue_data_for_reasm(struct sctp_tcb *stcb, struct sctp_association *asoc,
 					at->rec.data.fsn);
 				asoc->size_on_reasm_queue += chk->send_size;
 				sctp_ucount_incr(asoc->cnt_on_reasm_queue);
+				SCTP_REASM_ACCOUNT_TRACE("legacy-insert-before", asoc, control, chk);
 				TAILQ_INSERT_BEFORE(at, chk, sctp_next);
 				inserted = 1;
 				break;
@@ -1618,6 +1648,7 @@ sctp_queue_data_for_reasm(struct sctp_tcb *stcb, struct sctp_association *asoc,
 				chk->rec.data.fsn);
 			asoc->size_on_reasm_queue += chk->send_size;
 			sctp_ucount_incr(asoc->cnt_on_reasm_queue);
+			SCTP_REASM_ACCOUNT_TRACE("legacy-insert-tail", asoc, control, chk);
 			TAILQ_INSERT_TAIL(&control->reasm, chk, sctp_next);
 		}
 	}
@@ -5518,6 +5549,7 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 #endif
 		}
 		sctp_ucount_decr(asoc->cnt_on_reasm_queue);
+		SCTP_REASM_ACCOUNT_TRACE("purge", asoc, control, chk);
 		if (chk->data) {
 			sctp_m_freem(chk->data);
 			chk->data = NULL;
