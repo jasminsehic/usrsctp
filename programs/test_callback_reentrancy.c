@@ -248,7 +248,7 @@ main(int argc, char **argv)
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
 	usrsctp_register_address(&endpoint_a);
 	usrsctp_register_address(&endpoint_b);
-	endpoint_a.sock = open_socket(&endpoint_a, 0);
+	endpoint_a.sock = open_socket(&endpoint_a, 1);
 	endpoint_b.sock = open_socket(&endpoint_b, 1);
 	if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
 	                       SCTP_PARTIAL_DELIVERY_POINT,
