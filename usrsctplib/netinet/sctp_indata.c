@@ -61,7 +61,7 @@ sctp_trace_reasm_accounting(const char *event,
 {
 	fprintf(stderr,
 	        "SCTP_REASM_ACCOUNT event=%s assoc=%u stream=%u mid=%u "
-	        "fsn=%u chunk_bytes=%u entries=%u bytes=%u control=%p chunk=%p\\n",
+	        "fsn=%u chunk_bytes=%u entries=%u bytes=%u control=%p chunk=%p\n",
 	        event, (unsigned int)asoc->assoc_id,
 	        control != NULL ? (unsigned int)control->sinfo_stream : 0,
 	        control != NULL ? control->mid : 0,
