@@ -177,7 +177,6 @@ open_socket(struct endpoint *ep, int with_callback)
 {
 	struct socket *sock;
 	struct sockaddr_conn address;
-	struct sctp_sndinfo sndinfo;
 	struct linger linger;
 
 	sock = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP,
@@ -227,6 +226,7 @@ int
 main(int argc, char **argv)
 {
 	uint8_t message[MESSAGE_SIZE];
+	struct sctp_sndinfo sndinfo;
 	uint32_t point = PARTIAL_DELIVERY_POINT;
 	unsigned int i;
 	int ms;
