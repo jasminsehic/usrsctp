@@ -225,12 +225,12 @@ main(int argc, char **argv)
 	if ((argc != 2) ||
 	    ((strcmp(argv[1], "getsockopt") != 0) &&
 	     (strcmp(argv[1], "get_events") != 0))) {
-		fprintf(stderr, "Usage: %s getsockopt|get_events\\n", argv[0]);
+		fprintf(stderr, "Usage: %s getsockopt|get_events\n", argv[0]);
 		return (EXIT_FAILURE);
 	}
 	callback_api = (strcmp(argv[1], "getsockopt") == 0) ?
 	    CALLBACK_GETSOCKOPT : CALLBACK_GET_EVENTS;
-	printf("Testing receive callback re-entry: %s\\n", argv[1]);
+	printf("Testing receive callback re-entry: %s\n", argv[1]);
 	fflush(stdout);
 
 	endpoint_a.peer = &endpoint_b;
