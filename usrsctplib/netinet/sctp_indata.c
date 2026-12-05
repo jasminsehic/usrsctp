@@ -1108,6 +1108,10 @@ sctp_deliver_reasm_check(struct sctp_tcb *stcb, struct sctp_association *asoc,
 		pd_point = stcb->sctp_ep->partial_delivery_point;
 	}
 	control = TAILQ_FIRST(&strm->uno_inqueue);
+	fprintf(stderr, "PD reasm: enter pd_point=%u ordered=%p unordered=%p\n",
+	        (unsigned int)pd_point, (void *)TAILQ_FIRST(&strm->inqueue),
+	        (void *)control);
+	fflush(stderr);
 
 	if ((control != NULL) &&
 	    (asoc->idata_supported == 0)) {
@@ -1156,6 +1160,10 @@ sctp_deliver_reasm_check(struct sctp_tcb *stcb, struct sctp_association *asoc,
 		} else {
 			/* Can we do a PD-API for this un-ordered guy? */
 			if ((control->length >= pd_point) && (strm->pd_api_started == 0)) {
+				fprintf(stderr, "PD reasm: unordered partial control=%p len=%u end=%u on_read_q=%u\n",
+				        (void *)control, (unsigned int)control->length,
+				        (unsigned int)control->end_added, (unsigned int)control->on_read_q);
+				fflush(stderr);
 				strm->pd_api_started = 1;
 				control->pdapi_started = 1;
 				sctp_add_to_readq(stcb->sctp_ep, stcb,
@@ -1279,6 +1287,10 @@ deliver_more:
 			done = (control->end_added) && (control->last_frag_seen);
 			if (control->on_read_q == 0) {
 				if (!done) {
+					fprintf(stderr, "PD reasm: ordered partial control=%p len=%u end=%u on_read_q=%u\n",
+					        (void *)control, (unsigned int)control->length,
+					        (unsigned int)control->end_added, (unsigned int)control->on_read_q);
+					fflush(stderr);
 					if (asoc->size_on_all_streams >= control->length) {
 						asoc->size_on_all_streams -= control->length;
 					} else {
@@ -2344,7 +2356,11 @@ finish_express_del:
 			     asoc->highest_tsn_inside_map, SCTP_MAP_PREPARE_SLIDE);
 	}
 	if (need_reasm_check) {
+		fprintf(stderr, "PD data: before reasm sid=%u\n", (unsigned int)sid);
+		fflush(stderr);
 		(void)sctp_deliver_reasm_check(stcb, asoc, &asoc->strmin[sid], SCTP_READ_LOCK_NOT_HELD);
+		fprintf(stderr, "PD data: after reasm sid=%u\n", (unsigned int)sid);
+		fflush(stderr);
 		need_reasm_check = 0;
 	}
 	/* check the special flag for stream resets */
