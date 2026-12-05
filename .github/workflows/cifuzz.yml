@@ -280,20 +280,25 @@ jobs:
             add_crash_input "$crash"
           done < <(find crash-artifacts smoke-crash-artifacts -type f -path '*/fuzzer_connect/*' ! -name '*.summary' -print0 2>/dev/null | sort -z)
           replay_failures=0
-          printf 'Replaying %d unique regression/corpus/crash input(s), 100 attempts each\n' "${#crash_inputs[@]}" | tee fuzz-diagnostic.log
+          printf 'Replaying %d unique regression/corpus/crash input(s), 100 attempts each\\n' "${#crash_inputs[@]}" > fuzz-diagnostic.log
           for crash in "${crash_inputs[@]}"; do
-            printf 'INPUT %s (%s bytes)\n' "$crash" "$(wc -c < "$crash")" | tee -a fuzz-diagnostic.log
+            input_failures=0
+            printf 'INPUT %s (%s bytes)\\n' "$crash" "$(wc -c < "$crash")" >> fuzz-diagnostic.log
             for attempt in $(seq 1 100); do
-              printf 'ATTEMPT %03d\n' "$attempt" >> fuzz-diagnostic.log
               set +e
-              ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-diagnostic/fuzzer/fuzzer_connect_multi -runs=1 -verbosity=0 "$crash" >> fuzz-diagnostic.log 2>&1
+              ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-diagnostic/fuzzer/fuzzer_connect_multi -runs=1 -verbosity=0 "$crash" > attempt.log 2>&1
               replay_status=$?
               set -e
               if [[ "$replay_status" -ne 0 ]]; then
                 replay_failures=$((replay_failures + 1))
-                printf 'FAILED input=%s attempt=%d status=%d\n' "$crash" "$attempt" "$replay_status" | tee -a fuzz-diagnostic.log
+                input_failures=$((input_failures + 1))
+                if [[ "$input_failures" -eq 1 ]]; then
+                  printf 'FIRST FAILURE input=%s attempt=%d status=%d\\n' "$crash" "$attempt" "$replay_status" >> fuzz-diagnostic.log
+                  tail -n 100 attempt.log >> fuzz-diagnostic.log
+                fi
               fi
             done
+            printf 'RESULT input=%s failures=%d/100\\n' "$crash" "$input_failures" >> fuzz-diagnostic.log
           done
           if [[ "$replay_failures" -ne 0 ]]; then
             printf 'Observed %d failed replay attempt(s).\n' "$replay_failures" | tee -a fuzz-diagnostic.log
