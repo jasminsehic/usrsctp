@@ -5428,26 +5428,6 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		 */
 		if (control->on_read_q) {
 			for (m = control->data; m; m = SCTP_BUF_NEXT(m)) {
-				if ((so->so_rcv.sb_cc < (uint32_t)SCTP_BUF_LEN(m)) ||
-				    (so->so_rcv.sb_mbcnt < MSIZE) ||
-				    ((control->do_not_ref_stcb == 0) && (control->stcb != NULL) &&
-				     ((control->stcb->asoc.sb_cc < (uint32_t)SCTP_BUF_LEN(m)) ||
-				      (control->stcb->asoc.my_rwnd_control_len < MSIZE)))) {
-					fprintf(stderr,
-					        "SCTP_RECVQ_ACCOUNTING: so=%p stcb=%p control=%p m=%p "
-					        "len=%d MSIZE=%d on_read_q=%u end_added=%u held_length=%u "
-					        "do_not_ref_stcb=%u sb_cc=%u@%p sb_mbcnt=%u@%p "
-					        "asoc_sb_cc=%u@%p my_rwnd_control_len=%u@%p\n",
-					        (void *)so, (void *)stcb, (void *)control, (void *)m,
-					        SCTP_BUF_LEN(m), MSIZE, (unsigned int)control->on_read_q, (unsigned int)control->end_added,
-					        control->held_length, (unsigned int)control->do_not_ref_stcb,
-					        so->so_rcv.sb_cc, (void *)&so->so_rcv.sb_cc,
-					        so->so_rcv.sb_mbcnt, (void *)&so->so_rcv.sb_mbcnt,
-					        control->stcb ? control->stcb->asoc.sb_cc : 0,
-					        control->stcb ? (void *)&control->stcb->asoc.sb_cc : NULL,
-					        control->stcb ? control->stcb->asoc.my_rwnd_control_len : 0,
-					        control->stcb ? (void *)&control->stcb->asoc.my_rwnd_control_len : NULL);
-				}
 				sctp_sbfree(control, control->stcb, &so->so_rcv, m);
 			}
 		}
