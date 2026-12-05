@@ -174,9 +174,17 @@ jobs:
             echo "Required test executable not found: test_callback_reentrancy" >&2
             exit 1
           fi
+          callback_test_failed=0
           for api in getsockopt get_events; do
             echo "== START: $test_bin $api (timeout 60s) =="
-            python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2]], timeout=60, check=True)' "$test_bin" "$api"
-            echo "== END: $test_bin $api =="
+            if python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2]], timeout=60, check=True)' "$test_bin" "$api"; then
+              echo "== END: $test_bin $api (passed) =="
+            else
+              echo "== END: $test_bin $api (failed) =="
+              callback_test_failed=1
+            fi
           done
+          if [ "$callback_test_failed" -ne 0 ]; then
+            exit 1
+          fi
         fi
