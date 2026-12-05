@@ -133,10 +133,6 @@ jobs:
             pkg install -y cmake gmake autoconf automake libtool pkgconf gdb
           run: |
             set -eux
-            export SCTP_SHUTDOWN_TRACE=ON
-            export CPPFLAGS="${CPPFLAGS:-} -DSCTP_SHUTDOWN_TRACE"
-            export SCTP_TIMEOUT_DIAGNOSTICS=1
-            export CFLAGS="${CFLAGS:-} -DSCTP_TIMER_TRACE"
             sh .github/scripts/build-unix.sh gmake
 
   netbsd:
@@ -157,8 +153,6 @@ jobs:
           run: |
             set -eux
             ulimit -c unlimited
-            export SCTP_CLOSE_RACE_TRACE=1
-            export SCTP_TIMEOUT_DIAGNOSTICS=1
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/build-unix.sh gmake
             find . -name 'core' -o -name 'core.*'
 
@@ -182,11 +176,6 @@ jobs:
             export AUTOCONF_VERSION=2.72
             export AUTOMAKE_VERSION=1.18
             ulimit -c unlimited
-            export SCTP_SHUTDOWN_TRACE=ON
-            export CPPFLAGS="${CPPFLAGS:-} -DSCTP_SHUTDOWN_TRACE"
-            export SCTP_CLOSE_RACE_TRACE=1
-            export SCTP_TIMEOUT_DIAGNOSTICS=1
-            export CFLAGS="${CFLAGS:-} -DSCTP_TIMER_TRACE"
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/build-unix.sh gmake
             find . -name 'core' -o -name 'core.*'
 
@@ -209,11 +198,6 @@ jobs:
             set -eux
             ulimit -c unlimited
             sysctl kern.corefile="$PWD/core.%N.%P" || true
-            export SCTP_SHUTDOWN_TRACE=ON
-            export CPPFLAGS="${CPPFLAGS:-} -DSCTP_SHUTDOWN_TRACE"
-            export SCTP_CLOSE_RACE_TRACE=1
-            export SCTP_TIMEOUT_DIAGNOSTICS=1
-            export CFLAGS="${CFLAGS:-} -DSCTP_TIMER_TRACE"
             collect_core() {
               status=$?
               trap - EXIT
