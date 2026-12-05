@@ -5413,17 +5413,9 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		union sctp_sockstore addr;
 		int flags;
 
-		fprintf(stderr, "PD callback: enter control=%p len=%u end=%u on_read_q=%u lock_held=%d\n",
-		        (void *)control, (unsigned int)length, (unsigned int)control->end_added,
-		        (unsigned int)control->on_read_q, inp_read_lock_held);
-		fflush(stderr);
 		if ((buffer = malloc(length)) == NULL) {
-			fprintf(stderr, "PD callback: malloc failed\n");
-			fflush(stderr);
 			return;
 		}
-		fprintf(stderr, "PD callback: malloc complete\n");
-		fflush(stderr);
 		if (inp_read_lock_held == 0) {
 			SCTP_INP_READ_LOCK(inp);
 		}
@@ -5435,8 +5427,6 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		 * accounting that was never acquired.
 		 */
 		if (control->on_read_q) {
-			fprintf(stderr, "PD callback: before sbfree\n");
-			fflush(stderr);
 			for (m = control->data; m; m = SCTP_BUF_NEXT(m)) {
 				if ((so->so_rcv.sb_cc < (uint32_t)SCTP_BUF_LEN(m)) ||
 				    (so->so_rcv.sb_mbcnt < MSIZE) ||
@@ -5460,14 +5450,8 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 				}
 				sctp_sbfree(control, control->stcb, &so->so_rcv, m);
 			}
-			fprintf(stderr, "PD callback: after sbfree\n");
-			fflush(stderr);
 		}
-		fprintf(stderr, "PD callback: before copydata\n");
-		fflush(stderr);
 		m_copydata(control->data, 0, length, buffer);
-		fprintf(stderr, "PD callback: after copydata\n");
-		fflush(stderr);
 		memset(&rcv, 0, sizeof(struct sctp_rcvinfo));
 		rcv.rcv_sid = control->sinfo_stream;
 		rcv.rcv_ssn = (uint16_t)control->mid;
@@ -5503,12 +5487,8 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		if (control->spec_flags & M_NOTIFICATION) {
 			flags |= MSG_NOTIFICATION;
 		}
-		fprintf(stderr, "PD callback: before mbuf free\n");
-		fflush(stderr);
 		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-free-before", inp, stcb, control, trace_mbuf, length, inp_read_lock_held);
 		sctp_m_freem(control->data);
-		fprintf(stderr, "PD callback: after mbuf free\n");
-		fflush(stderr);
 		control->data = NULL;
 		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-free-after", inp, stcb, control, trace_mbuf, length, inp_read_lock_held);
 		control->tail_mbuf = NULL;
@@ -5520,21 +5500,13 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 			control->whoFrom = NULL;
 			sctp_free_a_readq(stcb, control);
 		}
-		fprintf(stderr, "PD callback: before TCB unlock\n");
-		fflush(stderr);
 		atomic_add_int(&stcb->asoc.refcnt, 1);
 		SCTP_TCB_UNLOCK(stcb);
-		fprintf(stderr, "PD callback: after TCB unlock\n");
-		fflush(stderr);
 		if (inp_read_lock_held == 0) {
 			SCTP_INP_READ_UNLOCK(inp);
 		}
-		fprintf(stderr, "PD callback: invoking application callback\n");
-		fflush(stderr);
 		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-callback-before", inp, stcb, control, trace_mbuf, length, inp_read_lock_held);
 		inp->recv_callback(so, addr, buffer, length, rcv, flags, inp->ulp_info);
-		fprintf(stderr, "PD callback: application callback returned\n");
-		fflush(stderr);
 		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-callback-after", inp, stcb, control, trace_mbuf, length, inp_read_lock_held);
 		SCTP_TCB_LOCK(stcb);
 		atomic_subtract_int(&stcb->asoc.refcnt, 1);

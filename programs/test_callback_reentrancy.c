@@ -177,6 +177,7 @@ open_socket(struct endpoint *ep, int with_callback)
 {
 	struct socket *sock;
 	struct sockaddr_conn address;
+	struct sctp_sndinfo sndinfo;
 	struct linger linger;
 
 	sock = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP,
@@ -270,8 +271,9 @@ main(int argc, char **argv)
 	for (i = 0; i < MESSAGE_SIZE; i++) {
 		message[i] = pattern(i);
 	}
+	memset(&sndinfo, 0, sizeof(sndinfo));
 	if (usrsctp_sendv(endpoint_a.sock, message, sizeof(message), NULL, 0,
-	                  NULL, 0, SCTP_SENDV_NOINFO, 0) != MESSAGE_SIZE) {
+	                  &sndinfo, sizeof(sndinfo), SCTP_SENDV_SNDINFO, 0) != MESSAGE_SIZE) {
 		perror("usrsctp_sendv");
 		return (EXIT_FAILURE);
 	}
