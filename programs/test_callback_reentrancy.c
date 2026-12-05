@@ -250,6 +250,9 @@ main(int argc, char **argv)
 	usrsctp_register_address(&endpoint_b);
 	endpoint_a.sock = open_socket(&endpoint_a, 1);
 	endpoint_b.sock = open_socket(&endpoint_b, 1);
+	fprintf(stderr, "PD test sockets: A=%p B=%p\n",
+	        (void *)endpoint_a.sock, (void *)endpoint_b.sock);
+	fflush(stderr);
 	if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
 	                       SCTP_PARTIAL_DELIVERY_POINT,
 	                       &point, sizeof(point)) < 0) {

@@ -5389,9 +5389,10 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 	struct mbuf *trace_mbuf = NULL;
 #endif
 
-	fprintf(stderr, "PD callback dispatch: inp=%p callback_set=%u stcb=%p socket=%p control=%p len=%u end=%u on_read_q=%u read_lock=%d\n",
+	fprintf(stderr, "PD callback dispatch: inp=%p callback_set=%u stcb=%p socket=%p socket_pcb=%p control=%p len=%u end=%u on_read_q=%u read_lock=%d\n",
 	        (void *)inp, (unsigned int)(inp->recv_callback != NULL),
 	        (void *)stcb, stcb ? (void *)stcb->sctp_socket : NULL,
+	        (stcb && stcb->sctp_socket) ? (void *)stcb->sctp_socket->so_pcb : NULL,
 	        (void *)control, control ? (unsigned int)control->length : 0,
 	        control ? (unsigned int)control->end_added : 0,
 	        control ? (unsigned int)control->on_read_q : 0, inp_read_lock_held);

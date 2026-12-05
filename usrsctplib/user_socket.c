@@ -1365,6 +1365,9 @@ usrsctp_socket(int domain, int type, int protocol,
 	 * td->td_retval[0] = fd.
 	 * We are returning struct socket *so.
 	 */
+	fprintf(stderr, "PD socket create: so=%p pcb=%p receive_cb=%u\n",
+	        (void *)so, (void *)so->so_pcb, (unsigned int)(receive_cb != NULL));
+	fflush(stderr);
 	register_recv_cb(so, receive_cb);
 	register_send_cb(so, sb_threshold, send_cb);
 	register_ulp_info(so, ulp_info);
