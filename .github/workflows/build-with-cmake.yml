@@ -174,7 +174,9 @@ jobs:
             echo "Required test executable not found: test_callback_reentrancy" >&2
             exit 1
           fi
-          echo "== START: $test_bin (timeout 60s) =="
-          python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1]], timeout=60, check=True)' "$test_bin"
-          echo "== END: $test_bin =="
+          for api in getsockopt get_events; do
+            echo "== START: $test_bin $api (timeout 60s) =="
+            python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2]], timeout=60, check=True)' "$test_bin" "$api"
+            echo "== END: $test_bin $api =="
+          done
         fi
