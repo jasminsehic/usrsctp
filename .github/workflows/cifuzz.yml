@@ -112,8 +112,15 @@ jobs:
           mkdir -p smoke-corpus
           cp -a fuzzer/CORPUS_CONNECT/. smoke-corpus/
           cp -a tests/fuzz-corpus/fuzzer_connect/. smoke-corpus/
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 \
-            ./build-fuzz/fuzzer/fuzzer_connect_multi -max_total_time=120 smoke-corpus
+          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 \
+            ./build-fuzz/fuzzer/fuzzer_connect_multi -max_total_time=120 smoke-corpus > fuzz-smoke.log 2>&1; then
+            echo "Smoke fuzzing completed successfully (120 seconds)."
+          else
+            status=$?
+            echo "Smoke fuzzing failed; last 100 log lines:"
+            tail -n 100 fuzz-smoke.log
+            exit "$status"
+          fi
       - name: Upload smoke crash artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -121,6 +128,7 @@ jobs:
           name: cifuzz-crashes
           path: |
             smoke-corpus/
+            fuzz-smoke.log
             crash-*
             oom-*
             timeout-*
@@ -178,8 +186,15 @@ jobs:
           base64 --decode .github/fuzz/receive-queue-uaf-crash.gz.b64 | gzip -d > audit-corpus/receive-queue-uaf-crash
           base64 --decode .github/fuzz/full-fuzz-audit-crash.gz.b64 | gzip -d > audit-corpus/full-fuzz-audit-crash
           base64 --decode .github/fuzz/cifuzz-smoke-crash.gz.b64 | gzip -d > audit-corpus/cifuzz-smoke-crash
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 \
-            ./build-fuzz/fuzzer/fuzzer_connect_multi -max_total_time=600 audit-corpus
+          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 \
+            ./build-fuzz/fuzzer/fuzzer_connect_multi -max_total_time=600 audit-corpus > fuzz-audit.log 2>&1; then
+            echo "Full corpus audit completed successfully (600 seconds)."
+          else
+            status=$?
+            echo "Full corpus audit failed; last 100 log lines:"
+            tail -n 100 fuzz-audit.log
+            exit "$status"
+          fi
       - name: Upload full-audit crash artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -187,6 +202,7 @@ jobs:
           name: full-fuzz-audit-crashes
           path: |
             audit-corpus/
+            fuzz-audit.log
             crash-*
             oom-*
             timeout-*
