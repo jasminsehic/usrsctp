@@ -805,6 +805,10 @@ sctp_handle_old_unordered_data(struct sctp_tcb *stcb,
 	bool read_locked;
 
 	if (control->first_frag_seen == 0) {
+		fprintf(stderr, "PD old unordered: no first fragment control=%p len=%u end=%u reasm_empty=%d\n",
+		        (void *)control, (unsigned int)control->length,
+		        (unsigned int)control->end_added, TAILQ_EMPTY(&control->reasm));
+		fflush(stderr);
 		/* Nothing we can do, we have not seen the first piece yet */
 		return (1);
 	}
@@ -1108,6 +1112,16 @@ sctp_deliver_reasm_check(struct sctp_tcb *stcb, struct sctp_association *asoc,
 		pd_point = stcb->sctp_ep->partial_delivery_point;
 	}
 	control = TAILQ_FIRST(&strm->uno_inqueue);
+	fprintf(stderr, "PD reasm: idata=%u started=%u unordered=%p [len=%u first=%u end=%u] ordered=%p [len=%u first=%u end=%u]\n",
+	        (unsigned int)asoc->idata_supported, (unsigned int)strm->pd_api_started,
+	        (void *)control, control ? (unsigned int)control->length : 0,
+	        control ? (unsigned int)control->first_frag_seen : 0,
+	        control ? (unsigned int)control->end_added : 0,
+	        (void *)TAILQ_FIRST(&strm->inqueue),
+	        TAILQ_FIRST(&strm->inqueue) ? (unsigned int)TAILQ_FIRST(&strm->inqueue)->length : 0,
+	        TAILQ_FIRST(&strm->inqueue) ? (unsigned int)TAILQ_FIRST(&strm->inqueue)->first_frag_seen : 0,
+	        TAILQ_FIRST(&strm->inqueue) ? (unsigned int)TAILQ_FIRST(&strm->inqueue)->end_added : 0);
+	fflush(stderr);
 
 	if ((control != NULL) &&
 	    (asoc->idata_supported == 0)) {
@@ -2344,7 +2358,11 @@ finish_express_del:
 			     asoc->highest_tsn_inside_map, SCTP_MAP_PREPARE_SLIDE);
 	}
 	if (need_reasm_check) {
+		fprintf(stderr, "PD data: before reasm sid=%u\n", (unsigned int)sid);
+		fflush(stderr);
 		(void)sctp_deliver_reasm_check(stcb, asoc, &asoc->strmin[sid], SCTP_READ_LOCK_NOT_HELD);
+		fprintf(stderr, "PD data: after reasm sid=%u\n", (unsigned int)sid);
+		fflush(stderr);
 		need_reasm_check = 0;
 	}
 	/* check the special flag for stream resets */

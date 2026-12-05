@@ -5389,9 +5389,18 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 	struct mbuf *trace_mbuf = NULL;
 #endif
 
+	fprintf(stderr, "PD callback dispatch: inp=%p callback_set=%u stcb=%p socket=%p control=%p len=%u end=%u on_read_q=%u read_lock=%d\n",
+	        (void *)inp, (unsigned int)(inp->recv_callback != NULL),
+	        (void *)stcb, stcb ? (void *)stcb->sctp_socket : NULL,
+	        (void *)control, control ? (unsigned int)control->length : 0,
+	        control ? (unsigned int)control->end_added : 0,
+	        control ? (unsigned int)control->on_read_q : 0, inp_read_lock_held);
+	fflush(stderr);
 	if ((inp->recv_callback == NULL) ||
 	    (stcb == NULL) ||
 	    (stcb->sctp_socket == NULL)) {
+		fprintf(stderr, "PD callback dispatch: skipped\n");
+		fflush(stderr);
 		return;
 	}
 #if defined(SCTP_FUZZ_TRACE)
@@ -5405,6 +5414,9 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 	} else {
 		pd_point = inp->partial_delivery_point;
 	}
+	fprintf(stderr, "PD callback eligibility: len=%u pd_point=%u end=%u\n",
+	        (unsigned int)length, (unsigned int)pd_point, (unsigned int)control->end_added);
+	fflush(stderr);
 	if ((control->end_added == 1) || (length >= pd_point)) {
 		struct socket *so;
 		struct mbuf *m;
@@ -5615,7 +5627,13 @@ sctp_add_to_readq(struct sctp_inpcb *inp,
 	TAILQ_INSERT_TAIL(&inp->read_queue, control, next);
 	control->on_read_q = 1;
 #if defined(__Userspace__)
+	fprintf(stderr, "PD add_to_readq: inp=%p callback_set=%u control=%p len=%u end=%u\n",
+	        (void *)inp, (unsigned int)(inp->recv_callback != NULL),
+	        (void *)control, (unsigned int)control->length, (unsigned int)control->end_added);
+	fflush(stderr);
 	sctp_invoke_recv_callback(inp, stcb, control, SCTP_READ_LOCK_HELD);
+	fprintf(stderr, "PD add_to_readq: callback helper returned\n");
+	fflush(stderr);
 #endif
 	if ((inp != NULL) && (inp->sctp_socket != NULL)) {
 		sctp_wakeup_the_read_socket(inp, stcb, so_locked);

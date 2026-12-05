@@ -3377,6 +3377,9 @@ usrsctp_conninput(void *addr, const void *buffer, size_t length, uint8_t ecn_bit
 	offset -= sizeof(struct sctp_chunkhdr);
 	src.sconn_port = sh->src_port;
 	dst.sconn_port = sh->dest_port;
+	fprintf(stderr, "AF_CONN dispatch len=%zu chunk=%u addr=%p\n", length,
+	        (unsigned int)ch->chunk_type, addr);
+	fflush(stderr);
 	sctp_common_input_processing(&m, 0, offset, (int)length,
 	                             (struct sockaddr *)&src,
 	                             (struct sockaddr *)&dst,
@@ -3384,6 +3387,9 @@ usrsctp_conninput(void *addr, const void *buffer, size_t length, uint8_t ecn_bit
 	                             SCTP_BASE_VAR(crc32c_offloaded) == 1 ? 0 : 1,
 	                             ecn_bits,
 	                             SCTP_DEFAULT_VRFID, 0);
+	fprintf(stderr, "AF_CONN returned len=%zu chunk=%u\n", length,
+	        (unsigned int)ch->chunk_type);
+	fflush(stderr);
 	if (m) {
 		sctp_m_freem(m);
 	}
