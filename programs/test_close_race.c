@@ -68,7 +68,11 @@
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <arpa/inet.h>
+#endif
 #include <usrsctp.h>
 #include "programs_helper.h"
 
