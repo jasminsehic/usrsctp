@@ -424,7 +424,7 @@ jobs:
             done
 
   abi-compatibility:
-    name: Linux x86_64 - ABI compatibility
+    name: ABI compatibility
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
