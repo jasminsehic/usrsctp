@@ -8,6 +8,7 @@ CMAKE_RANLIB_PROGRAM=$(command -v "${CMAKE_RANLIB:-ranlib}")
 BUILD_ROOT=${BUILD_ROOT:-build-cmake}
 TEST_TIMEOUT_SECONDS=${TEST_TIMEOUT_SECONDS:-300}
 BUILD_TIMEOUT_SECONDS=${BUILD_TIMEOUT_SECONDS:-1800}
+CMAKE_BUILD_TYPES=${CMAKE_BUILD_TYPES:-${CMAKE_BUILD_TYPE:-Debug}}
 
 run_with_timeout() {
   limit=$1
@@ -59,65 +60,78 @@ run_with_timeout() {
   return "$status"
 }
 
-echo "== Autotools build =="
-run_with_timeout "$BUILD_TIMEOUT_SECONDS" "bootstrap" ./bootstrap
-run_with_timeout "$BUILD_TIMEOUT_SECONDS" "configure" ./configure
-run_with_timeout "$BUILD_TIMEOUT_SECONDS" "Autotools make" "$MAKE_CMD" -j2
-run_with_timeout "$BUILD_TIMEOUT_SECONDS" "Autotools distclean" "$MAKE_CMD" distclean
+if [ "${SKIP_AUTOTOOLS:-0}" != "1" ]; then
+  echo "== Autotools build =="
+  run_with_timeout "$BUILD_TIMEOUT_SECONDS" "bootstrap" ./bootstrap
+  run_with_timeout "$BUILD_TIMEOUT_SECONDS" "configure" ./configure
+  run_with_timeout "$BUILD_TIMEOUT_SECONDS" "Autotools make" "$MAKE_CMD" -j2
+  run_with_timeout "$BUILD_TIMEOUT_SECONDS" "Autotools distclean" "$MAKE_CMD" distclean
+fi
 
-echo "== CMake feature matrix =="
-for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF ON OFF"; do
-  set -- $config
-  inet=$1
-  inet6=$2
-  invariants=$3
-  build_dir="${BUILD_ROOT}-${inet}-${inet6}-${invariants}"
-
-  echo "== INET=$inet INET6=$inet6 INVARIANTS=$invariants =="
-  run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake configure $build_dir" cmake -S . -B "$build_dir" -G "Unix Makefiles" \
-    -DCMAKE_MAKE_PROGRAM="$MAKE_PROGRAM" \
-    -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Debug}" \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-    -DCMAKE_AR="$CMAKE_AR_PROGRAM" \
-    -DCMAKE_RANLIB="$CMAKE_RANLIB_PROGRAM" \
-    -Dsctp_debug=ON \
-    -Dsctp_invariants="$invariants" \
-    -Dsctp_inet="$inet" \
-    -Dsctp_inet6="$inet6" \
-    -Dsctp_build_programs=ON \
-    -Dsctp_build_fuzzer=OFF \
-    -Dsctp_shutdown_trace="${SCTP_SHUTDOWN_TRACE:-OFF}"
-  run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake build $build_dir" cmake --build "$build_dir" --parallel 2
-
-  for test in ekr_loop ekr_loop_upcall; do
-    test_bin="$build_dir/programs/$test"
-    if [ ! -x "$test_bin" ]; then
-      echo "Required test executable not found: $test_bin" >&2
-      exit 1
+echo "== CMake feature/build-type matrix =="
+for build_type in $CMAKE_BUILD_TYPES; do
+  case "$build_type" in
+    Debug) sctp_debug=ON ;;
+    RelWithDebInfo|Release) sctp_debug=OFF ;;
+    *) echo "Unsupported CMake build type: $build_type" >&2; exit 1 ;;
+  esac
+  for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF ON OFF"; do
+    set -- $config
+    inet=$1
+    inet6=$2
+    invariants=$3
+    if [ "$build_type" = Debug ]; then
+      build_dir="${BUILD_ROOT}-${inet}-${inet6}-${invariants}"
+    else
+      build_dir="${BUILD_ROOT}-${build_type}-${inet}-${inet6}-${invariants}"
     fi
-    run_with_timeout "$TEST_TIMEOUT_SECONDS" "$test" "$test_bin"
-  done
 
-  if [ "$inet" = ON ] && [ "$inet6" = ON ] && [ "$invariants" = ON ]; then
-    for test_case in "input" "timer" "listen"; do
-      test_bin="$build_dir/programs/test_close_race"
+    echo "== BUILD_TYPE=$build_type INET=$inet INET6=$inet6 INVARIANTS=$invariants =="
+    run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake configure $build_dir" cmake -S . -B "$build_dir" -G "Unix Makefiles" \
+      -DCMAKE_MAKE_PROGRAM="$MAKE_PROGRAM" \
+      -DCMAKE_BUILD_TYPE="$build_type" \
+      -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+      -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+      -DCMAKE_AR="$CMAKE_AR_PROGRAM" \
+      -DCMAKE_RANLIB="$CMAKE_RANLIB_PROGRAM" \
+      -Dsctp_debug="$sctp_debug" \
+      -Dsctp_invariants="$invariants" \
+      -Dsctp_inet="$inet" \
+      -Dsctp_inet6="$inet6" \
+      -Dsctp_build_programs=ON \
+      -Dsctp_build_fuzzer=OFF \
+      -Dsctp_shutdown_trace="${SCTP_SHUTDOWN_TRACE:-OFF}"
+    run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake build $build_dir" cmake --build "$build_dir" --parallel 2
+
+    for test in ekr_loop ekr_loop_upcall; do
+      test_bin="$build_dir/programs/$test"
       if [ ! -x "$test_bin" ]; then
         echo "Required test executable not found: $test_bin" >&2
         exit 1
       fi
-      run_with_timeout "$TEST_TIMEOUT_SECONDS" "test_close_race 1000 $test_case" "$test_bin" 1000 "$test_case"
+      run_with_timeout "$TEST_TIMEOUT_SECONDS" "$test" "$test_bin"
     done
-    for test_case in "ordered" "unordered"; do
-      test_bin="$build_dir/programs/test_partial_delivery_race"
-      if [ ! -x "$test_bin" ]; then
-        echo "Required test executable not found: $test_bin" >&2
-        exit 1
-      fi
-      run_with_timeout "$TEST_TIMEOUT_SECONDS" "test_partial_delivery_race 20000 $test_case" "$test_bin" 20000 "$test_case"
-    done
-  fi
-  if [ "${CLEAN_BUILD_DIRS:-0}" = "1" ]; then
-    rm -rf "$build_dir"
-  fi
+
+    if [ "$build_type" = Debug ] && [ "$inet" = ON ] && [ "$inet6" = ON ] && [ "$invariants" = ON ]; then
+      for test_case in "input" "timer" "listen"; do
+        test_bin="$build_dir/programs/test_close_race"
+        if [ ! -x "$test_bin" ]; then
+          echo "Required test executable not found: $test_bin" >&2
+          exit 1
+        fi
+        run_with_timeout "$TEST_TIMEOUT_SECONDS" "test_close_race 1000 $test_case" "$test_bin" 1000 "$test_case"
+      done
+      for test_case in "ordered" "unordered"; do
+        test_bin="$build_dir/programs/test_partial_delivery_race"
+        if [ ! -x "$test_bin" ]; then
+          echo "Required test executable not found: $test_bin" >&2
+          exit 1
+        fi
+        run_with_timeout "$TEST_TIMEOUT_SECONDS" "test_partial_delivery_race 20000 $test_case" "$test_bin" 20000 "$test_case"
+      done
+    fi
+    if [ "${CLEAN_BUILD_DIRS:-0}" = "1" ]; then
+      rm -rf "$build_dir"
+    fi
+  done
 done
