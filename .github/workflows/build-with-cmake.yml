@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ubuntu:
-    name: Linux - Ubuntu 24.04 and Debian 14 (Forky)
+    name: Linux - ${{ matrix.distribution }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
