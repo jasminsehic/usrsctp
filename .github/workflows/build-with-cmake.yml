@@ -111,6 +111,7 @@ jobs:
     timeout-minutes: 180
     env:
       CMAKE_BUILD_TYPES: Debug RelWithDebInfo
+      SCTP_SHUTDOWN_TRACE: ON
     steps:
       - uses: actions/checkout@v4
       - name: Install macOS build dependencies
