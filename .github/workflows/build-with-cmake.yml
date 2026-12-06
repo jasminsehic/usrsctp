@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ubuntu:
-    name: Linux - ${{ matrix.distribution }}
+    name: ${{ matrix.distribution }} - Autotools and CMake feature matrix
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
