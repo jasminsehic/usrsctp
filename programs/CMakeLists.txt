@@ -106,7 +106,7 @@ list(APPEND check_programs
 	tsctp_upcall.c
 )
 
-if (NOT WIN32)
+if (NOT WIN32 OR MINGW)
 	# POSIX threads and C11 atomics
 	list(APPEND check_programs test_partial_delivery_race.c)
 	list(APPEND check_programs test_callback_reentrancy.c)
