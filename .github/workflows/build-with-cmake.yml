@@ -131,7 +131,7 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg install -y cmake gmake autoconf automake libtool pkgconf gdb
+            pkg install -y cmake gmake autoconf automake libtool pkgconf
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
@@ -390,11 +390,14 @@ jobs:
           cpu: 2
           envs: SCTP_TEST_IPV4 SCTP_TEST_IPV6 SCTP_TEST_UDP_PORT SCTP_TEST_SCTP_PORT
           prepare: |
-            pkg install -y cmake gmake autoconf automake libtool pkgconf
+            pkg install -y cmake gmake pkgconf
           run: |
             set -eux
-            sh .github/scripts/build-unix.sh gmake
-            cd build-cmake-ON-ON-ON
+            cmake -S . -B build-remote -DCMAKE_BUILD_TYPE=Debug \
+              -Dsctp_debug=ON -Dsctp_invariants=ON \
+              -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
+            cmake --build build-remote --parallel 2
+            cd build-remote
             timeout 600 ./programs/st_client 0.0.0.0 9901 "$SCTP_TEST_IPV4" "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_SCTP_PORT"
             run_http() {
               client="$1"
