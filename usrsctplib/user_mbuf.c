@@ -91,7 +91,9 @@ struct clust_args clust_mb_args;
  * Local prototypes.
  */
 static int	mb_ctor_mbuf(void *, void *, int);
+#if !defined(SCTP_SIMPLE_ALLOCATOR)
 static int      mb_ctor_clust(void *, void *, int);
+#endif
 static void	mb_dtor_mbuf(void *,  void *);
 static void	mb_dtor_clust(void *, void *);
 
@@ -655,6 +657,7 @@ mb_dtor_mbuf(void *mem, void *arg)
  * empty we allocate just the cluster without setting
  * the mbuf to it.  See mbuf.h.
  */
+#if !defined(SCTP_SIMPLE_ALLOCATOR)
 static int
 mb_ctor_clust(void *mem, void *arg, int flgs)
 {
@@ -691,6 +694,7 @@ mb_ctor_clust(void *mem, void *arg, int flgs)
 #endif
 	return (0);
 }
+#endif /* !SCTP_SIMPLE_ALLOCATOR */
 
 /* __Userspace__ */
 static void
