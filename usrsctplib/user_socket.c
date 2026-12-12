@@ -828,7 +828,7 @@ usrsctp_sendv(struct socket *so,
 	struct uio auio;
 	struct iovec iov[1];
 	int use_sinfo;
-	int result;
+	ssize_t result;
 	sctp_assoc_t *assoc_id;
 
 	if (so == NULL) {
@@ -926,7 +926,7 @@ usrsctp_sendv(struct socket *so,
 		if ((to != NULL) && (assoc_id != NULL)) {
 			*assoc_id = usrsctp_getassocid(so, to);
 		}
-		result = (int)(len - auio.uio_resid);
+		result = (ssize_t)(len - auio.uio_resid);
 	} else {
 		result = -1;
 	}
