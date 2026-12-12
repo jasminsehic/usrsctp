@@ -3,6 +3,7 @@ programs_helper_sources = files('programs_helper.c')
 
 # Programs and their sources
 programs = {
+
     'chargen_server_upcall': files('chargen_server_upcall.c'),
     'client': files('client.c'),
     'st_client': files('st_client.c'),
@@ -25,4 +26,17 @@ programs = {
     'test_timer': files('test_timer.c'),
     'tsctp': files('tsctp.c'),
 }
+
+if host_machine.system() != 'windows'
+    programs += {'test_recv_callback_deadlock': files('test_recv_callback_deadlock.c')}
+    programs += {'test_forward_tsn_callback_race': files('test_forward_tsn_callback_race.c')}
+endif
+
+if get_option('sctp_inet')
+    programs += {'test_getaddrs': files('test_getaddrs.c')}
+endif
+
+if not get_option('sctp_inet')
+    programs.pop('test_getaddrs')
+endif
 

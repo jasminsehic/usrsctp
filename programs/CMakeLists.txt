@@ -100,6 +100,7 @@ list(APPEND check_programs
 	http_client_upcall.c
 	rtcweb.c
 	st_client.c
+	test_getaddrs.c
 	test_libmgmt.c
 	test_timer.c
 	tsctp.c
@@ -107,9 +108,16 @@ list(APPEND check_programs
 )
 
 if (NOT WIN32)
-	# POSIX threads and C11 atomics
+	# POSIX-thread callback deadlock and concurrency regressions
+	list(APPEND check_programs test_recv_callback_deadlock.c)
+	list(APPEND check_programs test_forward_tsn_callback_race.c)
 	list(APPEND check_programs test_partial_delivery_race.c)
+	list(APPEND check_programs test_callback_reentrancy.c)
 	list(APPEND check_programs test_close_race.c)
+endif ()
+
+if (NOT sctp_inet)
+	list(REMOVE_ITEM check_programs test_getaddrs.c)
 endif ()
 
 foreach (source_file ${check_programs})
