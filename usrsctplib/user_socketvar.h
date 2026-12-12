@@ -390,11 +390,12 @@ extern userland_cond_t accept_cond;
 void	soisconnecting(struct socket *so);
 void	soisdisconnecting(struct socket *so);
 void	soisconnected(struct socket *so);
+struct sctp_inpcb;
 struct socket * sonewconn(struct socket *head, int connstatus);
 void	socantrcvmore(struct socket *so);
 void	socantsendmore(struct socket *so);
 void	sofree(struct socket *so);
-int	sotryref(struct socket *so);
+int	sotryref(struct socket *so, struct sctp_inpcb *inp);
 
 
 
