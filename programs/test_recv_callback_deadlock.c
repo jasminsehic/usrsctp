@@ -134,7 +134,7 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 		return (1);
 	}
 	{
-		char first_byte = (datalen > 0) ? ((char *)data)[0] : '\\0';
+		char first_byte = (datalen > 0) ? ((char *)data)[0] : '\0';
 
 		free(data);
 		pthread_mutex_lock(&mutex);
