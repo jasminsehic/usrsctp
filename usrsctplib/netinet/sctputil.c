@@ -58,6 +58,14 @@
  * The TCB reference keeps the association and endpoint alive for the whole
  * drain. Each event takes a socket reference while the TCB still points at it.
  */
+#if defined(_WIN32)
+#define SCTP_RECV_CALLBACK_THREAD_ID() GetCurrentThreadId()
+#define SCTP_RECV_CALLBACK_THREAD_EQUAL(a, b) ((a) == (b))
+#else
+#define SCTP_RECV_CALLBACK_THREAD_ID() pthread_self()
+#define SCTP_RECV_CALLBACK_THREAD_EQUAL(a, b) pthread_equal((a), (b))
+#endif
+
 struct sctp_recv_callback {
 	struct sctp_recv_callback *next;
 	struct socket *so;
@@ -119,6 +127,7 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 
 	if (stcb->recv_callback_active == 0) {
 		stcb->recv_callback_active = 1;
+		stcb->recv_callback_thread = SCTP_RECV_CALLBACK_THREAD_ID();
 		atomic_add_int(&stcb->asoc.refcnt, 1);
 		/* The pending-list lock is released before taking any TCB lock. */
 		ACCEPT_LOCK();
@@ -128,30 +137,22 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 	}
 }
 
-static int
+static void
 sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 {
 	struct sctp_recv_callback *event;
 
-	/*
-	 * Do not wait for another association's TCB lock here. Its input path
-	 * may be the thread an application callback is waiting for.
-	 */
-	if (!SCTP_TCB_TRYLOCK(stcb)) {
-		ACCEPT_LOCK();
-		TAILQ_INSERT_TAIL(&sctp_recv_callback_pending, stcb,
-		                  recv_callback_pending);
-		ACCEPT_UNLOCK();
-		return (0);
-	}
+	SCTP_TCB_LOCK(stcb);
 	for (;;) {
 		event = stcb->recv_callback_head;
 		if (event == NULL) {
 			stcb->recv_callback_tail = NULL;
 			stcb->recv_callback_active = 0;
+			memset(&stcb->recv_callback_thread, 0,
+			       sizeof(stcb->recv_callback_thread));
 			atomic_subtract_int(&stcb->asoc.refcnt, 1);
 			SCTP_TCB_UNLOCK(stcb);
-			return (1);
+			return;
 		}
 		stcb->recv_callback_head = event->next;
 		if (stcb->recv_callback_head == NULL) {
@@ -180,29 +181,35 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 void
 sctp_dispatch_recv_callbacks(void)
 {
-	struct sctp_tcb *stcb;
-	unsigned int pending_count;
+	struct sctp_tcb *stcb, *next;
+#if defined(_WIN32)
+	DWORD current_thread = SCTP_RECV_CALLBACK_THREAD_ID();
+#else
+	pthread_t current_thread = SCTP_RECV_CALLBACK_THREAD_ID();
+#endif
 
-	/* Process only queues pending at entry; do not spin on busy TCBs. */
-	ACCEPT_LOCK();
-	pending_count = 0;
-	TAILQ_FOREACH(stcb, &sctp_recv_callback_pending, recv_callback_pending) {
-		pending_count++;
-	}
-	ACCEPT_UNLOCK();
-
-	while (pending_count-- > 0) {
+	for (;;) {
+		stcb = NULL;
 		ACCEPT_LOCK();
-		stcb = TAILQ_FIRST(&sctp_recv_callback_pending);
-		if (stcb != NULL) {
-			TAILQ_REMOVE(&sctp_recv_callback_pending, stcb,
-			             recv_callback_pending);
+		TAILQ_FOREACH_SAFE(stcb, &sctp_recv_callback_pending,
+		                   recv_callback_pending, next) {
+			if (SCTP_RECV_CALLBACK_THREAD_EQUAL(stcb->recv_callback_thread,
+			                                    current_thread)) {
+				TAILQ_REMOVE(&sctp_recv_callback_pending, stcb,
+				             recv_callback_pending);
+				break;
+			}
 		}
 		ACCEPT_UNLOCK();
 		if (stcb == NULL) {
 			return;
 		}
-		(void)sctp_dispatch_one_recv_callback_queue(stcb);
+		/*
+		 * Only the thread that queued the first event for this
+		 * association drains it. A different input thread must be able
+		 * to return while an application callback waits for it.
+		 */
+		sctp_dispatch_one_recv_callback_queue(stcb);
 	}
 }
 #endif

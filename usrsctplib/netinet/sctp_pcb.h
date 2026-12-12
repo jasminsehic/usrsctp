@@ -618,6 +618,11 @@ struct sctp_tcb {
 	struct sctp_recv_callback *recv_callback_head;
 	struct sctp_recv_callback *recv_callback_tail;
 	TAILQ_ENTRY(sctp_tcb) recv_callback_pending;
+#if defined(_WIN32)
+	DWORD recv_callback_thread;
+#else
+	pthread_t recv_callback_thread;
+#endif
 	uint8_t recv_callback_active;
 #endif
 #if defined(__FreeBSD__) && !defined(__Userspace__)
