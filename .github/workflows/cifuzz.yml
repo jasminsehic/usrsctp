@@ -80,11 +80,12 @@ jobs:
       - name: Configure AddressSanitizer regression build
         run: cmake -S . -B build-readq-asan -G Ninja -DCMAKE_C_COMPILER=clang -Dsctp_build_programs=1 -Dsctp_build_fuzzer=0 -Dsctp_sanitizer_address=1 -Dsctp_invariants=1 -Dsctp_debug=1 -Dsctp_werror=0
       - name: Build callback and partial-delivery regressions
-        run: cmake --build build-readq-asan --target test_recv_callback_deadlock test_forward_tsn_callback_race test_partial_delivery_race --parallel 2
+        run: cmake --build build-readq-asan --target test_recv_callback_deadlock test_forward_tsn_callback_race test_partial_delivery_race test_callback_reentrancy --parallel 2
       - name: Run callback and FORWARD-TSN regressions under ASan
         run: |
           ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_recv_callback_deadlock
           ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_forward_tsn_callback_race
+          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_callback_reentrancy assoc_down
       - name: Run ordered and unordered partial-delivery races under ASan
         shell: bash
         run: |
@@ -116,11 +117,12 @@ jobs:
             -Dsctp_debug=1 \
             -Dsctp_werror=0
       - name: Build receive callback deadlock regression
-        run: cmake --build build-callback-tsan --target test_recv_callback_deadlock test_forward_tsn_callback_race --parallel 2
+        run: cmake --build build-callback-tsan --target test_recv_callback_deadlock test_forward_tsn_callback_race test_callback_reentrancy --parallel 2
       - name: Run receive callback deadlock regression under TSan
         run: |
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_recv_callback_deadlock
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_forward_tsn_callback_race
+          TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_callback_reentrancy assoc_down
 
   full-fuzz-audit:
     name: Fuzz - Full committed corpus audit on PR source
