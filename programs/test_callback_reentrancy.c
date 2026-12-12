@@ -142,9 +142,9 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		free(data);
 		return (1);
 	}
-	if (callback_api == CALLBACK_ASSOC_DOWN) {
-		if ((data != NULL) || (length != 0) ||
-		    (assoc_notifications != 1) || (assoc_down_callbacks != 0)) {
+	if ((callback_api == CALLBACK_ASSOC_DOWN) &&
+	    (data == NULL) && (length == 0)) {
+		if ((assoc_notifications != 1) || (assoc_down_callbacks != 0)) {
 			callback_error = 1;
 		}
 		assoc_down_callbacks++;
