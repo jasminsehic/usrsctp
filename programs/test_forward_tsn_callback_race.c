@@ -365,9 +365,11 @@ main(void)
 
 	memset(message, 'A', sizeof(message));
 	memset(&spa, 0, sizeof(spa));
-	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID;
+	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID | SCTP_SEND_PRINFO_VALID;
 	spa.sendv_sndinfo.snd_sid = 0;
 	spa.sendv_sndinfo.snd_flags = SCTP_UNORDERED;
+	spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_TTL;
+	spa.sendv_prinfo.pr_value = 1;
 	if (usrsctp_sendv(endpoint_a.sock, message, sizeof(message), NULL, 0,
 	                  &spa, sizeof(spa), SCTP_SENDV_SPA, 0) < 0) {
 		perror("send partial message");
