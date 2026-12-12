@@ -149,7 +149,7 @@ packet_chunk_count(const struct packet *packet, uint8_t wanted)
 }
 
 static int
-find_last_data_tsn(struct endpoint *ep, uint32_t first_tsn, uint32_t *last_tsn)
+find_last_data_tsn(struct endpoint *ep, uint32_t initial_tsn, uint32_t *last_tsn)
 {
 	int i, found = 0;
 
@@ -157,8 +157,8 @@ find_last_data_tsn(struct endpoint *ep, uint32_t first_tsn, uint32_t *last_tsn)
 	for (i = 0; i < ep->count; i++) {
 		uint32_t tsn;
 		if (packet_chunk_tsn(&ep->queue[i], 0, &tsn) &&
-		    ((int32_t)(tsn - first_tsn) > 0) &&
-		    (!found || ((int32_t)(tsn - first_tsn) > (int32_t)(*last_tsn - first_tsn)))) {
+		    ((int32_t)(tsn - initial_tsn) > 0) &&
+		    (!found || ((int32_t)(tsn - initial_tsn) > (int32_t)(*last_tsn - initial_tsn)))) {
 			*last_tsn = tsn;
 			found = 1;
 		}
