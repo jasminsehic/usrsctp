@@ -148,8 +148,6 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 		if (event == NULL) {
 			stcb->recv_callback_tail = NULL;
 			stcb->recv_callback_active = 0;
-			memset(&stcb->recv_callback_thread, 0,
-			       sizeof(stcb->recv_callback_thread));
 			atomic_subtract_int(&stcb->asoc.refcnt, 1);
 			SCTP_TCB_UNLOCK(stcb);
 			return;
