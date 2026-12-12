@@ -2060,11 +2060,15 @@ usrsctp_shutdown(struct socket *so, int how)
 	if (how != SHUT_RD) {
 		errno = sctp_shutdown(so);
 		if (errno) {
+#if defined(__Userspace__)
+			sctp_dispatch_recv_callbacks();
+#endif
 			return (-1);
-		} else {
-			return (0);
 		}
 	}
+#if defined(__Userspace__)
+	sctp_dispatch_recv_callbacks();
+#endif
 	return (0);
 }
 
