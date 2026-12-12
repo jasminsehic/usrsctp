@@ -22,11 +22,14 @@ programs = {
     'http_client': files('http_client.c'),
     'http_client_upcall': files('http_client_upcall.c'),
     'rtcweb': files('rtcweb.c'),
-    'test_getaddrs': files('test_getaddrs.c'),
     'test_libmgmt': files('test_libmgmt.c'),
     'test_timer': files('test_timer.c'),
     'tsctp': files('tsctp.c'),
 }
+
+if get_option('sctp_inet')
+    programs += {'test_getaddrs': files('test_getaddrs.c')}
+endif
 
 if not get_option('sctp_inet')
     programs.pop('test_getaddrs')
