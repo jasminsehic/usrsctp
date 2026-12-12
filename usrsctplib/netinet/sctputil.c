@@ -1785,7 +1785,7 @@ sctp_timeout_handler(void *t)
 	struct sctp_tcb *stcb;
 	struct sctp_nets *net, *check_net;
 	struct sctp_timer *tmr;
-	struct sctp_tmit_chunk *chk;
+	struct sctp_tmit_chunk *recovery_chk;
 	int send_timer_pending;
 	struct mbuf *op_err;
 #if defined(__APPLE__) && !defined(__Userspace__)
@@ -1893,10 +1893,10 @@ sctp_timeout_handler(void *t)
 				}
 			}
 			if (!send_timer_pending) {
-				TAILQ_FOREACH(chk, &stcb->asoc.sent_queue, sctp_next) {
-					if ((chk->whoTo != NULL) &&
-					    ((chk->whoTo->dest_state & SCTP_ADDR_BEING_DELETED) == 0)) {
-						sctp_timer_start(SCTP_TIMER_TYPE_SEND, inp, stcb, chk->whoTo);
+				TAILQ_FOREACH(recovery_chk, &stcb->asoc.sent_queue, sctp_next) {
+					if ((recovery_chk->whoTo != NULL) &&
+					    ((recovery_chk->whoTo->dest_state & SCTP_ADDR_BEING_DELETED) == 0)) {
+						sctp_timer_start(SCTP_TIMER_TYPE_SEND, inp, stcb, recovery_chk->whoTo);
 						break;
 					}
 				}
