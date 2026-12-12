@@ -283,6 +283,18 @@ main(int argc, char **argv)
 		perror("SCTP_PARTIAL_DELIVERY_POINT");
 		return (EXIT_FAILURE);
 	}
+	for (i = 0; i < 10000; i++) {
+		deliver(&endpoint_a);
+		deliver(&endpoint_b);
+		if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
+			break;
+		}
+		usleep(1000);
+	}
+	if (i == 10000) {
+		fprintf(stderr, "Association was not established\n");
+		return (EXIT_FAILURE);
+	}
 	if (callback_api == CALLBACK_ASSOC_DOWN) {
 		struct sctp_event event;
 
@@ -295,18 +307,6 @@ main(int argc, char **argv)
 			perror("SCTP_EVENT");
 			return (EXIT_FAILURE);
 		}
-	}
-	for (i = 0; i < 10000; i++) {
-		deliver(&endpoint_a);
-		deliver(&endpoint_b);
-		if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
-			break;
-		}
-		usleep(1000);
-	}
-	if (i == 10000) {
-		fprintf(stderr, "Association was not established\n");
-		return (EXIT_FAILURE);
 	}
 	for (i = 0; i < MESSAGE_SIZE; i++) {
 		message[i] = pattern(i);
