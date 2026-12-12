@@ -33,6 +33,7 @@ EXTRA_DIST = \
     Makefile.nmake \
     test_getaddrs.c \
     test_recv_callback_deadlock.c \
+    test_forward_tsn_callback_race.c \
     test_libmgmt.c \
     test_timer.c \
     tsctp.c \
