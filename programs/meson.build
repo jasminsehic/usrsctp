@@ -3,6 +3,7 @@ programs_helper_sources = files('programs_helper.c')
 
 # Programs and their sources
 programs = {
+
     'chargen_server_upcall': files('chargen_server_upcall.c'),
     'client': files('client.c'),
     'st_client': files('st_client.c'),
@@ -21,8 +22,13 @@ programs = {
     'http_client': files('http_client.c'),
     'http_client_upcall': files('http_client_upcall.c'),
     'rtcweb': files('rtcweb.c'),
+    'test_getaddrs': files('test_getaddrs.c'),
     'test_libmgmt': files('test_libmgmt.c'),
     'test_timer': files('test_timer.c'),
     'tsctp': files('tsctp.c'),
 }
+
+if not get_option('sctp_inet')
+    programs.pop('test_getaddrs')
+endif
 
