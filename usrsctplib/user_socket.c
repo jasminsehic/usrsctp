@@ -347,6 +347,16 @@ sofree(struct socket *so)
 
 
 
+static void
+so_mark_recv_callbacks_closing(struct socket *so)
+{
+	if (so->so_pcb != NULL) {
+		struct sctp_inpcb *inp = so->so_pcb;
+
+		atomic_add_int(&inp->recv_callback_closing, 1);
+	}
+}
+
 /* Taken from  /src/sys/kern/uipc_socket.c */
 void
 soabort(struct socket *so)
@@ -354,7 +364,11 @@ soabort(struct socket *so)
 	sctp_abort(so);
 	ACCEPT_LOCK();
 	SOCK_LOCK(so);
+	so_mark_recv_callbacks_closing(so);
 	sofree(so);
+#if defined(__Userspace__)
+	sctp_dispatch_recv_callbacks();
+#endif
 }
 
 
@@ -2048,11 +2062,7 @@ usrsctp_close(struct socket *so) {
 		}
 		ACCEPT_LOCK();
 		SOCK_LOCK(so);
-		if (so->so_pcb != NULL) {
-			struct sctp_inpcb *inp = so->so_pcb;
-
-			atomic_add_int(&inp->recv_callback_closing, 1);
-		}
+		so_mark_recv_callbacks_closing(so);
 		sorele(so);
 	}
 }
