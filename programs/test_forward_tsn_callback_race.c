@@ -66,7 +66,7 @@ static struct endpoint endpoint_a, endpoint_b;
 static pthread_mutex_t state_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t state_cond = PTHREAD_COND_INITIALIZER;
 static int in_callback, done_b, done_a, got_forward_tsn, data_callbacks;
-static int notification_callbacks, failed;
+static int notification_callbacks, partial_abort_notifications, failed;
 
 static void
 wait_for(int *flag)
@@ -181,8 +181,15 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	(void)rcv;
 	(void)ulp_info;
 	if (flags & MSG_NOTIFICATION) {
+		union sctp_notification *notification = data;
+
 		pthread_mutex_lock(&state_mutex);
 		notification_callbacks++;
+		if ((length >= sizeof(struct sctp_pdapi_event)) &&
+		    (notification->sn_header.sn_type == SCTP_PARTIAL_DELIVERY_EVENT) &&
+		    (notification->sn_pdapi_event.pdapi_indication == SCTP_PARTIAL_DELIVERY_ABORTED)) {
+			partial_abort_notifications++;
+		}
 		pthread_mutex_unlock(&state_mutex);
 		free(data);
 		return (1);
@@ -323,6 +330,7 @@ main(void)
 	struct sctp_sendv_spa spa;
 	unsigned char message[MESSAGE_SIZE];
 	uint32_t partial_point = 1;
+	struct sctp_event event;
 	int nodelay = 1, round, rc;
 	unsigned long finish_ms;
 
@@ -346,6 +354,15 @@ main(void)
 	    usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
 	                       &partial_point, sizeof(partial_point)) < 0) {
 		perror("SCTP socket option");
+		return (EXIT_FAILURE);
+	}
+	memset(&event, 0, sizeof(event));
+	event.se_assoc_id = SCTP_ALL_ASSOC;
+	event.se_type = SCTP_PARTIAL_DELIVERY_EVENT;
+	event.se_on = 1;
+	if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP, SCTP_EVENT,
+	                       &event, sizeof(event)) < 0) {
+		perror("SCTP_EVENT");
 		return (EXIT_FAILURE);
 	}
 
@@ -386,10 +403,11 @@ main(void)
 	pthread_join(input_b, NULL);
 
 	pthread_mutex_lock(&state_mutex);
-	rc = (!failed && done_a && done_b && got_forward_tsn && (data_callbacks >= 1));
-	printf("%s: FORWARD-TSN delivered while receive callback was blocked; "
-	       "%d data callbacks, %d notifications\n",
-	       rc ? "Passed" : "Failed", data_callbacks, notification_callbacks);
+	rc = (!failed && done_a && done_b && got_forward_tsn &&
+	     (data_callbacks >= 1) && (partial_abort_notifications >= 1));
+	printf("%s: FORWARD-TSN aborted the partial message while its callback was blocked; "
+	       "%d data callbacks, %d partial-delivery-aborted notifications\n",
+	       rc ? "Passed" : "Failed", data_callbacks, partial_abort_notifications);
 	pthread_mutex_unlock(&state_mutex);
 
 	usrsctp_close(endpoint_a.sock);
