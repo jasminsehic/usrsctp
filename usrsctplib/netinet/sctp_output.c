@@ -10391,8 +10391,6 @@ sctp_chunk_retransmission(struct sctp_inpcb *inp,
 					continue;
 				}
 				if (fwd->data == NULL) {
-					SCTP_PRINTF("TSN:%x fwd->snd_count:%d fwd->sent:%d can't retran - no data\n",
-					            fwd->rec.data.tsn, fwd->snd_count, fwd->sent);
 					continue;
 				}
 				if (data_auth_reqd && (auth == NULL)) {
