@@ -5580,17 +5580,6 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 			SCTP_INP_READ_LOCK(inp);
 		}
 		so = stcb->sctp_socket;
-		/*
-		 * Reassembly can invoke the callback before the control is placed
-		 * on the socket read queue. In that case sctp_sballoc() has not
-		 * charged these mbufs to either receive buffer, so do not release
-		 * accounting that was never acquired.
-		 */
-		if (control->on_read_q) {
-			for (m = control->data; m; m = SCTP_BUF_NEXT(m)) {
-				sctp_sbfree(control, control->stcb, &so->so_rcv, m);
-			}
-		}
 		m_copydata(control->data, 0, length, buffer);
 		memset(&rcv, 0, sizeof(struct sctp_rcvinfo));
 		rcv.rcv_sid = control->sinfo_stream;
@@ -5632,6 +5621,17 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 				SCTP_INP_READ_UNLOCK(inp);
 			}
 			return;
+		}
+		/*
+		 * Reassembly can invoke the callback before the control is placed
+		 * on the socket read queue. In that case sctp_sballoc() has not
+		 * charged these mbufs to either receive buffer, so do not release
+		 * accounting that was never acquired.
+		 */
+		if (control->on_read_q) {
+			for (m = control->data; m; m = SCTP_BUF_NEXT(m)) {
+				sctp_sbfree(control, control->stcb, &so->so_rcv, m);
+			}
 		}
 		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-free-before", inp, stcb, control, trace_mbuf, length, inp_read_lock_held);
 		sctp_m_freem(control->data);
