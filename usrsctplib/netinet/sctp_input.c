@@ -5947,7 +5947,7 @@ cksum_validated:
 		} else {
 			upcall_socket = stcb->sctp_socket;
 		}
-		if (!sotryref(upcall_socket)) {
+		if (!sotryref(upcall_socket, NULL)) {
 			upcall_socket = NULL;
 		}
 	}
@@ -6049,7 +6049,7 @@ cksum_validated:
 		} else {
 			upcall_socket = stcb->sctp_socket;
 		}
-		if (!sotryref(upcall_socket)) {
+		if (!sotryref(upcall_socket, NULL)) {
 			upcall_socket = NULL;
 		}
 	}

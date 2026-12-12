@@ -262,7 +262,8 @@ sotryref(struct socket *so, struct sctp_inpcb *inp)
 
 	SOCK_LOCK(so);
 	if ((so->so_count > 0) &&
-	    (atomic_fetchadd_int(&inp->recv_callback_closing, 0) == 0)) {
+	    ((inp == NULL) ||
+	     (atomic_fetchadd_int(&inp->recv_callback_closing, 0) == 0))) {
 		soref(so);
 		referenced = 1;
 	}
