@@ -293,7 +293,9 @@ deliver_forward_tsn(void *arg)
 	wait_for(&in_callback);
 	pthread_mutex_unlock(&state_mutex);
 
-	for (i = 0; i < 100; i++) {
+	/* Deliver the SACK for the first fragment so the sender can transmit the rest. */
+	deliver_all(&endpoint_a);
+	for (i = 0; i < 500; i++) {
 		usrsctp_handle_timers(10);
 		if (pop_chunk_packet(&endpoint_b, FORWARD_TSN_CHUNK, &packet)) {
 			usrsctp_conninput(&endpoint_b, packet.data, packet.length, 0);
@@ -321,7 +323,7 @@ main(void)
 	struct sctp_sendv_spa spa;
 	unsigned char message[MESSAGE_SIZE];
 	uint32_t partial_point = 1;
-	int nodelay = 1, round, ms, i, rc;
+	int nodelay = 1, round, rc;
 	unsigned long finish_ms;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
