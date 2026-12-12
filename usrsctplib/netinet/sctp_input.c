@@ -6213,6 +6213,9 @@ trigger_send:
 		SCTP_INP_DECR_REF(inp_decr);
 		SCTP_INP_WUNLOCK(inp_decr);
 	}
+#if defined(__Userspace__)
+	sctp_dispatch_recv_callbacks();
+#endif
 	return;
 }
 

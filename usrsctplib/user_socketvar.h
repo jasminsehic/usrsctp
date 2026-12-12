@@ -475,6 +475,7 @@ extern int sctp6_attach(struct socket *so, int proto, uint32_t vrf_id);
 extern int sctp_abort(struct socket *so);
 extern int sctp6_abort(struct socket *so);
 extern void sctp_close(struct socket *so);
+extern int sotryref(struct socket *so);
 extern int soaccept(struct socket *so, struct sockaddr **nam);
 extern int solisten(struct socket *so, int backlog);
 extern int  soreserve(struct socket *so, u_long sndcc, u_long rcvcc);

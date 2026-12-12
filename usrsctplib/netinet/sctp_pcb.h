@@ -586,6 +586,8 @@ int register_ulp_info (struct socket *, void *);
 int retrieve_ulp_info (struct socket *, void **);
 
 #endif
+struct sctp_recv_callback;
+
 struct sctp_tcb {
 	struct socket *sctp_socket;	/* back pointer to socket */
 	struct sctp_inpcb *sctp_ep;	/* back pointer to ep */
@@ -611,6 +613,13 @@ struct sctp_tcb {
 	int freed_from_where;
 	uint16_t rport;		/* remote port in network format */
 	uint16_t resv;
+#if defined(__Userspace__)
+	/* Receive callbacks are queued and serialized per association. */
+	struct sctp_recv_callback *recv_callback_head;
+	struct sctp_recv_callback *recv_callback_tail;
+	TAILQ_ENTRY(sctp_tcb) recv_callback_pending;
+	uint8_t recv_callback_active;
+#endif
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 	struct mtx tcb_mtx;
 #elif defined(SCTP_PROCESS_LEVEL_LOCKS)
