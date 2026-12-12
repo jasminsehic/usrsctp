@@ -128,12 +128,22 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 	}
 }
 
-static void
+static int
 sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 {
 	struct sctp_recv_callback *event;
 
-	SCTP_TCB_LOCK(stcb);
+	/*
+	 * Do not wait for another association's TCB lock here. Its input path
+	 * may be the thread an application callback is waiting for.
+	 */
+	if (!SCTP_TCB_TRYLOCK(stcb)) {
+		ACCEPT_LOCK();
+		TAILQ_INSERT_TAIL(&sctp_recv_callback_pending, stcb,
+		                  recv_callback_pending);
+		ACCEPT_UNLOCK();
+		return (0);
+	}
 	for (;;) {
 		event = stcb->recv_callback_head;
 		if (event == NULL) {
@@ -141,7 +151,7 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 			stcb->recv_callback_active = 0;
 			atomic_subtract_int(&stcb->asoc.refcnt, 1);
 			SCTP_TCB_UNLOCK(stcb);
-			return;
+			return (1);
 		}
 		stcb->recv_callback_head = event->next;
 		if (stcb->recv_callback_head == NULL) {
@@ -171,8 +181,17 @@ void
 sctp_dispatch_recv_callbacks(void)
 {
 	struct sctp_tcb *stcb;
+	unsigned int pending_count;
 
-	for (;;) {
+	/* Process only queues pending at entry; do not spin on busy TCBs. */
+	ACCEPT_LOCK();
+	pending_count = 0;
+	TAILQ_FOREACH(stcb, &sctp_recv_callback_pending, recv_callback_pending) {
+		pending_count++;
+	}
+	ACCEPT_UNLOCK();
+
+	while (pending_count-- > 0) {
 		ACCEPT_LOCK();
 		stcb = TAILQ_FIRST(&sctp_recv_callback_pending);
 		if (stcb != NULL) {
@@ -183,7 +202,7 @@ sctp_dispatch_recv_callbacks(void)
 		if (stcb == NULL) {
 			return;
 		}
-		sctp_dispatch_one_recv_callback_queue(stcb);
+		(void)sctp_dispatch_one_recv_callback_queue(stcb);
 	}
 }
 #endif
