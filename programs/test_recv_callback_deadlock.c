@@ -133,11 +133,15 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 		free(data);
 		return (1);
 	}
-	if (datalen > 0 && messages < 2) {
-		received[messages] = ((char *)data)[0];
+	{
+		char first_byte = (datalen > 0) ? ((char *)data)[0] : '\\0';
+
+		free(data);
+		pthread_mutex_lock(&mutex);
+		if (messages < 2) {
+			received[messages] = first_byte;
+		}
 	}
-	free(data);
-	pthread_mutex_lock(&mutex);
 	callback_sock = sock;
 	if (messages++ == 0) {
 		/* Thread B must enter SCTP and close this socket while we wait. */
