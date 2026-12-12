@@ -60,6 +60,8 @@ static struct packets to_server, to_client;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 static int messages, in_callback, done_a, done_b;
+static char received[2];
+static struct socket *callback_sock;
 
 static void
 fail(const char *what)
@@ -124,19 +126,21 @@ static int
 receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
            size_t datalen, struct sctp_rcvinfo rcv, int flags, void *ulp_info)
 {
-	(void)sock;
 	(void)addr;
-	(void)datalen;
 	(void)rcv;
 	(void)ulp_info;
 	if ((data == NULL) || (flags & MSG_NOTIFICATION)) {
 		free(data);
 		return (1);
 	}
+	if (datalen > 0 && messages < 2) {
+		received[messages] = ((char *)data)[0];
+	}
 	free(data);
 	pthread_mutex_lock(&mutex);
+	callback_sock = sock;
 	if (messages++ == 0) {
-		/* The first callback waits until thread B has passed in its packet. */
+		/* Thread B must enter SCTP and close this socket while we wait. */
 		in_callback = 1;
 		pthread_cond_broadcast(&cond);
 		wait_for(&done_b, TIMEOUT_SECONDS);
@@ -157,6 +161,17 @@ deliver(void *arg)
 	}
 	pthread_mutex_unlock(&mutex);
 	usrsctp_conninput(&server_addr, to_server.data[i], to_server.length[i], 0);
+	if (i == 1) {
+		struct socket *sock;
+
+		pthread_mutex_lock(&mutex);
+		sock = callback_sock;
+		pthread_mutex_unlock(&mutex);
+		if (sock != NULL) {
+			/* The callback's socket reference must keep this safe. */
+			usrsctp_close(sock);
+		}
+	}
 	pthread_mutex_lock(&mutex);
 	*(i == 1 ? &done_b : &done_a) = 1;
 	pthread_cond_broadcast(&cond);
@@ -233,7 +248,8 @@ main(void)
 	pthread_mutex_lock(&mutex);
 	wait_for(&done_a, 2 * TIMEOUT_SECONDS);
 	wait_for(&done_b, 2 * TIMEOUT_SECONDS);
-	ok = done_a && done_b && (messages == 2);
+	ok = done_a && done_b && (messages == 2) &&
+	     (received[0] == '1') && (received[1] == '2');
 	printf("%s: %d of 2 messages delivered%s\n", ok ? "Passed" : "Failed", messages,
 	       (done_a && done_b) ? "" : ", usrsctp_conninput() did not return (deadlock)");
 	pthread_mutex_unlock(&mutex);
