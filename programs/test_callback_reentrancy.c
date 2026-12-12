@@ -284,13 +284,15 @@ main(int argc, char **argv)
 		return (EXIT_FAILURE);
 	}
 	if (callback_api == CALLBACK_ASSOC_DOWN) {
-		struct sctp_event_subscribe events;
+		struct sctp_event event;
 
-		memset(&events, 0, sizeof(events));
-		events.sctp_association_event = 1;
+		memset(&event, 0, sizeof(event));
+		event.se_assoc_id = SCTP_CURRENT_ASSOC;
+		event.se_type = SCTP_ASSOC_CHANGE;
+		event.se_on = 1;
 		if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
-		                       SCTP_EVENTS, &events, sizeof(events)) < 0) {
-			perror("SCTP_EVENTS");
+		                       SCTP_EVENT, &event, sizeof(event)) < 0) {
+			perror("SCTP_EVENT");
 			return (EXIT_FAILURE);
 		}
 	}
