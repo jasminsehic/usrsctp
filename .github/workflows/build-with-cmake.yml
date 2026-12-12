@@ -2,7 +2,7 @@ name: CMake - Cross-platform feature matrix
 
 on:
   push:
-    branches: [ master, github-actions, ci/buildbot-validation ]
+    branches: [ master, github-actions, ci/buildbot-validation, experiment/serialized-recv-callbacks ]
   pull_request:
     branches: [ master ]
 
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-validation' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-validation' || github.ref == 'refs/heads/experiment/serialized-recv-callbacks' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -175,7 +175,7 @@ jobs:
             exit 1
           fi
           callback_test_failed=0
-          for api in getsockopt get_events; do
+          for api in getsockopt get_events assoc_down; do
             echo "== START: $test_bin $api (timeout 60s) =="
             if python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2]], timeout=60, check=True)' "$test_bin" "$api"; then
               echo "== END: $test_bin $api (passed) =="
