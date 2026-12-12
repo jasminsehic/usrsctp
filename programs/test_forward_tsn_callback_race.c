@@ -41,7 +41,7 @@
 #define MAX_PACKETS 64
 #define MAX_PACKET_SIZE 2048
 #define PORT 5001
-#define MESSAGE_SIZE 2048
+#define MESSAGE_SIZE 8192
 #define FORWARD_TSN_CHUNK 192
 #define TIMEOUT_SECONDS 10
 #define FINISH_TIMEOUT_MS 30000
@@ -67,6 +67,7 @@ static pthread_mutex_t state_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t state_cond = PTHREAD_COND_INITIALIZER;
 static int in_callback, done_b, done_a, got_forward_tsn, data_callbacks;
 static int notification_callbacks, failed;
+static uint32_t first_tsn, last_data_tsn, forward_cum_tsn;
 
 static void
 wait_for(int *flag)
@@ -101,6 +102,69 @@ packet_has_chunk(const struct packet *packet, uint8_t wanted)
 		offset += (chunk_length + 3U) & ~3U;
 	}
 	return (0);
+}
+
+static int
+packet_chunk_tsn(const struct packet *packet, uint8_t wanted, uint32_t *tsn)
+{
+	size_t offset = 12;
+
+	while (offset + 8 <= packet->length) {
+		uint16_t chunk_length;
+		if ((uint8_t)packet->data[offset] == wanted) {
+			uint32_t value;
+			memcpy(&value, &packet->data[offset + 4], sizeof(value));
+			*tsn = ntohl(value);
+			return (1);
+		}
+		chunk_length = (uint16_t)(((uint8_t)packet->data[offset + 2] << 8) |
+		                          (uint8_t)packet->data[offset + 3]);
+		if (chunk_length < 4) {
+			return (0);
+		}
+		offset += (chunk_length + 3U) & ~3U;
+	}
+	return (0);
+}
+
+static int
+packet_chunk_count(const struct packet *packet, uint8_t wanted)
+{
+	size_t offset = 12;
+	int count = 0;
+
+	while (offset + 4 <= packet->length) {
+		uint16_t chunk_length;
+		if ((uint8_t)packet->data[offset] == wanted) {
+			count++;
+		}
+		chunk_length = (uint16_t)(((uint8_t)packet->data[offset + 2] << 8) |
+		                          (uint8_t)packet->data[offset + 3]);
+		if (chunk_length < 4) {
+			break;
+		}
+		offset += (chunk_length + 3U) & ~3U;
+	}
+	return (count);
+}
+
+static int
+find_last_data_tsn(struct endpoint *ep, uint32_t first_tsn, uint32_t *last_tsn)
+{
+	int i, found = 0;
+
+	pthread_mutex_lock(&ep->mutex);
+	for (i = 0; i < ep->count; i++) {
+		uint32_t tsn;
+		if (packet_chunk_tsn(&ep->queue[i], 0, &tsn) &&
+		    ((int32_t)(tsn - first_tsn) > 0) &&
+		    (!found || ((int32_t)(tsn - first_tsn) > (int32_t)(*last_tsn - first_tsn)))) {
+			*last_tsn = tsn;
+			found = 1;
+		}
+	}
+	pthread_mutex_unlock(&ep->mutex);
+	return (found);
 }
 
 static int
@@ -266,7 +330,9 @@ deliver_partial_message(void *arg)
 	struct packet packet;
 
 	(void)arg;
-	if (!pop_chunk_packet(&endpoint_b, 0, &packet)) {
+	if (!pop_chunk_packet(&endpoint_b, 0, &packet) ||
+	    (packet_chunk_count(&packet, 0) != 1) ||
+	    !packet_chunk_tsn(&packet, 0, &first_tsn)) {
 		pthread_mutex_lock(&state_mutex);
 		failed = 1;
 		done_a = 1;
@@ -298,6 +364,16 @@ deliver_forward_tsn(void *arg)
 	for (i = 0; i < 500; i++) {
 		usrsctp_handle_timers(10);
 		if (pop_chunk_packet(&endpoint_b, FORWARD_TSN_CHUNK, &packet)) {
+			if (!find_last_data_tsn(&endpoint_b, first_tsn, &last_data_tsn) ||
+			    !packet_chunk_tsn(&packet, FORWARD_TSN_CHUNK, &forward_cum_tsn) ||
+			    ((int32_t)(forward_cum_tsn - last_data_tsn) < 0)) {
+				pthread_mutex_lock(&state_mutex);
+				failed = 1;
+				done_b = 1;
+				pthread_cond_broadcast(&state_cond);
+				pthread_mutex_unlock(&state_mutex);
+				return (NULL);
+			}
 			usrsctp_conninput(&endpoint_b, packet.data, packet.length, 0);
 			pthread_mutex_lock(&state_mutex);
 			got_forward_tsn = 1;
@@ -386,10 +462,10 @@ main(void)
 	pthread_join(input_b, NULL);
 
 	pthread_mutex_lock(&state_mutex);
-	rc = (!failed && done_a && done_b && got_forward_tsn && (data_callbacks >= 1));
-	printf("%s: FORWARD-TSN delivered while receive callback was blocked; "
-	       "%d data callbacks, %d notifications\n",
-	       rc ? "Passed" : "Failed", data_callbacks, notification_callbacks);
+	rc = (!failed && done_a && done_b && got_forward_tsn && (data_callbacks == 1));
+	printf("%s: FORWARD-TSN covered the missing unordered fragment while callback was blocked; "
+	       "data TSN %u, FORWARD-TSN cumulative TSN %u\n",
+	       rc ? "Passed" : "Failed", last_data_tsn, forward_cum_tsn);
 	pthread_mutex_unlock(&state_mutex);
 
 	usrsctp_close(endpoint_a.sock);
