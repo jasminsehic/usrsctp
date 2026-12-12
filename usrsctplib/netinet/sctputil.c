@@ -7648,12 +7648,12 @@ sctp_sorecvmsg(struct socket *so,
 		}
 	}
  stage_left:
-	if (wakeup_read_socket) {
-		sctp_sorwakeup(inp, so);
-	}
 #if defined(__Userspace__)
 	sctp_dispatch_recv_callbacks();
 #endif
+	if (wakeup_read_socket) {
+		sctp_sorwakeup(inp, so);
+	}
 	return (error);
 }
 
