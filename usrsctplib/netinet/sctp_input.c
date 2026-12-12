@@ -6194,6 +6194,8 @@ trigger_send:
 		SCTP_TCB_UNLOCK(stcb);
 	}
 #if defined(__Userspace__)
+	/* Drain only after packet processing has released its TCB lock. */
+	sctp_dispatch_recv_callbacks();
 	if (upcall_socket != NULL) {
 		if (upcall_socket->so_upcall != NULL) {
 			if (soreadable(upcall_socket) ||
@@ -6213,9 +6215,6 @@ trigger_send:
 		SCTP_INP_DECR_REF(inp_decr);
 		SCTP_INP_WUNLOCK(inp_decr);
 	}
-#if defined(__Userspace__)
-	sctp_dispatch_recv_callbacks();
-#endif
 	return;
 }
 
