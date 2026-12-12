@@ -2150,7 +2150,7 @@ sctp_timeout_handler(void *t)
 #if defined(__Userspace__)
 	if ((stcb != NULL) &&
 	    (stcb->sctp_socket != NULL) &&
-	    sotryref(stcb->sctp_socket)) {
+	    sotryref(stcb->sctp_socket, NULL)) {
 		upcall_socket = stcb->sctp_socket;
 	}
 #endif
