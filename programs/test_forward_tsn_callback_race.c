@@ -59,6 +59,9 @@ struct endpoint {
 	int count;
 };
 
+typedef int (*recv_callback_fn)(struct socket *, union sctp_sockstore,
+                                void *, size_t, struct sctp_rcvinfo, int, void *);
+
 static struct endpoint endpoint_a, endpoint_b;
 static pthread_mutex_t state_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t state_cond = PTHREAD_COND_INITIALIZER;
@@ -140,12 +143,29 @@ pop_chunk_packet(struct endpoint *ep, uint8_t chunk_type, struct packet *packet)
 }
 
 static int
+pop_first_packet(struct endpoint *ep, struct packet *packet)
+{
+	int ret = 0;
+
+	pthread_mutex_lock(&ep->mutex);
+	if (ep->count > 0) {
+		*packet = ep->queue[0];
+		memmove(ep->queue, ep->queue + 1,
+		        (size_t)(ep->count - 1) * sizeof(struct packet));
+		ep->count--;
+		ret = 1;
+	}
+	pthread_mutex_unlock(&ep->mutex);
+	return (ret);
+}
+
+static int
 deliver_all(struct endpoint *ep)
 {
 	struct packet packet;
 	int count = 0;
 
-	while (pop_chunk_packet(ep, 0xff, &packet)) {
+	while (pop_first_packet(ep, &packet)) {
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
 		count++;
 	}
@@ -188,7 +208,7 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 }
 
 static struct socket *
-open_socket(struct endpoint *ep, sctp_recv_callback_t callback)
+open_socket(struct endpoint *ep, recv_callback_fn callback)
 {
 	struct socket *sock;
 	struct sockaddr_conn sconn;
