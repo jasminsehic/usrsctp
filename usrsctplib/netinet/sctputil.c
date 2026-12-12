@@ -82,7 +82,7 @@ struct sctp_recv_callback {
 static TAILQ_HEAD(, sctp_tcb) sctp_recv_callback_pending =
     TAILQ_HEAD_INITIALIZER(sctp_recv_callback_pending);
 
-static void
+static int
 sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
                          union sctp_sockstore addr, void *buffer,
                          size_t length, struct sctp_rcvinfo rcv, int flags)
@@ -92,12 +92,12 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 	SCTP_TCB_LOCK_ASSERT(stcb);
 	if ((so == NULL) || (stcb->sctp_ep->recv_callback == NULL)) {
 		free(buffer);
-		return;
+		return (0);
 	}
 	event = malloc(sizeof(*event));
 	if (event == NULL) {
 		free(buffer);
-		return;
+		return (0);
 	}
 	/*
 	 * sotryref() is safe here: the TCB lock guarantees that so is still
@@ -106,7 +106,7 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 	if (!sotryref(so)) {
 		free(event);
 		free(buffer);
-		return;
+		return (0);
 	}
 	memset(event, 0, sizeof(*event));
 	event->so = so;
@@ -135,6 +135,7 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 		                  recv_callback_pending);
 		ACCEPT_UNLOCK();
 	}
+	return (1);
 }
 
 static void
@@ -5626,6 +5627,12 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		if (control->spec_flags & M_NOTIFICATION) {
 			flags |= MSG_NOTIFICATION;
 		}
+		if (!sctp_queue_recv_callback(stcb, so, addr, buffer, length, rcv, flags)) {
+			if (inp_read_lock_held == 0) {
+				SCTP_INP_READ_UNLOCK(inp);
+			}
+			return;
+		}
 		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-free-before", inp, stcb, control, trace_mbuf, length, inp_read_lock_held);
 		sctp_m_freem(control->data);
 		control->data = NULL;
@@ -5639,7 +5646,6 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 			control->whoFrom = NULL;
 			sctp_free_a_readq(stcb, control);
 		}
-		sctp_queue_recv_callback(stcb, so, addr, buffer, length, rcv, flags);
 		if (inp_read_lock_held == 0) {
 			SCTP_INP_READ_UNLOCK(inp);
 		}
