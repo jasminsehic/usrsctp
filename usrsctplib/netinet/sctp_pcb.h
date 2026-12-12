@@ -617,6 +617,7 @@ struct sctp_tcb {
 	/* Receive callbacks are queued and serialized per association. */
 	struct sctp_recv_callback *recv_callback_head;
 	struct sctp_recv_callback *recv_callback_tail;
+	struct sctp_inpcb *recv_callback_inp;
 	TAILQ_ENTRY(sctp_tcb) recv_callback_pending;
 #if defined(_WIN32)
 	DWORD recv_callback_thread;

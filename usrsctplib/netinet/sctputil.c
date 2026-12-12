@@ -128,6 +128,8 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 	if (stcb->recv_callback_active == 0) {
 		stcb->recv_callback_active = 1;
 		stcb->recv_callback_thread = SCTP_RECV_CALLBACK_THREAD_ID();
+		stcb->recv_callback_inp = stcb->sctp_ep;
+		SCTP_INP_INCR_REF(stcb->recv_callback_inp);
 		atomic_add_int(&stcb->asoc.refcnt, 1);
 		/* The pending-list lock is released before taking any TCB lock. */
 		ACCEPT_LOCK();
@@ -147,8 +149,13 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 	for (;;) {
 		event = stcb->recv_callback_head;
 		if (event == NULL) {
+			struct sctp_inpcb *inp;
+
 			stcb->recv_callback_tail = NULL;
 			stcb->recv_callback_active = 0;
+			inp = stcb->recv_callback_inp;
+			stcb->recv_callback_inp = NULL;
+			SCTP_INP_DECR_REF(inp);
 			atomic_subtract_int(&stcb->asoc.refcnt, 1);
 			SCTP_TCB_UNLOCK(stcb);
 			return;
