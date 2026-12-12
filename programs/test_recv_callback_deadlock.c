@@ -62,6 +62,7 @@ static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 static int messages, in_callback, done_a, done_b;
 static char received[2];
 static struct socket *callback_sock;
+static struct socket *client_sock;
 
 static void
 fail(const char *what)
@@ -172,8 +173,28 @@ deliver(void *arg)
 		sock = callback_sock;
 		pthread_mutex_unlock(&mutex);
 		if (sock != NULL) {
+			char packet[1500];
+			size_t length;
+
 			/* The callback's socket reference must keep this safe. */
 			usrsctp_close(sock);
+			/*
+			 * A packet arriving after close is requested must not start
+			 * another callback on the closing socket.
+			 */
+			if (usrsctp_sendv(client_sock, "3", 1, NULL, 0, NULL, 0,
+			                  SCTP_SENDV_NOINFO, 0) < 0) {
+				fail("send after close");
+			}
+			pthread_mutex_lock(&mutex);
+			if (to_server.count != 3) {
+				pthread_mutex_unlock(&mutex);
+				fail("unexpected packet count after close");
+			}
+			length = to_server.length[2];
+			memcpy(packet, to_server.data[2], length);
+			pthread_mutex_unlock(&mutex);
+			usrsctp_conninput(&server_addr, packet, length, 0);
 		}
 	}
 	pthread_mutex_lock(&mutex);
@@ -219,6 +240,7 @@ main(void)
 	usrsctp_register_address(&client_addr);
 	usrsctp_register_address(&server_addr);
 	s_c = create_socket(&client_addr);
+	client_sock = s_c;
 	s_l = create_socket(&server_addr);
 	if (usrsctp_listen(s_l, 1) < 0) {
 		fail("usrsctp_listen");
