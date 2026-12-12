@@ -932,7 +932,6 @@ usrsctp_sendv(struct socket *so,
 	}
 	sctp_dispatch_recv_callbacks();
 	return (result);
-	}
 }
 
 

@@ -5615,7 +5615,6 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 			control->whoFrom = NULL;
 			sctp_free_a_readq(stcb, control);
 		}
-		SCTP_FUZZ_TRACE_CALLBACK("partial-delivery-callback-queued", inp, stcb, control, buffer, length, inp_read_lock_held);
 		sctp_queue_recv_callback(stcb, so, addr, buffer, length, rcv, flags);
 		if (inp_read_lock_held == 0) {
 			SCTP_INP_READ_UNLOCK(inp);
