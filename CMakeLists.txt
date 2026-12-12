@@ -81,6 +81,16 @@ option(sctp_sanitizer_memory "Compile with memory sanitizer" 0)
 
 option(sctp_build_fuzzer "Compile in clang fuzzing mode" 0)
 
+option(sctp_fuzz_trace "Trace read-queue locking and lifetime in diagnostic fuzz builds" 0)
+if (sctp_fuzz_trace)
+	add_definitions(-DSCTP_FUZZ_TRACE)
+endif ()
+
+option(sctp_shutdown_trace "Trace endpoints preventing userspace SCTP shutdown" 0)
+if (sctp_shutdown_trace)
+	add_definitions(-DSCTP_SHUTDOWN_TRACE)
+endif ()
+
 if (sctp_sanitizer_address AND sctp_sanitizer_memory)
 	message(FATAL_ERROR "Can not compile with both sanitizer options")
 endif ()
@@ -162,7 +172,7 @@ endif ()
 #################################################
 
 # Determine if compiler is Visual Studio compiler or Clang in MSVC compatible mode
-if (CMAKE_C_COMPILER_ID MATCHES "MSVC" OR CMAKE_C_SIMULATE_ID MATCHES "MSVC")
+if (CMAKE_C_COMPILER_ID MATCHES "MSVC" OR (CMAKE_C_SIMULATE_ID MATCHES "MSVC" AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU"))
   set(C_COMPILER_IS_MSVC_LIKE TRUE)
 endif()
 
