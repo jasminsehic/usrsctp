@@ -188,6 +188,7 @@ void
 sctp_dispatch_recv_callbacks(void)
 {
 	struct sctp_tcb *stcb, *next;
+	int saved_errno = errno;
 #if defined(_WIN32)
 	DWORD current_thread = SCTP_RECV_CALLBACK_THREAD_ID();
 #else
@@ -208,6 +209,7 @@ sctp_dispatch_recv_callbacks(void)
 		}
 		ACCEPT_UNLOCK();
 		if (stcb == NULL) {
+			errno = saved_errno;
 			return;
 		}
 		/*
