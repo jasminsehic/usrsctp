@@ -3084,7 +3084,7 @@ sctp_timer_stop(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 	}
 	if ((t_type == SCTP_TIMER_TYPE_SEND) && (stcb != NULL) &&
 	    SCTP_OS_TIMER_ACTIVE(&tmr->timer)) {
-		/* The timeout handler decrements this when it has already fired. */
+		/* A completed timeout has already decremented this count. */
 		stcb->asoc.num_send_timers_up--;
 		if (stcb->asoc.num_send_timers_up < 0) {
 			stcb->asoc.num_send_timers_up = 0;
