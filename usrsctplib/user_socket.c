@@ -256,12 +256,13 @@ sodealloc(struct socket *so)
  * Returns 1 if a reference was taken, 0 otherwise.
  */
 int
-sotryref(struct socket *so)
+sotryref(struct socket *so, struct sctp_inpcb *inp)
 {
 	int referenced = 0;
 
 	SOCK_LOCK(so);
-	if (so->so_count > 0) {
+	if ((so->so_count > 0) &&
+	    (atomic_fetchadd_int(&inp->recv_callback_closing, 0) == 0)) {
 		soref(so);
 		referenced = 1;
 	}
@@ -2033,6 +2034,11 @@ usrsctp_close(struct socket *so) {
 		}
 		ACCEPT_LOCK();
 		SOCK_LOCK(so);
+		if (so->so_pcb != NULL) {
+			struct sctp_inpcb *inp = so->so_pcb;
+
+			atomic_add_int(&inp->recv_callback_closing, 1);
+		}
 		sorele(so);
 	}
 }

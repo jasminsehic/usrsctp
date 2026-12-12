@@ -103,7 +103,7 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 	 * sotryref() is safe here: the TCB lock guarantees that so is still
 	 * the socket attached to this association while the reference is taken.
 	 */
-	if (!sotryref(so)) {
+	if (!sotryref(so, stcb->sctp_ep)) {
 		free(event);
 		free(buffer);
 		return (0);

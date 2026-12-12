@@ -465,6 +465,9 @@ struct sctp_inpcb {
 
 	/* back pointer to our socket */
 	struct socket *sctp_socket;
+#if defined(__Userspace__)
+	int32_t recv_callback_closing;
+#endif
 	uint64_t sctp_features;	/* Feature flags */
 	uint32_t sctp_flags;	/* INP state flag set */
 	uint32_t sctp_mobility_features; /* Mobility  Feature flags */
