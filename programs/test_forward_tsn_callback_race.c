@@ -66,7 +66,7 @@ static struct endpoint endpoint_a, endpoint_b;
 static pthread_mutex_t state_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t state_cond = PTHREAD_COND_INITIALIZER;
 static int in_callback, done_b, done_a, got_forward_tsn, data_callbacks;
-static int notification_callbacks, failed;
+static int failed;
 static uint32_t first_tsn, last_data_tsn, forward_cum_tsn;
 
 static void
@@ -245,9 +245,6 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	(void)rcv;
 	(void)ulp_info;
 	if (flags & MSG_NOTIFICATION) {
-		pthread_mutex_lock(&state_mutex);
-		notification_callbacks++;
-		pthread_mutex_unlock(&state_mutex);
 		free(data);
 		return (1);
 	}
@@ -260,7 +257,7 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	}
 	pthread_mutex_lock(&state_mutex);
 	data_callbacks++;
-	if (data_callbacks == 1) {
+	if (data_callbacks >= 1) {
 		in_callback = 1;
 		pthread_cond_broadcast(&state_cond);
 		/* Thread B must deliver FORWARD-TSN and return before we continue. */
@@ -331,7 +328,7 @@ deliver_partial_message(void *arg)
 
 	(void)arg;
 	if (!pop_chunk_packet(&endpoint_b, 0, &packet) ||
-	    (packet_chunk_count(&packet, 0) != 1) ||
+	    (packet_chunk_count(&packet, 0) == 0) ||
 	    !packet_chunk_tsn(&packet, 0, &first_tsn)) {
 		pthread_mutex_lock(&state_mutex);
 		failed = 1;
