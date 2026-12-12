@@ -306,7 +306,7 @@ deliver_forward_tsn(void *arg)
 			pthread_mutex_unlock(&state_mutex);
 			return (NULL);
 		}
-		usleep(1000);
+		usleep(10000);
 	}
 	pthread_mutex_lock(&state_mutex);
 	failed = 1;
