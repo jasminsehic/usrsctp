@@ -395,7 +395,8 @@ struct socket * sonewconn(struct socket *head, int connstatus);
 void	socantrcvmore(struct socket *so);
 void	socantsendmore(struct socket *so);
 void	sofree(struct socket *so);
-int	sotryref(struct socket *so, struct sctp_inpcb *inp);
+int	sotryref(struct socket *so);
+int	sotryref_callback(struct socket *so, struct sctp_inpcb *inp);
 
 
 
