@@ -361,10 +361,16 @@ so_mark_recv_callbacks_closing(struct socket *so)
 void
 soabort(struct socket *so)
 {
+	/*
+	 * Mark the endpoint before sctp_abort() detaches it from the socket.
+	 * Otherwise so_pcb is NULL by the time the callback queue is closed.
+	 */
+	SOCK_LOCK(so);
+	so_mark_recv_callbacks_closing(so);
+	SOCK_UNLOCK(so);
 	sctp_abort(so);
 	ACCEPT_LOCK();
 	SOCK_LOCK(so);
-	so_mark_recv_callbacks_closing(so);
 	sofree(so);
 #if defined(__Userspace__)
 	sctp_dispatch_recv_callbacks();
