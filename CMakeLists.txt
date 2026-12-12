@@ -32,6 +32,10 @@
 cmake_minimum_required(VERSION 3.0...3.10)
 project(usrsctplib C)
 
+if (CMAKE_SYSTEM_NAME STREQUAL "QNX")
+	add_definitions(-D_QNX_SOURCE)
+endif ()
+
 # Debug build type as default
 if (NOT CMAKE_BUILD_TYPE)
 	message(STATUS "No build type selected, using DEBUG")
@@ -100,7 +104,9 @@ endif ()
 # CHECK FOR TYPES AND FUNCTIONS
 #################################################
 
-check_include_files("sys/queue.h" have_sys_queue_h)
+if (NOT CMAKE_SYSTEM_NAME STREQUAL "QNX")
+	check_include_files("sys/queue.h" have_sys_queue_h)
+endif ()
 if (have_sys_queue_h)
 	add_definitions(-DHAVE_SYS_QUEUE_H)
 endif ()
