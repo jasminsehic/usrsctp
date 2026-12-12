@@ -32,6 +32,7 @@ AM_CPPFLAGS = -I$(srcdir)/../usrsctplib
 EXTRA_DIST = \
     Makefile.nmake \
     test_getaddrs.c \
+    test_recv_callback_deadlock.c \
     test_libmgmt.c \
     test_timer.c \
     tsctp.c \
