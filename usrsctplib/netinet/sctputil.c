@@ -1783,8 +1783,10 @@ sctp_timeout_handler(void *t)
 	struct timeval tv;
 	struct sctp_inpcb *inp;
 	struct sctp_tcb *stcb;
-	struct sctp_nets *net;
+	struct sctp_nets *net, *check_net;
 	struct sctp_timer *tmr;
+	struct sctp_tmit_chunk *chk;
+	int send_timer_pending;
 	struct mbuf *op_err;
 #if defined(__APPLE__) && !defined(__Userspace__)
 	struct socket *so;
@@ -1876,8 +1878,30 @@ sctp_timeout_handler(void *t)
 	}
 	if (!SCTP_OS_TIMER_ACTIVE(&tmr->timer)) {
 		/*
-		 * Not active, so no action.
+		 * A SEND timer can be cancelled while its callback is waiting for
+		 * the TCB lock. If data is still outstanding, make sure another
+		 * send timer is pending before leaving the callback.
 		 */
+		if ((type == SCTP_TIMER_TYPE_SEND) &&
+		    !TAILQ_EMPTY(&stcb->asoc.sent_queue)) {
+			send_timer_pending = 0;
+			TAILQ_FOREACH(check_net, &stcb->asoc.nets, sctp_next) {
+				if (SCTP_OS_TIMER_PENDING(&check_net->rxt_timer.timer) ||
+				    SCTP_OS_TIMER_ACTIVE(&check_net->rxt_timer.timer)) {
+					send_timer_pending = 1;
+					break;
+				}
+			}
+			if (!send_timer_pending) {
+				TAILQ_FOREACH(chk, &stcb->asoc.sent_queue, sctp_next) {
+					if ((chk->whoTo != NULL) &&
+					    ((chk->whoTo->dest_state & SCTP_ADDR_BEING_DELETED) == 0)) {
+						sctp_timer_start(SCTP_TIMER_TYPE_SEND, inp, stcb, chk->whoTo);
+						break;
+					}
+				}
+			}
+		}
 		goto out;
 	}
 	SCTP_OS_TIMER_DEACTIVATE(&tmr->timer);
@@ -2948,7 +2972,9 @@ sctp_timer_stop(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 		         t_type, inp, stcb, net);
 		return;
 	}
-	if ((t_type == SCTP_TIMER_TYPE_SEND) && (stcb != NULL)) {
+	if ((t_type == SCTP_TIMER_TYPE_SEND) && (stcb != NULL) &&
+	    SCTP_OS_TIMER_ACTIVE(&tmr->timer)) {
+		/* A completed timeout has already decremented this count. */
 		stcb->asoc.num_send_timers_up--;
 		if (stcb->asoc.num_send_timers_up < 0) {
 			stcb->asoc.num_send_timers_up = 0;
