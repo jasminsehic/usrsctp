@@ -256,14 +256,27 @@ sodealloc(struct socket *so)
  * Returns 1 if a reference was taken, 0 otherwise.
  */
 int
-sotryref(struct socket *so, struct sctp_inpcb *inp)
+sotryref(struct socket *so)
+{
+	int referenced = 0;
+
+	SOCK_LOCK(so);
+	if (so->so_count > 0) {
+		soref(so);
+		referenced = 1;
+	}
+	SOCK_UNLOCK(so);
+	return (referenced);
+}
+
+int
+sotryref_callback(struct socket *so, struct sctp_inpcb *inp)
 {
 	int referenced = 0;
 
 	SOCK_LOCK(so);
 	if ((so->so_count > 0) &&
-	    ((inp == NULL) ||
-	     (atomic_fetchadd_int(&inp->recv_callback_closing, 0) == 0))) {
+	    (atomic_fetchadd_int(&inp->recv_callback_closing, 0) == 0)) {
 		soref(so);
 		referenced = 1;
 	}

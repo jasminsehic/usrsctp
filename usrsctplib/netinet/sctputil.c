@@ -100,10 +100,10 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 		return (0);
 	}
 	/*
-	 * sotryref() is safe here: the TCB lock guarantees that so is still
+	 * sotryref_callback() is safe here: the TCB lock guarantees that so is still
 	 * the socket attached to this association while the reference is taken.
 	 */
-	if (!sotryref(so, stcb->sctp_ep)) {
+	if (!sotryref_callback(so, stcb->sctp_ep)) {
 		free(event);
 		free(buffer);
 		return (0);
@@ -2150,7 +2150,7 @@ sctp_timeout_handler(void *t)
 #if defined(__Userspace__)
 	if ((stcb != NULL) &&
 	    (stcb->sctp_socket != NULL) &&
-	    sotryref(stcb->sctp_socket, NULL)) {
+	    sotryref(stcb->sctp_socket)) {
 		upcall_socket = stcb->sctp_socket;
 	}
 #endif
