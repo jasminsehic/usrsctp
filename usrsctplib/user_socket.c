@@ -2749,6 +2749,7 @@ usrsctp_getpaddrs(struct socket *so, sctp_assoc_t id, struct sockaddr **raddrs)
 		errno = EFAULT;
 		return (-1);
 	}
+	*raddrs = NULL;
 	/* When calling getsockopt(), the value contains the assoc_id. */
 	size_of_addresses = (uint32_t)id;
 	opt_len = (socklen_t)sizeof(uint32_t);
@@ -2810,6 +2811,9 @@ usrsctp_freepaddrs(struct sockaddr *addrs)
 	/* Take away the hidden association id */
 	void *fr_addr;
 
+	if (addrs == NULL) {
+		return;
+	}
 	fr_addr = (void *)((caddr_t)addrs - offsetof(struct sctp_getaddresses, addr));
 	/* Now free it */
 	free(fr_addr);
@@ -2829,6 +2833,7 @@ usrsctp_getladdrs(struct socket *so, sctp_assoc_t id, struct sockaddr **raddrs)
 		errno = EFAULT;
 		return (-1);
 	}
+	*raddrs = NULL;
 	size_of_addresses = 0;
 	opt_len = (socklen_t)sizeof(uint32_t);
 	if (usrsctp_getsockopt(so, IPPROTO_SCTP, SCTP_GET_LOCAL_ADDR_SIZE, &size_of_addresses, &opt_len) != 0) {
@@ -2889,6 +2894,9 @@ usrsctp_freeladdrs(struct sockaddr *addrs)
 	/* Take away the hidden association id */
 	void *fr_addr;
 
+	if (addrs == NULL) {
+		return;
+	}
 	fr_addr = (void *)((caddr_t)addrs - offsetof(struct sctp_getaddresses, addr));
 	/* Now free it */
 	free(fr_addr);
