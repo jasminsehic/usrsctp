@@ -349,7 +349,10 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
           run: |
             set -eu
-            printf 'int main(void) { return 0; }\n' | cc -x c -fsanitize=address,undefined,signed-integer-overflow -fno-omit-frame-pointer -o /tmp/asan-probe -
+            if ! printf 'int main(void) { return 0; }\n' | cc -x c -fsanitize=address,undefined,signed-integer-overflow -fno-omit-frame-pointer -o /tmp/asan-probe -; then
+              echo "SKIP: GNU Hurd compiler does not support the required sanitizer runtime."
+              exit 0
+            fi
             if ! ASAN_OPTIONS=detect_leaks=0 /tmp/asan-probe; then
               echo "SKIP: GNU Hurd AddressSanitizer runtime is not executable with this toolchain."
               exit 0
