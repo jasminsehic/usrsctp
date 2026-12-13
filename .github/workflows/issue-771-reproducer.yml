@@ -21,3 +21,14 @@ jobs:
         run: cmake --build build --parallel 2 --target test_close_race
       - name: Run 4,000 simultaneous shutdown/close races
         run: ./build/programs/test_close_race 40000 shutdown
+
+  reproduce-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Debug -Dsctp_invariants=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
+      - name: Build reproducer
+        run: cmake --build build --config Debug --parallel 2 --target test_close_race
+      - name: Run 4,000 simultaneous shutdown/close races
+        run: .\build\programs\Debug\test_close_race.exe 4000 shutdown
