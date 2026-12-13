@@ -1,7 +1,7 @@
 # usrsctp
 [![Coverity Scan Build Status](https://scan.coverity.com/projects/13430/badge.svg)](https://scan.coverity.com/projects/usrsctp)
 
-![GitHub Actions Build Status (CMake-based build only)](https://github.com/sctplab/usrsctp/workflows/Build%20with%20CMake/badge.svg)
+[![GitHub Actions Build Status](../../actions/workflows/cross-platform-ci.yml/badge.svg)](../../actions/workflows/cross-platform-ci.yml)
 
 This is a userland SCTP stack supporting FreeBSD, OpenBSD, Linux, Mac OS X and Windows.
 
