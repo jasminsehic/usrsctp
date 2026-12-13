@@ -75,6 +75,7 @@
 #define MAX_PACKETS 1024
 #define MAX_PACKET_SIZE 2048
 #define SCTP_CHUNK_TYPE_ABORT 6
+#define SCTP_CHUNK_TYPE_SHUTDOWN 7
 #define SCTP_CHUNK_TYPE_SHUTDOWN_ACK 8
 #define DELAY_STEPS 64
 #define BASE_PORT 5000
@@ -291,7 +292,7 @@ run_shutdown(unsigned int i)
 {
 	pthread_t threads[4];
 	struct shutdown_action actions[4];
-	struct packet ack_a, ack_b;
+	struct packet shutdown_a, shutdown_b, ack_a, ack_b;
 	int rc, j;
 
 	if (usrsctp_shutdown(endpoint_a.sock, SHUT_WR) < 0 ||
@@ -299,8 +300,14 @@ run_shutdown(unsigned int i)
 		perror("usrsctp_shutdown");
 		return (-1);
 	}
-	deliver(&endpoint_a);
-	deliver(&endpoint_b);
+	if (!pop_chunk(&endpoint_a, SCTP_CHUNK_TYPE_SHUTDOWN, &shutdown_a) ||
+	    !pop_chunk(&endpoint_b, SCTP_CHUNK_TYPE_SHUTDOWN, &shutdown_b)) {
+		fprintf(stderr, "Iteration %u: missing SHUTDOWN\\n", i);
+		return (-1);
+	}
+	/* Deliver only the SHUTDOWN packets; keep both ACKs queued for the race. */
+	usrsctp_conninput(&endpoint_a, shutdown_a.data, shutdown_a.length, 0);
+	usrsctp_conninput(&endpoint_b, shutdown_b.data, shutdown_b.length, 0);
 	if (!pop_chunk(&endpoint_a, SCTP_CHUNK_TYPE_SHUTDOWN_ACK, &ack_a) ||
 	    !pop_chunk(&endpoint_b, SCTP_CHUNK_TYPE_SHUTDOWN_ACK, &ack_b)) {
 		fprintf(stderr, "Iteration %u: missing SHUTDOWN-ACK\n", i);
