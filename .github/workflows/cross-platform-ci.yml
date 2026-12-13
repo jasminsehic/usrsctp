@@ -1,4 +1,4 @@
-name: Cross-platform CI
+name: CI
 
 on:
   push:
