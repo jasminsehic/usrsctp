@@ -56,6 +56,9 @@ freebsd*)
     LDFLAGS="$LDFLAGS -Qunused-arguments"
   fi
   ;;
+gnu*)
+  CFLAGS="$CFLAGS -pthread"
+  ;;
 linux*)
   CFLAGS="$CFLAGS -std=c99 -pthread -D_GNU_SOURCE -Wno-address-of-packed-member"
   ;;
