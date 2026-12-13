@@ -67,6 +67,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <usrsctp.h>
 #include "programs_helper.h"
@@ -74,13 +75,14 @@
 #define MAX_PACKETS 1024
 #define MAX_PACKET_SIZE 2048
 #define SCTP_CHUNK_TYPE_ABORT 6
+#define SCTP_CHUNK_TYPE_SHUTDOWN_ACK 8
 #define DELAY_STEPS 64
 #define BASE_PORT 5000
 #define MAX_ITERATIONS 60000 /* BASE_PORT + MAX_ITERATIONS must fit in a port number */
 #define LISTEN_CLIENTS 16
 #define FINISH_TIMEOUT_MS 30000
 
-enum mode { MODE_INPUT, MODE_TIMER, MODE_LISTEN };
+enum mode { MODE_INPUT, MODE_TIMER, MODE_LISTEN, MODE_SHUTDOWN };
 
 struct packet {
 	size_t length;
@@ -98,6 +100,7 @@ struct endpoint {
 static struct endpoint endpoint_a, endpoint_b;
 static struct packet abort_packet;
 static atomic_int arrived;
+static unsigned int barrier_target = 2;
 static unsigned int abort_delay, close_delay;
 
 /* Each endpoint uses its own address for both ends, so addr is the sender */
@@ -234,8 +237,106 @@ static void
 barrier(void)
 {
 	atomic_fetch_add(&arrived, 1);
-	while (atomic_load(&arrived) < 2)
+	while (atomic_load(&arrived) < barrier_target)
 		;
+}
+
+struct shutdown_action {
+	struct endpoint *ep;
+	struct packet packet;
+	unsigned int delay;
+	int close_socket;
+};
+
+static int
+pop_chunk(struct endpoint *ep, uint8_t chunk_type, struct packet *packet)
+{
+	size_t offset;
+	uint16_t chunk_length;
+
+	while (pop_packet(ep, packet)) {
+		offset = 12;
+		while (offset + 4 <= packet->length) {
+			chunk_length = ((uint8_t)packet->data[offset + 2] << 8) |
+			               (uint8_t)packet->data[offset + 3];
+			if (chunk_length < 4 || offset + chunk_length > packet->length) {
+				break;
+			}
+			if ((uint8_t)packet->data[offset] == chunk_type) {
+				return (1);
+			}
+			offset += (chunk_length + 3) & ~(size_t)3;
+		}
+	}
+	return (0);
+}
+
+static void *
+shutdown_action_thread(void *arg)
+{
+	struct shutdown_action *action = (struct shutdown_action *)arg;
+
+	barrier();
+	spin(action->delay);
+	if (action->close_socket) {
+		usrsctp_close(action->ep->sock);
+	} else {
+		usrsctp_conninput(action->ep, action->packet.data, action->packet.length, 0);
+	}
+	return (NULL);
+}
+
+static int
+run_shutdown(unsigned int i)
+{
+	pthread_t threads[4];
+	struct shutdown_action actions[4];
+	struct packet ack_a, ack_b;
+	int rc, j;
+
+	if (usrsctp_shutdown(endpoint_a.sock, SHUT_WR) < 0 ||
+	    usrsctp_shutdown(endpoint_b.sock, SHUT_WR) < 0) {
+		perror("usrsctp_shutdown");
+		return (-1);
+	}
+	deliver(&endpoint_a);
+	deliver(&endpoint_b);
+	if (!pop_chunk(&endpoint_a, SCTP_CHUNK_TYPE_SHUTDOWN_ACK, &ack_a) ||
+	    !pop_chunk(&endpoint_b, SCTP_CHUNK_TYPE_SHUTDOWN_ACK, &ack_b)) {
+		fprintf(stderr, "Iteration %u: missing SHUTDOWN-ACK\n", i);
+		return (-1);
+	}
+
+	actions[0].ep = &endpoint_a;
+	actions[0].packet = ack_a;
+	actions[0].delay = i % DELAY_STEPS;
+	actions[0].close_socket = 0;
+	actions[1].ep = &endpoint_b;
+	actions[1].packet = ack_b;
+	actions[1].delay = (i * 17) % DELAY_STEPS;
+	actions[1].close_socket = 0;
+	actions[2].ep = &endpoint_a;
+	actions[2].delay = (i * 29) % DELAY_STEPS;
+	actions[2].close_socket = 1;
+	actions[3].ep = &endpoint_b;
+	actions[3].delay = (i * 43) % DELAY_STEPS;
+	actions[3].close_socket = 1;
+
+	barrier_target = 4;
+	atomic_store(&arrived, 0);
+	for (j = 0; j < 4; j++) {
+		if ((rc = pthread_create(&threads[j], NULL, shutdown_action_thread, &actions[j])) != 0) {
+			fprintf(stderr, "Iteration %u: pthread_create: %s\n", i, strerror(rc));
+			exit(EXIT_FAILURE);
+		}
+	}
+	for (j = 0; j < 4; j++) {
+		pthread_join(threads[j], NULL);
+	}
+	barrier_target = 2;
+	discard(&endpoint_a);
+	discard(&endpoint_b);
+	return (0);
 }
 
 static void *
@@ -280,6 +381,10 @@ run_pair(unsigned int i, enum mode mode)
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
 		fprintf(stderr, "Iteration %u: association not established\n", i);
 		return (-1);
+	}
+
+	if (mode == MODE_SHUTDOWN) {
+		return (run_shutdown(i));
 	}
 
 	if (mode == MODE_TIMER) {
@@ -375,7 +480,7 @@ run_listen(unsigned int i)
 static void
 usage(const char *name)
 {
-	fprintf(stderr, "Usage: %s [iterations (1 to %d)] [input|timer|listen]\n", name, MAX_ITERATIONS);
+	fprintf(stderr, "Usage: %s [iterations (1 to %d)] [input|timer|listen|shutdown]\n", name, MAX_ITERATIONS);
 	exit(EXIT_FAILURE);
 }
 
@@ -408,6 +513,8 @@ main(int argc, char *argv[])
 			mode = MODE_TIMER;
 		} else if (strcmp(mode_name, "listen") == 0) {
 			mode = MODE_LISTEN;
+		} else if (strcmp(mode_name, "shutdown") == 0) {
+			mode = MODE_SHUTDOWN;
 		} else {
 			usage(argv[0]);
 		}
