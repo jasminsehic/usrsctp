@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Debug -Dsctp_invariants=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Debug -Dsctp_invariants=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF "-DCMAKE_C_FLAGS=/wd4319 /wd4703"
       - name: Build reproducer
         run: cmake --build build --config Debug --parallel 2 --target test_close_race
       - name: Run 4,000 simultaneous shutdown/close races
