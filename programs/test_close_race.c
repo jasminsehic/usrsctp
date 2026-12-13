@@ -38,7 +38,7 @@
  * freed twice, or used after it had been freed. See sctplab/usrsctp#676 and
  * sctplab/usrsctp#709.
  *
- * Three modes:
+ * Four modes:
  * - input: the peer's ABORT is passed to usrsctp_conninput() on one thread
  *   while usrsctp_close() runs on another. This is how WebRTC data channels
  *   close: both peers close with SO_LINGER 0, so the peer's ABORT can arrive
@@ -60,6 +60,10 @@
  *
  * Usage: test_close_race [iterations] [input|timer|listen|shutdown]
  */
+
+#ifdef _WIN32
+#define _CRT_SECURE_NO_WARNINGS
+#endif
 
 #include <errno.h>
 #include <stdint.h>
@@ -142,9 +146,6 @@ usleep(unsigned int microseconds)
 {
 	Sleep((microseconds + 999) / 1000);
 }
-#ifndef SHUT_WR
-#define SHUT_WR SD_SEND
-#endif
 #else
 #include <pthread.h>
 #include <stdatomic.h>
