@@ -36,6 +36,15 @@
 #include <stdio.h>
 #endif
 #include <netinet/sctp_os.h>
+#include <limits.h>
+
+#ifndef UIO_MAXIOV
+#ifdef IOV_MAX
+#define UIO_MAXIOV IOV_MAX
+#else
+#define UIO_MAXIOV 16
+#endif
+#endif
 #include <netinet/sctp_pcb.h>
 #include <netinet/sctputil.h>
 #include <netinet/sctp_var.h>
