@@ -35,13 +35,28 @@
 
 #ifndef __sctp_os_userspace_h__
 #define __sctp_os_userspace_h__
+
+#if defined(__sun) && !defined(__EXTENSIONS__)
+#define __EXTENSIONS__
+#endif
 /*
  * Userspace includes
  * All the opt_xxx.h files are placed in the kernel build directory.
  * We will place them in userspace stack build directory.
  */
 
+#if defined(__QNX__) && !defined(_QNX_SOURCE)
+#define _QNX_SOURCE
+#endif
+
 #include <errno.h>
+
+#if defined(__sun)
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#endif
 
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -522,7 +537,7 @@ struct sx {int dummy;};
 #if !defined(_WIN32)
 #include <netinet/ip6.h>
 #endif
-#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__linux__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(_WIN32) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__linux__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(_WIN32) || defined(__EMSCRIPTEN__) || defined(__sun)
 #include "user_ip6_var.h"
 #else
 #include <netinet6/ip6_var.h>
@@ -1056,6 +1071,7 @@ extern void sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 #define SCTP_IP_OUTPUT(result, o_pak, ro, inp, vrf_id) sctp_userspace_ip_output(&result, o_pak, ro, inp, vrf_id);
 
 #if defined(INET6)
+struct route_in6;
 extern void sctp_userspace_ip6_output(int *result, struct mbuf *o_pak,
                                       struct route_in6 *ro, void *stcb,
                                       uint32_t vrf_id);
@@ -1090,6 +1106,8 @@ sctp_get_mbuf_for_msg(unsigned int space_needed, int want_header, int how, int a
 #define CMSG_ALIGN(n)   _ALIGN(n)
 #elif defined(__NetBSD__)
 #define CMSG_ALIGN(n)   (((n) + __ALIGNBYTES) & ~__ALIGNBYTES)
+#elif defined(__QNX__)
+#define CMSG_ALIGN(n)   __CMSG_ALIGN(n)
 #elif defined(__APPLE__)
 #if !defined(__DARWIN_ALIGNBYTES)
 #define	__DARWIN_ALIGNBYTES	(sizeof(__darwin_size_t) - 1)
@@ -1160,7 +1178,7 @@ in_broadcast(struct in_addr in)
 	        in.s_addr == htonl(INADDR_ANY));
 }
 
-#if defined(__APPLE__) || defined(__DragonFly__) || defined(__linux__) || defined(__native_client__) || defined(__NetBSD__) || defined(_WIN32) || defined(__Fuchsia__) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__) || defined(__DragonFly__) || defined(__linux__) || defined(__native_client__) || defined(__NetBSD__) || defined(__QNX__) || defined(_WIN32) || defined(__Fuchsia__) || defined(__EMSCRIPTEN__)
 int
 timingsafe_bcmp(const void *, const void *, size_t);
 #endif

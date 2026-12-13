@@ -632,7 +632,11 @@ sctp_handle_heartbeat_ack(struct sctp_heartbeat_chunk *cp,
 			store.sconn.sconn_len = cp->heartbeat.hb_info.addr_len;
 #endif
 			store.sconn.sconn_port = stcb->rport;
-			memcpy(&store.sconn.sconn_addr, cp->heartbeat.hb_info.address, sizeof(void *));
+			/*
+			 * The AF_CONN address is not put on the wire, so
+			 * recover it from the path this chunk was received on.
+			 */
+			store.sconn.sconn_addr = net->ro._l_addr.sconn.sconn_addr;
 		} else {
 			return;
 		}
@@ -6190,6 +6194,8 @@ trigger_send:
 		SCTP_TCB_UNLOCK(stcb);
 	}
 #if defined(__Userspace__)
+	/* Drain only after packet processing has released its TCB lock. */
+	sctp_dispatch_recv_callbacks();
 	if (upcall_socket != NULL) {
 		if (upcall_socket->so_upcall != NULL) {
 			if (soreadable(upcall_socket) ||
