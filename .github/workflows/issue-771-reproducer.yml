@@ -1,0 +1,23 @@
+name: Issue 771 shutdown/close reproducer
+
+on:
+  push:
+    branches:
+      - investigation/issue-771-shutdown-association-leak
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_invariants=ON \
+            -Dsctp_build_programs=ON \
+            -Dsctp_build_fuzzer=OFF
+      - name: Build reproducer
+        run: cmake --build build --parallel 2 --target test_close_race
+      - name: Run 4,000 simultaneous shutdown/close races
+        run: ./build/programs/test_close_race 4000 shutdown
