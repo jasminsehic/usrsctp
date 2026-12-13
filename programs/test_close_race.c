@@ -49,6 +49,8 @@
  * - listen: connections which have not been accepted have heartbeat timers
  *   firing every tick while the main thread closes the listening socket,
  *   which aborts them.
+ * - shutdown: both peers initiate SHUTDOWN, then each SHUTDOWN-ACK is raced
+ *   against close of the same socket with SO_LINGER set to zero.
  *
  * Each iteration sets up new associations over AF_CONN and varies the timing.
  * The program does not detect a double free or a use-after-free itself: build
@@ -56,7 +58,7 @@
  * AddressSanitizer, which may miss them in input mode. It also fails if
  * usrsctp_finish() does not complete, which means something was leaked.
  *
- * Usage: test_close_race [iterations] [input|timer|listen]
+ * Usage: test_close_race [iterations] [input|timer|listen|shutdown]
  */
 
 #include <errno.h>
