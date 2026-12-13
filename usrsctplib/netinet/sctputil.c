@@ -6371,7 +6371,11 @@ sctp_user_rcvd(struct sctp_tcb *stcb, uint32_t *freed_so_far, int hold_rlock,
 
 int
 sctp_sorecvmsg(struct socket *so,
+#if defined(__Userspace__)
+    sctp_uio_t *uio,
+#else
     struct uio *uio,
+#endif
     struct mbuf **mp,
     struct sockaddr *from,
     int fromlen,
@@ -6428,12 +6432,12 @@ sctp_sorecvmsg(struct socket *so,
 	}
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-	slen = uio->uio_resid;
+	slen = SCTP_UIO_RESID(uio);
 #else
 	slen = uio_resid(uio);
 #endif
 #else
-	slen = uio->uio_resid;
+	slen = SCTP_UIO_RESID(uio);
 #endif
 
 	/* Pull in and set up our int flags */
@@ -6468,14 +6472,14 @@ sctp_sorecvmsg(struct socket *so,
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
 		sctp_misc_ints(SCTP_SORECV_ENTER,
-		               rwnd_req, in_eeor_mode, SCTP_SBAVAIL(&so->so_rcv), uio->uio_resid);
+		               rwnd_req, in_eeor_mode, SCTP_SBAVAIL(&so->so_rcv), SCTP_UIO_RESID(uio));
 #else
 		sctp_misc_ints(SCTP_SORECV_ENTER,
 		               rwnd_req, in_eeor_mode, SCTP_SBAVAIL(&so->so_rcv), uio_resid(uio));
 #endif
 #else
 		sctp_misc_ints(SCTP_SORECV_ENTER,
-		               rwnd_req, in_eeor_mode, SCTP_SBAVAIL(&so->so_rcv), (uint32_t)uio->uio_resid);
+		               rwnd_req, in_eeor_mode, SCTP_SBAVAIL(&so->so_rcv), (uint32_t)SCTP_UIO_RESID(uio));
 #endif
 	}
 #if defined(__Userspace__)
@@ -6486,14 +6490,14 @@ sctp_sorecvmsg(struct socket *so,
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
 		sctp_misc_ints(SCTP_SORECV_ENTERPL,
-		               rwnd_req, block_allowed, SCTP_SBAVAIL(&so->so_rcv), uio->uio_resid);
+		               rwnd_req, block_allowed, SCTP_SBAVAIL(&so->so_rcv), SCTP_UIO_RESID(uio));
 #else
 		sctp_misc_ints(SCTP_SORECV_ENTERPL,
 		               rwnd_req, block_allowed, SCTP_SBAVAIL(&so->so_rcv), uio_resid(uio));
 #endif
 #else
 		sctp_misc_ints(SCTP_SORECV_ENTERPL,
-		               rwnd_req, block_allowed, SCTP_SBAVAIL(&so->so_rcv), (uint32_t)uio->uio_resid);
+		               rwnd_req, block_allowed, SCTP_SBAVAIL(&so->so_rcv), (uint32_t)SCTP_UIO_RESID(uio));
 #endif
 	}
 
@@ -6996,12 +7000,12 @@ sctp_sorecvmsg(struct socket *so,
 			/* Move out all we can */
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-			cp_len = uio->uio_resid;
+			cp_len = SCTP_UIO_RESID(uio);
 #else
 			cp_len = uio_resid(uio);
 #endif
 #else
-			cp_len = uio->uio_resid;
+			cp_len = SCTP_UIO_RESID(uio);
 #endif
 			SCTP_FUZZ_TRACE_READQ("mbuf-length-before", inp, control, hold_rlock);
 			my_len = SCTP_BUF_LEN(m);
@@ -7138,12 +7142,12 @@ sctp_sorecvmsg(struct socket *so,
 			}
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-			if ((out_flags & MSG_EOR) || (uio->uio_resid == 0)) {
+			if ((out_flags & MSG_EOR) || (SCTP_UIO_RESID(uio) == 0)) {
 #else
 			if ((out_flags & MSG_EOR) || (uio_resid(uio) == 0)) {
 #endif
 #else
-			if ((out_flags & MSG_EOR) || (uio->uio_resid == 0)) {
+			if ((out_flags & MSG_EOR) || (SCTP_UIO_RESID(uio) == 0)) {
 #endif
 				break;
 			}
@@ -7254,12 +7258,12 @@ sctp_sorecvmsg(struct socket *so,
 		}
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-		if ((uio->uio_resid == 0) ||
+		if ((SCTP_UIO_RESID(uio) == 0) ||
 #else
 		if ((uio_resid(uio) == 0) ||
 #endif
 #else
-		if ((uio->uio_resid == 0) ||
+		if ((SCTP_UIO_RESID(uio) == 0) ||
 #endif
 		    ((in_eeor_mode) &&
 		     (copied_so_far >= max(so->so_rcv.sb_lowat, 1)))) {
@@ -7493,12 +7497,12 @@ sctp_sorecvmsg(struct socket *so,
 		}
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-		uio->uio_resid = control->length;
+		SCTP_UIO_RESID(uio) = control->length;
 #else
 		uio_setresid(uio, control->length);
 #endif
 #else
-		uio->uio_resid = control->length;
+		SCTP_UIO_RESID(uio) = control->length;
 #endif
 		*mp = control->data;
 		m = control->data;
@@ -7615,12 +7619,12 @@ sctp_sorecvmsg(struct socket *so,
 			               freed_so_far,
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-			               ((uio) ? (slen - uio->uio_resid) : slen),
+			               ((uio) ? (slen - SCTP_UIO_RESID(uio)) : slen),
 #else
 			               ((uio) ? (slen - uio_resid(uio)) : slen),
 #endif
 #else
-			               (uint32_t)((uio) ? (slen - uio->uio_resid) : slen),
+			               (uint32_t)((uio) ? (slen - SCTP_UIO_RESID(uio)) : slen),
 #endif
 			               stcb->asoc.my_rwnd,
 			               SCTP_SBAVAIL(&so->so_rcv));
@@ -7629,12 +7633,12 @@ sctp_sorecvmsg(struct socket *so,
 			               freed_so_far,
 #if defined(__APPLE__) && !defined(__Userspace__)
 #if defined(APPLE_LEOPARD)
-			               ((uio) ? (slen - uio->uio_resid) : slen),
+			               ((uio) ? (slen - SCTP_UIO_RESID(uio)) : slen),
 #else
 			               ((uio) ? (slen - uio_resid(uio)) : slen),
 #endif
 #else
-			               (uint32_t)((uio) ? (slen - uio->uio_resid) : slen),
+			               (uint32_t)((uio) ? (slen - SCTP_UIO_RESID(uio)) : slen),
 #endif
 			               0,
 			               SCTP_SBAVAIL(&so->so_rcv));
