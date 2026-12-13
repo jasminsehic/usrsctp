@@ -44,10 +44,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/libdatachannel/deps/usrsctp"
           tar --exclude=.git --exclude=build -cf - . | tar -xf - -C "$RUNNER_TEMP/libdatachannel/deps/usrsctp"
           cp .github/issue-771/libdatachannel_issue_771.cpp "$RUNNER_TEMP/libdatachannel/test/issue_771.cpp"
-          cat >> "$RUNNER_TEMP/libdatachannel/CMakeLists.txt" <<'CMAKE'
-          add_executable(issue-771-reproducer test/issue_771.cpp)
-          target_link_libraries(issue-771-reproducer datachannel Threads::Threads)
-          CMAKE
+          printf '\\nadd_executable(issue-771-reproducer test/issue_771.cpp)\\ntarget_link_libraries(issue-771-reproducer datachannel Threads::Threads)\\n' >> "$RUNNER_TEMP/libdatachannel/CMakeLists.txt"
       - name: Configure libdatachannel with usrsctp invariants
         run: |
           cmake -S "$RUNNER_TEMP/libdatachannel" -B "$RUNNER_TEMP/libdatachannel/build" \
