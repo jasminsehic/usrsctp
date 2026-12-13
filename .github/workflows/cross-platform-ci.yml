@@ -291,9 +291,33 @@ jobs:
           cache-after-prepare: true
           prepare: |
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config gdb
           run: |
             set -eux
+            ulimit -c unlimited
+            collect_ekr_loop_diagnostics() {
+              status=$?
+              trap - EXIT
+              if [ "$status" -ne 0 ]; then
+                echo "GNU Hurd test failed; searching for core dumps"
+                find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \) -print
+                core_found=0
+                for core in $(find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \)); do
+                  core_found=1
+                  echo "===== GNU Hurd GDB backtrace: $core ====="
+                  gdb -batch "$PWD/build-cmake-ON-ON-ON/programs/ekr_loop" -c "$core" \
+                    -ex 'set pagination off' -ex 'info threads' -ex 'thread apply all bt full' || true
+                done
+                if [ "$core_found" -eq 0 ]; then
+                  echo "No core file found; rerunning ekr_loop under GDB to capture the abort backtrace"
+                  gdb -batch "$PWD/build-cmake-ON-ON-ON/programs/ekr_loop" \
+                    -ex 'set pagination off' -ex 'handle SIGABRT stop print nopass' \
+                    -ex run -ex 'info threads' -ex 'thread apply all bt full' || true
+                fi
+              fi
+              exit "$status"
+            }
+            trap collect_ekr_loop_diagnostics EXIT
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
 
   windows:
