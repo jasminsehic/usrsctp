@@ -32,3 +32,29 @@ jobs:
         run: cmake --build build --config Debug --parallel 2 --target test_close_race
       - name: Run 40,000 simultaneous shutdown/close races
         run: .\build\programs\Debug\test_close_race.exe 40000 shutdown
+
+  reproduce-libdatachannel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: usrsctp
+      - uses: actions/checkout@v4
+        with:
+          repository: paullouisageneau/libdatachannel
+          ref: v0.24.6
+          submodules: recursive
+          path: libdatachannel
+      - name: Use investigated usrsctp checkout
+        run: |
+          rm -rf libdatachannel/deps/usrsctp
+          cp -a usrsctp libdatachannel/deps/usrsctp
+      - name: Configure lifecycle test
+        run: |
+          cmake -S usrsctp/.github/issue-771 -B build \
+            -DLIBDATACHANNEL_SOURCE_DIR=${GITHUB_WORKSPACE}/libdatachannel \
+            -DCMAKE_BUILD_TYPE=Debug
+      - name: Build libdatachannel lifecycle test
+        run: cmake --build build --parallel 2 --target issue_771_libdatachannel
+      - name: Run 100 libdatachannel lifecycle iterations
+        run: ./build/issue_771_libdatachannel 100
