@@ -62,15 +62,96 @@
  */
 
 #include <errno.h>
-#include <pthread.h>
-#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <windows.h>
+typedef CRITICAL_SECTION pthread_mutex_t;
+typedef HANDLE pthread_t;
+typedef volatile LONG atomic_int;
+struct win_thread_start {
+	void *(*function)(void *);
+	void *argument;
+};
+static DWORD WINAPI
+win_thread_entry(LPVOID argument)
+{
+	struct win_thread_start *start = (struct win_thread_start *)argument;
+	void *(*function)(void *) = start->function;
+	void *arg = start->argument;
+
+	free(start);
+	(void)function(arg);
+	return (0);
+}
+static int
+pthread_mutex_init(pthread_mutex_t *mutex, const void *attr)
+{
+	(void)attr;
+	InitializeCriticalSection(mutex);
+	return (0);
+}
+static void
+pthread_mutex_lock(pthread_mutex_t *mutex)
+{
+	EnterCriticalSection(mutex);
+}
+static void
+pthread_mutex_unlock(pthread_mutex_t *mutex)
+{
+	LeaveCriticalSection(mutex);
+}
+static int
+pthread_create(pthread_t *thread, const void *attr,
+              void *(*function)(void *), void *argument)
+{
+	struct win_thread_start *start;
+
+	(void)attr;
+	start = (struct win_thread_start *)malloc(sizeof(*start));
+	if (start == NULL) {
+		return (ERROR_NOT_ENOUGH_MEMORY);
+	}
+	start->function = function;
+	start->argument = argument;
+	*thread = CreateThread(NULL, 0, win_thread_entry, start, 0, NULL);
+	if (*thread == NULL) {
+		int error = (int)GetLastError();
+		free(start);
+		return (error);
+	}
+	return (0);
+}
+static int
+pthread_join(pthread_t thread, void **result)
+{
+	DWORD status = WaitForSingleObject(thread, INFINITE);
+
+	(void)result;
+	CloseHandle(thread);
+	return (status == WAIT_OBJECT_0 ? 0 : (int)GetLastError());
+}
+#define atomic_fetch_add(value, amount) InterlockedExchangeAdd((volatile LONG *)(value), (LONG)(amount))
+#define atomic_load(value) InterlockedCompareExchange((volatile LONG *)(value), 0, 0)
+#define atomic_store(value, new_value) InterlockedExchange((volatile LONG *)(value), (LONG)(new_value))
+static void
+usleep(unsigned int microseconds)
+{
+	Sleep((microseconds + 999) / 1000);
+}
+#ifndef SHUT_WR
+#define SHUT_WR SD_SEND
+#endif
+#else
+#include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
+#endif
 #include <usrsctp.h>
 #include "programs_helper.h"
 
