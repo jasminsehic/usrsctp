@@ -100,7 +100,7 @@ struct endpoint {
 static struct endpoint endpoint_a, endpoint_b;
 static struct packet abort_packet;
 static atomic_int arrived;
-static unsigned int barrier_target = 2;
+static int barrier_target = 2;
 static unsigned int abort_delay, close_delay;
 
 /* Each endpoint uses its own address for both ends, so addr is the sender */
