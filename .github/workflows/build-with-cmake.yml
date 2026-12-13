@@ -55,3 +55,7 @@ jobs:
               --config ${{ matrix.cmake_build_type }} \
               --target install \
               --clean-first
+
+    - name: Run SHUTDOWN-ACK and close race reproducer
+      if: matrix.platform == 'ubuntu-latest' && matrix.cmake_build_type == 'Debug' && matrix.sctp_invariants == 'ON' && matrix.sctp_inet6 == 'ON' && matrix.sctp_inet == 'ON' && matrix.sctp_debug == 'OFF'
+      run: ./cmake_build/programs/test_close_race 4000 shutdown
