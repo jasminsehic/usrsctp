@@ -19,7 +19,7 @@ jobs:
             -Dsctp_build_fuzzer=OFF
       - name: Build reproducer
         run: cmake --build build --parallel 2 --target test_close_race
-      - name: Run 4,000 simultaneous shutdown/close races
+      - name: Run 40,000 simultaneous shutdown/close races
         run: ./build/programs/test_close_race 40000 shutdown
 
   reproduce-windows:
