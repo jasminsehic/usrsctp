@@ -268,7 +268,7 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg install -n --accept developer/build/cmake developer/build/gnu-make developer/build/autoconf developer/build/automake developer/build/libtool
+            pkg install --accept developer/build/cmake developer/build/gnu-make developer/build/autoconf developer/build/automake developer/build/libtool
           run: |
             set -eux
             sh .github/scripts/build-unix.sh gmake
