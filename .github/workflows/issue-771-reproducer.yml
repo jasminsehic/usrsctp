@@ -1,4 +1,4 @@
-name: Issue 771 shutdown/close reproducer (retry)
+name: Issue 771 shutdown/close reproducer (retry 2)
 
 on:
   push:
