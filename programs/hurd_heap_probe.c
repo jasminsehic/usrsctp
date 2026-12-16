@@ -123,7 +123,7 @@ main(int argc, char **argv)
 	struct sockaddr_in addresses[2];
 	pthread_t threads[2];
 	static int address_token;
-	int i, registered = 0;
+	int i, registered = 0, finish_status;
 	const char *mode;
 
 	if (argc != 2) {
@@ -177,7 +177,8 @@ main(int argc, char **argv)
 
 finish:
 	fprintf(stderr, "stage: usrsctp_finish()\n");
-	(void)usrsctp_finish();
+	finish_status = usrsctp_finish();
+	fprintf(stderr, "usrsctp_finish() returned %d\\n", finish_status);
 	if (allocator_probe() != 0)
 		return (1);
 	fprintf(stderr, "stage completed: %s\n", mode);
