@@ -3867,11 +3867,16 @@ sctp_handle_stream_reset_response(struct sctp_tcb *stcb,
 				number_entries = (lparam_len - sizeof(struct sctp_stream_reset_out_request)) / sizeof(uint16_t);
 				/*
 				 * The request is packed and may not provide an aligned
-				 * uint16_t array. Copy it before passing it to helpers
-				 * and the upper-layer notification callback.
+				 * uint16_t array. Copy it into aligned storage before
+				 * passing it to helpers and the notification callback.
 				 */
-				uint16_t stream_list[number_entries > 0 ? number_entries : 1];
+				uint16_t *stream_list = NULL;
 				if (number_entries > 0) {
+					SCTP_MALLOC(stream_list, uint16_t *,
+					            number_entries * sizeof(uint16_t), SCTP_M_STRESET);
+					if (stream_list == NULL) {
+						return (-1);
+					}
 					memcpy(stream_list, (uint8_t *)req_out_param + sizeof(*req_out_param),
 					       number_entries * sizeof(uint16_t));
 				}
@@ -3894,6 +3899,9 @@ sctp_handle_stream_reset_response(struct sctp_tcb *stcb,
 				}
 				if (no_clear == 0) {
 					sctp_reset_clear_pending(stcb, number_entries, stream_list);
+				}
+				if (stream_list != NULL) {
+					SCTP_FREE(stream_list, SCTP_M_STRESET);
 				}
 			} else if (type == SCTP_STR_RESET_IN_REQUEST) {
 				req_in_param = (struct sctp_stream_reset_in_request *)req_param;
@@ -4057,6 +4065,9 @@ sctp_handle_str_reset_request_in(struct sctp_tcb *stcb,
 		}
 	bad_boy:
 		sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
+		if (stream_list != NULL) {
+			SCTP_FREE(stream_list, SCTP_M_STRESET);
+		}
 		asoc->str_reset_seq_in++;
 	} else if (asoc->str_reset_seq_in - 1 == seq) {
 		sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
@@ -4152,8 +4163,14 @@ sctp_handle_str_reset_request_out(struct sctp_tcb *stcb,
 		 * The request is packed, so copy its stream list to aligned
 		 * storage before passing it to the reset helper.
 		 */
-		uint16_t stream_list[number_entries > 0 ? number_entries : 1];
+		uint16_t *stream_list = NULL;
 		if (number_entries > 0) {
+			SCTP_MALLOC(stream_list, uint16_t *,
+			            number_entries * sizeof(uint16_t), SCTP_M_STRESET);
+			if (stream_list == NULL) {
+				asoc->last_reset_action[0] = SCTP_STREAM_RESET_RESULT_DENIED;
+				goto bad_boy;
+			}
 			memcpy(stream_list, (uint8_t *)req + sizeof(*req),
 			       number_entries * sizeof(uint16_t));
 		}
