@@ -318,23 +318,28 @@ jobs:
               exit "$status"
             }
             trap collect_ekr_loop_diagnostics EXIT
-            CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
+            ./bootstrap
             CFLAGS="-D_GNU_SOURCE -pthread" LDFLAGS="-pthread" ./configure
-            make -C programs hurd_heap_probe
+            make -C usrsctplib V=1 -j2
+            make -C programs V=1 hurd_heap_probe
             for stage in init-exit init-finish threads register; do
               echo "===== GNU Hurd Autotools heap probe: $stage ====="
               GLIBC_TUNABLES=glibc.malloc.check=3 MALLOC_PERTURB_=205 \
                 timeout 60 programs/hurd_heap_probe "$stage"
             done
-            cmake -S . -B build-cmake-ON-ON-ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            make distclean
+            cmake -S . -B build-cmake-ON-ON-ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+              -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON \
+              -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
             cmake --build build-cmake-ON-ON-ON --target ekr_loop hurd_heap_probe --clean-first --verbose
             echo "===== GNU Hurd CMake compile flags ====="
             grep -E 'sctp_pcb\.c|ekr_loop\.c|hurd_heap_probe\.c' build-cmake-ON-ON-ON/compile_commands.json
             for stage in init-exit init-finish threads register; do
-              echo "===== GNU Hurd heap probe: $stage ====="
+              echo "===== GNU Hurd CMake heap probe: $stage ====="
               GLIBC_TUNABLES=glibc.malloc.check=3 MALLOC_PERTURB_=205 \
                 timeout 60 build-cmake-ON-ON-ON/programs/hurd_heap_probe "$stage"
             done
+            CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
 
   gnu-hurd-asan:
     if: ${{ github.event_name == 'pull_request' }}
