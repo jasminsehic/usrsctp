@@ -509,7 +509,7 @@ jobs:
 
   remote-lab-tests:
     name: FreeBSD - Remote test services (opt-in)
-    if: ${{ vars.SCTP_LAB_ENABLED == 'true' }}
+    if: vars.SCTP_LAB_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
