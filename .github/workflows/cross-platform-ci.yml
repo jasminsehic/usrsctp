@@ -2,7 +2,7 @@ name: Cross-platform CI
 
 on:
   push:
-    branches: [master, ci/buildbot-github-actions-v2, github-actions, ci/buildbot-validation, ci/qnx-hosted-qemu]
+    branches: [master, ci/buildbot-github-actions-v2, github-actions, ci/buildbot-validation, ci/qnx-hosted-qemu, diagnostic/gnu-hurd-heap-isolation]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -103,6 +103,7 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/diagnostic/gnu-hurd-heap-isolation' }}
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -274,7 +275,7 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
 
   gnu-hurd:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/diagnostic/gnu-hurd-heap-isolation' }}
     name: GNU Hurd - Autotools and CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -530,7 +531,7 @@ jobs:
 
   remote-lab-tests:
     name: FreeBSD - Remote test services (opt-in)
-    if: vars.SCTP_LAB_ENABLED == 'true'
+    if: ${{ vars.SCTP_LAB_ENABLED == 'true' && (github.event_name != 'push' || github.ref != 'refs/heads/diagnostic/gnu-hurd-heap-isolation') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
