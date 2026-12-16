@@ -1,0 +1,45 @@
+name: Solaris Diagnostic
+
+on:
+  push:
+    branches: [diagnostic/solaris-only]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solaris-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux - partial delivery comparison
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake make autoconf automake libtool
+      - name: Build and test on Linux
+        run: sh .github/scripts/build-unix.sh make
+
+  openindiana:
+    name: OpenIndiana - Solaris build diagnostic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test on OpenIndiana
+        uses: vmactions/openindiana-vm@b0669479e0325a25198dc7ed2a4b6089e98f91b3
+        with:
+          release: "202604-build"
+          cpu: 2
+          cache-after-prepare: true
+          prepare: |
+            pkg install --accept developer/build/cmake developer/build/gnu-make developer/build/autoconf developer/build/automake developer/build/libtool || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
+          run: |
+            set -eux
+            sh .github/scripts/build-unix.sh gmake
