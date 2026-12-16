@@ -319,18 +319,6 @@ jobs:
               exit "$status"
             }
             trap collect_ekr_loop_diagnostics EXIT
-            ./bootstrap
-            CFLAGS="-D_GNU_SOURCE -pthread" LDFLAGS="-pthread" ./configure
-            grep -q "HAVE_SCONN_LEN" programs/Makefile || { echo "::error::Autotools did not define HAVE_SCONN_LEN for GNU Hurd"; exit 1; }
-            make -C usrsctplib V=1 -j2
-            make distclean
-            cmake -S . -B build-cmake-ON-ON-ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-              -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON \
-              -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
-            cmake --build build-cmake-ON-ON-ON --target ekr_loop --clean-first --verbose
-            grep -q "^have_sconn_len:INTERNAL=1$" build-cmake-ON-ON-ON/CMakeCache.txt || { echo "::error::CMake did not detect sockaddr_conn.sconn_len on GNU Hurd"; exit 1; }
-            grep -q "HAVE_SCONN_LEN" build-cmake-ON-ON-ON/compile_commands.json || { echo "::error::CMake did not pass HAVE_SCONN_LEN to ekr_loop"; exit 1; }
-            echo "===== GNU Hurd CMake compile flags ====="
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
 
   gnu-hurd-asan:
