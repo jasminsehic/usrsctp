@@ -319,6 +319,13 @@ jobs:
             }
             trap collect_ekr_loop_diagnostics EXIT
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
+            CFLAGS="-D_GNU_SOURCE -pthread" LDFLAGS="-pthread" ./configure
+            make -C programs hurd_heap_probe
+            for stage in init-exit init-finish threads register; do
+              echo "===== GNU Hurd Autotools heap probe: $stage ====="
+              GLIBC_TUNABLES=glibc.malloc.check=3 MALLOC_PERTURB_=205 \
+                timeout 60 programs/hurd_heap_probe "$stage"
+            done
             cmake -S . -B build-cmake-ON-ON-ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
             cmake --build build-cmake-ON-ON-ON --target ekr_loop hurd_heap_probe --clean-first --verbose
             echo "===== GNU Hurd CMake compile flags ====="
