@@ -4065,9 +4065,6 @@ sctp_handle_str_reset_request_in(struct sctp_tcb *stcb,
 		}
 	bad_boy:
 		sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
-		if (stream_list != NULL) {
-			SCTP_FREE(stream_list, SCTP_M_STRESET);
-		}
 		asoc->str_reset_seq_in++;
 	} else if (asoc->str_reset_seq_in - 1 == seq) {
 		sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
@@ -4169,7 +4166,9 @@ sctp_handle_str_reset_request_out(struct sctp_tcb *stcb,
 			            number_entries * sizeof(uint16_t), SCTP_M_STRESET);
 			if (stream_list == NULL) {
 				asoc->last_reset_action[0] = SCTP_STREAM_RESET_RESULT_DENIED;
-				goto bad_boy;
+				sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
+				asoc->str_reset_seq_in++;
+				return;
 			}
 			memcpy(stream_list, (uint8_t *)req + sizeof(*req),
 			       number_entries * sizeof(uint16_t));
@@ -4208,6 +4207,9 @@ sctp_handle_str_reset_request_out(struct sctp_tcb *stcb,
 				/* gak out of memory */
 				asoc->last_reset_action[0] = SCTP_STREAM_RESET_RESULT_DENIED;
 				sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
+				if (stream_list != NULL) {
+					SCTP_FREE(stream_list, SCTP_M_STRESET);
+				}
 				return;
 			}
 			liste->seq = seq;
@@ -4218,6 +4220,9 @@ sctp_handle_str_reset_request_out(struct sctp_tcb *stcb,
 			asoc->last_reset_action[0] = SCTP_STREAM_RESET_RESULT_IN_PROGRESS;
 		}
 		sctp_add_stream_reset_result(chk, seq, asoc->last_reset_action[0]);
+		if (stream_list != NULL) {
+			SCTP_FREE(stream_list, SCTP_M_STRESET);
+		}
 		asoc->str_reset_seq_in++;
 	} else if ((asoc->str_reset_seq_in - 1) == seq) {
 		/*
