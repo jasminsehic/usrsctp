@@ -178,7 +178,7 @@ main(int argc, char **argv)
 finish:
 	fprintf(stderr, "stage: usrsctp_finish()\n");
 	finish_status = usrsctp_finish();
-	fprintf(stderr, "usrsctp_finish() returned %d\\n", finish_status);
+	fprintf(stderr, "usrsctp_finish() returned %d\n", finish_status);
 	if (allocator_probe() != 0)
 		return (1);
 	fprintf(stderr, "stage completed: %s\n", mode);
