@@ -323,12 +323,6 @@ jobs:
             CFLAGS="-D_GNU_SOURCE -pthread" LDFLAGS="-pthread" ./configure
             grep -q "HAVE_SCONN_LEN" programs/Makefile || { echo "::error::Autotools did not define HAVE_SCONN_LEN for GNU Hurd"; exit 1; }
             make -C usrsctplib V=1 -j2
-            make -C programs V=1 hurd_heap_probe
-            for stage in init-exit init-finish threads register; do
-              echo "===== GNU Hurd Autotools heap probe: $stage ====="
-              GLIBC_TUNABLES=glibc.malloc.check=3 MALLOC_PERTURB_=205 \
-                timeout 60 programs/hurd_heap_probe "$stage"
-            done
             make distclean
             cmake -S . -B build-cmake-ON-ON-ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
               -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON \
@@ -337,12 +331,6 @@ jobs:
             grep -q "^have_sconn_len:INTERNAL=1$" build-cmake-ON-ON-ON/CMakeCache.txt || { echo "::error::CMake did not detect sockaddr_conn.sconn_len on GNU Hurd"; exit 1; }
             grep -q "HAVE_SCONN_LEN" build-cmake-ON-ON-ON/compile_commands.json || { echo "::error::CMake did not pass HAVE_SCONN_LEN to ekr_loop"; exit 1; }
             echo "===== GNU Hurd CMake compile flags ====="
-            grep -E 'sctp_pcb\.c|ekr_loop\.c|hurd_heap_probe\.c' build-cmake-ON-ON-ON/compile_commands.json
-            for stage in init-exit init-finish threads register; do
-              echo "===== GNU Hurd CMake heap probe: $stage ====="
-              GLIBC_TUNABLES=glibc.malloc.check=3 MALLOC_PERTURB_=205 \
-                timeout 60 build-cmake-ON-ON-ON/programs/hurd_heap_probe "$stage"
-            done
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
 
   gnu-hurd-asan:
@@ -534,7 +522,7 @@ jobs:
 
   remote-lab-tests:
     name: FreeBSD - Remote test services (opt-in)
-    if: ${{ vars.SCTP_LAB_ENABLED == 'true' && (github.event_name != 'push' || github.ref != 'refs/heads/diagnostic/gnu-hurd-heap-isolation') }}
+    if: ${{ vars.SCTP_LAB_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
