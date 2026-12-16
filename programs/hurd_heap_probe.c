@@ -161,6 +161,7 @@ main(int argc, char **argv)
 		}
 	}
 	if (strcmp(mode, "register") == 0) {
+		usrsctp_sysctl_set_sctp_ecn_enable(0);
 		fprintf(stderr, "stage: first usrsctp_register_address()\n");
 		usrsctp_register_address(&address_token);
 		registered = 1;
