@@ -46,8 +46,10 @@ read_packets(void *arg)
 	struct reader *reader = (struct reader *)arg;
 	char buffer[2048];
 
-	while (recv(reader->fd, buffer, sizeof(buffer), 0) < 0 && errno == EINTR)
-		;
+	for (;;) {
+		if (recv(reader->fd, buffer, sizeof(buffer), 0) >= 0 || errno != EINTR)
+			break;
+	}
 	return (NULL);
 }
 
