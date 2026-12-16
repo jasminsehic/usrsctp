@@ -55,8 +55,7 @@ EXTRA_DIST = \
     test_libmgmt.c \
     http_client.c \
     http_client_upcall.c \
-    st_client.c \
-    hurd_heap_probe.c
+    st_client.c
 
 noinst_PROGRAMS = \
     test_getaddrs \
@@ -81,8 +80,7 @@ noinst_PROGRAMS = \
     test_libmgmt \
     http_client \
     http_client_upcall \
-    st_client \
-    hurd_heap_probe
+    st_client
 
 test_getaddrs_SOURCES = programs_helper.c test_getaddrs.c
 test_getaddrs_LDADD = ../usrsctplib/libusrsctp.la
@@ -128,6 +126,3 @@ http_client_upcall_SOURCES = programs_helper.c http_client_upcall.c
 http_client_upcall_LDADD = ../usrsctplib/libusrsctp.la
 st_client_SOURCES = programs_helper.c st_client.c
 st_client_LDADD = ../usrsctplib/libusrsctp.la
-
-hurd_heap_probe_SOURCES = hurd_heap_probe.c
-hurd_heap_probe_LDADD = ../usrsctplib/libusrsctp.la
