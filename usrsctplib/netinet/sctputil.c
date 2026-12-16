@@ -5359,17 +5359,15 @@ sctp_print_address(struct sockaddr *sa)
 
 		sin6 = (struct sockaddr_in6 *)sa;
 #if defined(__Userspace__)
+		uint16_t addr_words[8];
+
+		memcpy(addr_words, &sin6->sin6_addr, sizeof(addr_words));
 		SCTP_PRINTF("IPv6 address: %x:%x:%x:%x:%x:%x:%x:%x:port:%d scope:%u\n",
-			    ntohs(sin6->sin6_addr.s6_addr16[0]),
-			    ntohs(sin6->sin6_addr.s6_addr16[1]),
-			    ntohs(sin6->sin6_addr.s6_addr16[2]),
-			    ntohs(sin6->sin6_addr.s6_addr16[3]),
-			    ntohs(sin6->sin6_addr.s6_addr16[4]),
-			    ntohs(sin6->sin6_addr.s6_addr16[5]),
-			    ntohs(sin6->sin6_addr.s6_addr16[6]),
-			    ntohs(sin6->sin6_addr.s6_addr16[7]),
-			    ntohs(sin6->sin6_port),
-			    sin6->sin6_scope_id);
+			    ntohs(addr_words[0]), ntohs(addr_words[1]),
+			    ntohs(addr_words[2]), ntohs(addr_words[3]),
+			    ntohs(addr_words[4]), ntohs(addr_words[5]),
+			    ntohs(addr_words[6]), ntohs(addr_words[7]),
+			    ntohs(sin6->sin6_port), sin6->sin6_scope_id);
 #else
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 		SCTP_PRINTF("IPv6 address: %s:port:%d scope:%u\n",
@@ -6182,16 +6180,19 @@ sctp_get_ifa_hash_val(struct sockaddr *addr)
 		uint32_t hash_of_addr;
 
 		sin6 = (struct sockaddr_in6 *)addr;
-#if !defined(_WIN32) && !(defined(__FreeBSD__) && defined(__Userspace__)) && !defined(__APPLE__)
+#if !defined(_WIN32) && !(defined(__FreeBSD__) && defined(__Userspace__)) && !defined(__APPLE__) && !defined(__sun)
 		hash_of_addr = (sin6->sin6_addr.s6_addr32[0] +
 				sin6->sin6_addr.s6_addr32[1] +
 				sin6->sin6_addr.s6_addr32[2] +
 				sin6->sin6_addr.s6_addr32[3]);
 #else
-		hash_of_addr = (((uint32_t *)&sin6->sin6_addr)[0] +
-				((uint32_t *)&sin6->sin6_addr)[1] +
-				((uint32_t *)&sin6->sin6_addr)[2] +
-				((uint32_t *)&sin6->sin6_addr)[3]);
+		{
+			uint32_t addr_words[4];
+
+			memcpy(addr_words, &sin6->sin6_addr, sizeof(addr_words));
+			hash_of_addr = addr_words[0] + addr_words[1] +
+			              addr_words[2] + addr_words[3];
+		}
 #endif
 		hash_of_addr = (hash_of_addr ^ (hash_of_addr >> 16));
 		return (hash_of_addr);
