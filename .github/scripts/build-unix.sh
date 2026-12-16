@@ -126,17 +126,13 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
     fi
     run_with_timeout "$TEST_TIMEOUT_SECONDS" "test_forward_tsn_callback_race" "$test_bin"
 
-    partial_delivery_timeout=$TEST_TIMEOUT_SECONDS
-    if [ "$(uname -s)" = "GNU" ]; then
-      partial_delivery_timeout=500
-    fi
     for test_case in "ordered" "unordered"; do
       test_bin="$build_dir/programs/test_partial_delivery_race"
       if [ ! -x "$test_bin" ]; then
         echo "Required test executable not found: $test_bin" >&2
         exit 1
       fi
-      run_with_timeout "$partial_delivery_timeout" "test_partial_delivery_race 20000 $test_case" "$test_bin" 20000 "$test_case"
+      run_with_timeout "$TEST_TIMEOUT_SECONDS" "test_partial_delivery_race 20000 $test_case" "$test_bin" 20000 "$test_case"
     done
   fi
   if [ "${CLEAN_BUILD_DIRS:-0}" = "1" ]; then
