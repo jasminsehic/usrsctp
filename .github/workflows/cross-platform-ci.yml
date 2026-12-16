@@ -2,7 +2,7 @@ name: Cross-platform CI
 
 on:
   push:
-    branches: [master, ci/buildbot-github-actions-v2, github-actions, ci/buildbot-validation, ci/qnx-hosted-qemu, diagnostic/gnu-hurd-heap-isolation]
+    branches: [master, ci/buildbot-github-actions-v2, github-actions, ci/buildbot-validation, ci/qnx-hosted-qemu]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -103,7 +103,7 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
-    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/diagnostic/gnu-hurd-heap-isolation' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -275,7 +275,7 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
 
   gnu-hurd:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/diagnostic/gnu-hurd-heap-isolation' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: GNU Hurd - Autotools and CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -333,7 +333,7 @@ jobs:
             cmake -S . -B build-cmake-ON-ON-ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
               -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON \
               -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
-            cmake --build build-cmake-ON-ON-ON --target ekr_loop hurd_heap_probe --clean-first --verbose
+            cmake --build build-cmake-ON-ON-ON --target ekr_loop --clean-first --verbose
             grep -q "^have_sconn_len:INTERNAL=1$" build-cmake-ON-ON-ON/CMakeCache.txt || { echo "::error::CMake did not detect sockaddr_conn.sconn_len on GNU Hurd"; exit 1; }
             grep -q "HAVE_SCONN_LEN" build-cmake-ON-ON-ON/compile_commands.json || { echo "::error::CMake did not pass HAVE_SCONN_LEN to ekr_loop"; exit 1; }
             echo "===== GNU Hurd CMake compile flags ====="
