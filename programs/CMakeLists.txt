@@ -107,6 +107,10 @@ list(APPEND check_programs
 	tsctp_upcall.c
 )
 
+if (CMAKE_SYSTEM_NAME STREQUAL "GNU")
+	list(APPEND check_programs hurd_heap_probe.c)
+endif ()
+
 if (NOT WIN32)
 	# POSIX-thread callback deadlock and concurrency regressions
 	list(APPEND check_programs test_recv_callback_deadlock.c)
