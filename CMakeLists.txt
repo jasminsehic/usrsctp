@@ -234,6 +234,8 @@ elseif (CMAKE_C_COMPILER_ID MATCHES "Clang" OR CMAKE_C_COMPILER_ID MATCHES "Appl
 		# GNU Hurd uses the Hurd Thread Library; -pthread must be present
 		# for both compilation (_REENTRANT) and linking.
 		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -pthread -std=gnu99 -pedantic -Wall -Wextra")
+		set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -pthread")
+		set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -pthread")
 	else ()
 		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c99 -pedantic -Wall -Wextra")
 	endif ()
