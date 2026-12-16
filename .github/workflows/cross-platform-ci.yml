@@ -319,6 +319,14 @@ jobs:
             }
             trap collect_ekr_loop_diagnostics EXIT
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
+            cmake --build build-cmake-ON-ON-ON --target hurd_heap_probe --verbose
+            echo "===== GNU Hurd CMake thread flags ====="
+            grep -E 'sctp_pcb\.c|ekr_loop\.c|hurd_heap_probe\.c' build-cmake-ON-ON-ON/compile_commands.json || true
+            for stage in init-exit init-finish threads register; do
+              echo "===== GNU Hurd heap probe: $stage ====="
+              GLIBC_TUNABLES=glibc.malloc.check=3 MALLOC_PERTURB_=205 \
+                timeout 60 build-cmake-ON-ON-ON/programs/hurd_heap_probe "$stage"
+            done
 
   gnu-hurd-asan:
     if: ${{ github.event_name == 'pull_request' }}
