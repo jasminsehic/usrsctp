@@ -55,7 +55,7 @@ EXTRA_DIST = \
     test_libmgmt.c \
     http_client.c \
     http_client_upcall.c \
-    st_client.c \\
+    st_client.c \
     hurd_heap_probe.c
 
 noinst_PROGRAMS = \
@@ -81,7 +81,7 @@ noinst_PROGRAMS = \
     test_libmgmt \
     http_client \
     http_client_upcall \
-    st_client \\
+    st_client \
     hurd_heap_probe
 
 test_getaddrs_SOURCES = programs_helper.c test_getaddrs.c
