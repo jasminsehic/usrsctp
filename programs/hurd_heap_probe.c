@@ -23,6 +23,23 @@ struct reader {
 	int fd;
 };
 
+static int
+discard_output(void *address, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
+{
+	(void)address;
+	(void)buffer;
+	(void)length;
+	(void)tos;
+	(void)set_df;
+	return (0);
+}
+
+static void
+quiet_debug(const char *format, ...)
+{
+	(void)format;
+}
+
 static void *
 read_packets(void *arg)
 {
@@ -123,7 +140,7 @@ main(int argc, char **argv)
 	}
 
 	fprintf(stderr, "stage: usrsctp_init(0)\n");
-	usrsctp_init(0, NULL, NULL);
+	usrsctp_init(0, discard_output, quiet_debug);
 	if (strcmp(mode, "init-exit") == 0)
 		return (0);
 
