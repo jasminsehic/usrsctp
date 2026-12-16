@@ -107,7 +107,6 @@ list(APPEND check_programs
 	tsctp_upcall.c
 )
 
-
 if (NOT WIN32)
 	# POSIX-thread callback deadlock and concurrency regressions
 	list(APPEND check_programs test_recv_callback_deadlock.c)
