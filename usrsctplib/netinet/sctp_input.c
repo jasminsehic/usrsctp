@@ -3725,14 +3725,15 @@ sctp_reset_in_stream(struct sctp_tcb *stcb, uint32_t number_entries, uint16_t *l
 }
 
 static void
-sctp_reset_out_streams(struct sctp_tcb *stcb, uint32_t number_entries, uint16_t *list)
+sctp_reset_out_streams(struct sctp_tcb *stcb, uint32_t number_entries, const uint8_t *list)
 {
 	uint32_t i;
 	uint16_t temp;
 
 	if (number_entries > 0) {
 		for (i = 0; i < number_entries; i++) {
-			temp = ntohs(list[i]);
+			memcpy(&temp, list + i * sizeof(temp), sizeof(temp));
+			temp = ntohs(temp);
 			if (temp >= stcb->asoc.streamoutcnt) {
 				/* no such stream */
 				continue;
@@ -3750,14 +3751,15 @@ sctp_reset_out_streams(struct sctp_tcb *stcb, uint32_t number_entries, uint16_t 
 }
 
 static void
-sctp_reset_clear_pending(struct sctp_tcb *stcb, uint32_t number_entries, uint16_t *list)
+sctp_reset_clear_pending(struct sctp_tcb *stcb, uint32_t number_entries, const uint8_t *list)
 {
 	uint32_t i;
 	uint16_t temp;
 
 	if (number_entries > 0) {
 		for (i = 0; i < number_entries; i++) {
-			temp = ntohs(list[i]);
+			memcpy(&temp, list + i * sizeof(temp), sizeof(temp));
+			temp = ntohs(temp);
 			if (temp >= stcb->asoc.streamoutcnt) {
 				/* no such stream */
 				continue;
@@ -3866,17 +3868,11 @@ sctp_handle_stream_reset_response(struct sctp_tcb *stcb,
 				req_out_param = (struct sctp_stream_reset_out_request *)req_param;
 				number_entries = (lparam_len - sizeof(struct sctp_stream_reset_out_request)) / sizeof(uint16_t);
 				/*
-				 * The request is packed and may not provide an aligned
-				 * uint16_t array. Copy it into aligned storage before
-				 * passing it to helpers and the notification callback.
+				 * Keep the stream list packed. Its consumers copy each
+				 * entry with memcpy, so no allocation is needed here.
 				 */
-				uint16_t *stream_list = NULL;
-				if (number_entries > 0) {
-					SCTP_MALLOC(stream_list, uint16_t *,
-					            number_entries * sizeof(uint16_t), SCTP_M_STRESET);
-					if (stream_list == NULL) {
-						return (-1);
-					}
+				const uint8_t *stream_list =
+				    (const uint8_t *)req_out_param + sizeof(*req_out_param);
 					memcpy(stream_list, (uint8_t *)req_out_param + sizeof(*req_out_param),
 					       number_entries * sizeof(uint16_t));
 				}
@@ -3899,9 +3895,6 @@ sctp_handle_stream_reset_response(struct sctp_tcb *stcb,
 				}
 				if (no_clear == 0) {
 					sctp_reset_clear_pending(stcb, number_entries, stream_list);
-				}
-				if (stream_list != NULL) {
-					SCTP_FREE(stream_list, SCTP_M_STRESET);
 				}
 			} else if (type == SCTP_STR_RESET_IN_REQUEST) {
 				req_in_param = (struct sctp_stream_reset_in_request *)req_param;
