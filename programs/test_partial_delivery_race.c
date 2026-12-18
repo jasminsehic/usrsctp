@@ -267,7 +267,7 @@ receive_thread(void *arg)
 			} else if (message_info_valid &&
 			           (current_sid != rcvinfo.rcv_sid || current_ssn != rcvinfo.rcv_ssn)) {
 				fprintf(stderr,
-				        "Message %u: receive identity changed from stream %u SSN %u to stream %u SSN %u before EOR\\n",
+				        "Message %u: receive identity changed from stream %u SSN %u to stream %u SSN %u before EOR\n",
 				        received, current_sid, current_ssn, rcvinfo.rcv_sid, rcvinfo.rcv_ssn);
 				exit(EXIT_FAILURE);
 			}
