@@ -133,6 +133,7 @@ jobs:
             ./test_recv_callback_deadlock
             ./test_forward_tsn_callback_race
             ./test_partial_delivery_race 100 unordered
+            ./test_partial_delivery_race 100 blocking
             ./test_callback_reentrancy getsockopt
             ./test_callback_reentrancy get_events
             ./test_callback_reentrancy assoc_down
