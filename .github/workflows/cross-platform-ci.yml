@@ -2,7 +2,7 @@ name: Cross-platform CI
 
 on:
   push:
-    branches: [master, ci/buildbot-github-actions-v2, github-actions, ci/buildbot-validation, ci/qnx-hosted-qemu]
+    branches: [master, ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -480,7 +480,7 @@ jobs:
             done
 
   build:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-validation' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' || github.ref == 'refs/heads/github-actions' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' }}
     strategy:
       fail-fast: false
       max-parallel: 4

@@ -2,7 +2,7 @@ name: CIFuzz
 
 on:
   push:
-    branches: [master, github-actions, ci/buildbot-github-actions-v2 ]
+    branches: [master, ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
