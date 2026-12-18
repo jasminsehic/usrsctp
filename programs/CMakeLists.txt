@@ -114,6 +114,7 @@ if (NOT WIN32)
 	list(APPEND check_programs test_partial_delivery_race.c)
 	list(APPEND check_programs test_callback_reentrancy.c)
 	list(APPEND check_programs test_close_race.c)
+	list(APPEND check_programs test_sync_conninput_reentrancy.c)
 endif ()
 
 if (NOT sctp_inet)
@@ -165,6 +166,7 @@ if (NOT WIN32)
 
 	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
 	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
+	add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
 
 	add_test(NAME test_partial_delivery_race_ordered
 		COMMAND test_partial_delivery_race 20000 ordered)
@@ -185,6 +187,9 @@ if (NOT WIN32)
 		test_recv_callback_deadlock
 		test_forward_tsn_callback_race
 		PROPERTIES LABELS "regression" TIMEOUT 300)
+
+	set_tests_properties(test_sync_conninput_reentrancy
+		PROPERTIES LABELS "regression" TIMEOUT 15)
 
 	set_tests_properties(
 		test_callback_reentrancy_getsockopt
