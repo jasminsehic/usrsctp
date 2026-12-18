@@ -146,13 +146,17 @@ endforeach ()
 
 if (sctp_inet)
 	add_test(NAME test_getaddrs COMMAND test_getaddrs)
+	set_tests_properties(test_getaddrs PROPERTIES LABELS "smoke" TIMEOUT 60)
 endif ()
 
 # Keep the CMake test suite as the canonical regression-test runner.
+add_test(NAME test_ekr_loop COMMAND ekr_loop)
+add_test(NAME test_ekr_loop_upcall COMMAND ekr_loop_upcall)
+set_tests_properties(test_ekr_loop test_ekr_loop_upcall
+	PROPERTIES LABELS "smoke" TIMEOUT 300)
+
 # The race and callback tests use POSIX threads and are only built on POSIX.
 if (NOT WIN32)
-	add_test(NAME test_ekr_loop COMMAND ekr_loop)
-	add_test(NAME test_ekr_loop_upcall COMMAND ekr_loop_upcall)
 
 	foreach(mode input timer listen)
 		add_test(NAME test_close_race_${mode}
@@ -175,8 +179,6 @@ if (NOT WIN32)
 	endforeach ()
 
 	set_tests_properties(
-		test_ekr_loop
-		test_ekr_loop_upcall
 		test_close_race_input
 		test_close_race_timer
 		test_close_race_listen
@@ -185,14 +187,14 @@ if (NOT WIN32)
 		test_callback_reentrancy_getsockopt
 		test_callback_reentrancy_get_events
 		test_callback_reentrancy_assoc_down
-		PROPERTIES TIMEOUT 300)
+		PROPERTIES LABELS "regression" TIMEOUT 300)
 
 	set_tests_properties(
 		test_partial_delivery_race_ordered
 		test_partial_delivery_race_unordered
-		PROPERTIES TIMEOUT 500)
+		PROPERTIES LABELS "regression" TIMEOUT 500)
 
 	set_tests_properties(
 		test_partial_delivery_race_blocking
-		PROPERTIES TIMEOUT 60)
+		PROPERTIES LABELS "regression" TIMEOUT 60)
 endif ()
