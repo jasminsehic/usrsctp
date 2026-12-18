@@ -663,8 +663,9 @@ jobs:
       shell: bash
       timeout-minutes: 2
       run: |
-        test_bin=$(find cmake_build -type f \\
-          \\( -name test_getaddrs -o -name test_getaddrs.exe \\) -print -quit)
+        cmake --build cmake_build --config ${{ matrix.config.cmake_build_type }} --target test_getaddrs --parallel 2
+        test_bin=$(find cmake_build -type f \
+          \( -name test_getaddrs -o -name test_getaddrs.exe \) -print -quit)
         if [ -z "$test_bin" ]; then
           echo "Required test executable not found: test_getaddrs" >&2
           exit 1
@@ -672,7 +673,7 @@ jobs:
         if [ "$RUNNER_OS" = "Windows" ]; then
           powershell -NoProfile -ExecutionPolicy Bypass -File usrsctp_source/.github/scripts/run-with-timeout.ps1 -TimeoutSeconds 60 -Executable "$test_bin"
         else
-          timeout 60 "$test_bin"
+          python3 -c 'import subprocess, sys; sys.exit(subprocess.run([sys.argv[1]], timeout=60).returncode)' "$test_bin"
         fi
 
     - name: Build, install and run smoke tests
