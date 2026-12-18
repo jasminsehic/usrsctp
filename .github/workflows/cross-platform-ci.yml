@@ -657,6 +657,23 @@ jobs:
           -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
         scan-build --status-bugs cmake --build build-scan --parallel 2
 
+    - name: Run address getter regression test
+      if: ${{ matrix.config.sctp_inet == 'ON' }}
+      shell: bash
+      timeout-minutes: 2
+      run: |
+        test_bin=$(find cmake_build -type f \\
+          \\( -name test_getaddrs -o -name test_getaddrs.exe \\) -print -quit)
+        if [ -z "$test_bin" ]; then
+          echo "Required test executable not found: test_getaddrs" >&2
+          exit 1
+        fi
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          powershell -NoProfile -ExecutionPolicy Bypass -File usrsctp_source/.github/scripts/run-with-timeout.ps1 -TimeoutSeconds 60 -Executable "$test_bin"
+        else
+          timeout 60 "$test_bin"
+        fi
+
     - name: Build, install and run smoke tests
       shell: bash
       timeout-minutes: 30
