@@ -164,6 +164,25 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 		if (stcb->recv_callback_head == NULL) {
 			stcb->recv_callback_tail = NULL;
 		}
+		/*
+		 * Serialize callback start with close. Events queued before close
+		 * must not be delivered after close has been requested. Taking the
+		 * socket lock here uses the same TCB-before-socket order as
+		 * sctp_queue_recv_callback().
+		 */
+		SOCK_LOCK(event->so);
+		if (atomic_fetchadd_int(&stcb->recv_callback_inp->recv_callback_closing, 0) != 0) {
+			SOCK_UNLOCK(event->so);
+			SCTP_TCB_UNLOCK(stcb);
+			free(event->buffer);
+			ACCEPT_LOCK();
+			SOCK_LOCK(event->so);
+			sorele(event->so);
+			free(event);
+			SCTP_TCB_LOCK(stcb);
+			continue;
+		}
+		SOCK_UNLOCK(event->so);
 		SCTP_TCB_UNLOCK(stcb);
 
 		/* No SCTP locks are held while application code runs. */
