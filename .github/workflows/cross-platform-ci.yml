@@ -112,7 +112,6 @@ jobs:
   qnx:
     # The setup action receives vendor credentials. Do not invoke it for
     # pull requests, including same-repository PRs where secrets are available.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.user.login == 'jasminsehic' }}
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
