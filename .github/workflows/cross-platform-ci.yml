@@ -130,6 +130,7 @@ jobs:
             ./test_recv_callback_deadlock
             ./test_forward_tsn_callback_race
             ./test_partial_delivery_race 100 unordered
+            ./test_partial_delivery_race 100 blocking
             ./test_callback_reentrancy getsockopt
             ./test_callback_reentrancy get_events
             ./test_callback_reentrancy assoc_down
@@ -733,6 +734,9 @@ jobs:
             "$test_bin" 2000 "$mode"
             echo "== END: $test_bin 2000 $mode =="
           done
+          echo "== START: $test_bin 100 blocking (timeout 60s) =="
+          timeout 60 "$test_bin" 100 blocking
+          echo "== END: $test_bin 100 blocking =="
 
           test_bin=$(find cmake_build -type f -name test_callback_reentrancy -print -quit)
           if [ -z "$test_bin" ]; then
