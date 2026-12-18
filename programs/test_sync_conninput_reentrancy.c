@@ -71,6 +71,11 @@ conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df
 		return (EINVAL);
 	}
 	packets_output++;
+	if (packets_output <= 20) {
+		fprintf(stderr, "output %u: %zu bytes to %s\\n",
+		        packets_output, length,
+		        to == &endpoint_a ? "A" : "B");
+	}
 	usrsctp_conninput(to, buffer, length, 0);
 	return (0);
 }
