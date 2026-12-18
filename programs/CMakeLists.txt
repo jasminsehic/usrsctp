@@ -147,3 +147,52 @@ endforeach ()
 if (sctp_inet)
 	add_test(NAME test_getaddrs COMMAND test_getaddrs)
 endif ()
+
+# Keep the CMake test suite as the canonical regression-test runner.
+# The race and callback tests use POSIX threads and are only built on POSIX.
+if (NOT WIN32)
+	add_test(NAME test_ekr_loop COMMAND ekr_loop)
+	add_test(NAME test_ekr_loop_upcall COMMAND ekr_loop_upcall)
+
+	foreach(mode input timer listen)
+		add_test(NAME test_close_race_${mode}
+			COMMAND test_close_race 1000 ${mode})
+	endforeach ()
+
+	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
+	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
+
+	add_test(NAME test_partial_delivery_race_ordered
+		COMMAND test_partial_delivery_race 20000 ordered)
+	add_test(NAME test_partial_delivery_race_unordered
+		COMMAND test_partial_delivery_race 20000 unordered)
+	add_test(NAME test_partial_delivery_race_blocking
+		COMMAND test_partial_delivery_race 100 blocking)
+
+	foreach(mode getsockopt get_events assoc_down)
+		add_test(NAME test_callback_reentrancy_${mode}
+			COMMAND test_callback_reentrancy ${mode})
+	endforeach ()
+
+	set_tests_properties(
+		test_ekr_loop
+		test_ekr_loop_upcall
+		test_close_race_input
+		test_close_race_timer
+		test_close_race_listen
+		test_recv_callback_deadlock
+		test_forward_tsn_callback_race
+		test_callback_reentrancy_getsockopt
+		test_callback_reentrancy_get_events
+		test_callback_reentrancy_assoc_down
+		PROPERTIES TIMEOUT 300)
+
+	set_tests_properties(
+		test_partial_delivery_race_ordered
+		test_partial_delivery_race_unordered
+		PROPERTIES TIMEOUT 500)
+
+	set_tests_properties(
+		test_partial_delivery_race_blocking
+		PROPERTIES TIMEOUT 60)
+endif ()
