@@ -17,12 +17,13 @@ Changes in this release candidate
 Reliability and protocol handling
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- Includes upstream fixes for address-list allocation and deallocation
-  (#757), CMT-RPV1 congestion-window division by zero (#763), partially
-  delivered unordered I-DATA stream accounting (#769), iterator
-  initialization (#770), timer oversleep accounting (#774), AF_CONN
-  heartbeat address handling (#775), and abandoned PR-SCTP retransmission
-  handling (#777). It also includes the upstream contribution #759.
+- Integrates changes originating from upstream sctplab pull requests #757,
+  #759, #763, #769, #770, #774, #775, and #777. These cover address-list
+  allocation/deallocation, CMT-RPV1 congestion-window division by zero,
+  partially delivered unordered I-DATA accounting, iterator initialization,
+  timer oversleep accounting, AF_CONN heartbeat addresses, and abandoned
+  PR-SCTP retransmission handling. Their inclusion records provenance and
+  should not be read as upstream approval or merge status.
 - Improves mbuf allocation-failure handling by checking allocation results
   before accessing allocated buffers.
 - Fixes receive-queue handling when window-update and socket-buffer waits
@@ -33,8 +34,9 @@ Reliability and protocol handling
 - Adds regression coverage for concurrent packet input and reads while
   messages are partially delivered, addressing a use-after-free when
   fragments are appended to a message on the receive queue.
-- Improves handling of T3 retransmission recovery so the safeguard does not
-  rely on a send-timer counter that can remain nonzero.
+- Adapts the T3 retransmission recovery safeguard from upstream PR #780 so
+  it does not rely on a send-timer counter that can remain nonzero. PR #780
+  is still open upstream at the time of this changelog update.
 
 Userspace callback lifecycle and concurrency
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
