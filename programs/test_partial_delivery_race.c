@@ -75,6 +75,62 @@
 #define MAX_MESSAGES 10000000
 #define STALL_TIMEOUT_S 30
 #define FINISH_TIMEOUT_MS 30000
+#define RECEIVE_HISTORY_SIZE 16
+
+struct receive_event {
+	unsigned int message;
+	size_t accumulated;
+	ssize_t length;
+	unsigned int infotype;
+	int flags;
+	uint16_t sid;
+	uint16_t ssn;
+	uint16_t rcv_flags;
+	uint32_t ppid;
+};
+
+static void
+record_receive_event(struct receive_event *history, unsigned int *next,
+                     unsigned int *count, unsigned int message,
+                     size_t accumulated, ssize_t length,
+                     unsigned int infotype, int flags,
+                     const struct sctp_rcvinfo *rcvinfo)
+{
+	struct receive_event *event = &history[*next];
+
+	event->message = message;
+	event->accumulated = accumulated;
+	event->length = length;
+	event->infotype = infotype;
+	event->flags = flags;
+	event->sid = rcvinfo->rcv_sid;
+	event->ssn = rcvinfo->rcv_ssn;
+	event->rcv_flags = rcvinfo->rcv_flags;
+	event->ppid = rcvinfo->rcv_ppid;
+	*next = (*next + 1) % RECEIVE_HISTORY_SIZE;
+	if (*count < RECEIVE_HISTORY_SIZE) {
+		(*count)++;
+	}
+}
+
+static void
+dump_receive_history(const struct receive_event *history,
+                     unsigned int next, unsigned int count)
+{
+	unsigned int i, index;
+
+	fprintf(stderr, "Recent receive results (oldest first):\n");
+	for (i = 0; i < count; i++) {
+		index = (next + RECEIVE_HISTORY_SIZE - count + i) % RECEIVE_HISTORY_SIZE;
+		fprintf(stderr,
+		        "  message=%u accumulated=%zu returned=%zd flags=0x%x infotype=%u stream=%u SSN=%u rcv_flags=0x%x PPID=0x%x\n",
+		        history[index].message, history[index].accumulated,
+		        history[index].length, history[index].flags,
+		        history[index].infotype, history[index].sid,
+		        history[index].ssn, history[index].rcv_flags,
+		        history[index].ppid);
+	}
+}
 
 struct packet {
 	size_t length;
@@ -229,7 +285,10 @@ receive_thread(void *arg)
 	time_t progress = time(NULL);
 	ssize_t n;
 	int flags;
+	struct receive_event history[RECEIVE_HISTORY_SIZE];
+	unsigned int history_next = 0, history_count = 0;
 
+	memset(history, 0, sizeof(history));
 	(void)arg;
 	while (received < messages) {
 		fromlen = (socklen_t)sizeof(from);
@@ -253,13 +312,17 @@ receive_thread(void *arg)
 		}
 		if (n == 0) {
 			fprintf(stderr, "Message %u: connection closed\n", received);
+			dump_receive_history(history, history_next, history_count);
 			exit(EXIT_FAILURE);
 		}
 		if (length + (size_t)n > sizeof(message)) {
 			fprintf(stderr, "Message %u: %zu bytes without end of record\n",
 			    received, length + (size_t)n);
+			dump_receive_history(history, history_next, history_count);
 			exit(EXIT_FAILURE);
 		}
+		record_receive_event(history, &history_next, &history_count,
+		                     received, length, n, infotype, flags, &rcvinfo);
 		if (infotype == SCTP_RECVV_RCVINFO) {
 			if (length == 0) {
 				current_sid = rcvinfo.rcv_sid;
@@ -270,6 +333,7 @@ receive_thread(void *arg)
 				fprintf(stderr,
 				        "Message %u: receive identity changed from stream %u SSN %u to stream %u SSN %u before EOR\n",
 				        received, current_sid, current_ssn, rcvinfo.rcv_sid, rcvinfo.rcv_ssn);
+				dump_receive_history(history, history_next, history_count);
 				exit(EXIT_FAILURE);
 			}
 		}
@@ -284,6 +348,7 @@ receive_thread(void *arg)
 			        "Message %u: %zu bytes, expected %zu (flags=0x%x infotype=%u stream=%u SSN=%u rcv_flags=0x%x PPID=0x%x)\n",
 			        received, length, sizeof(message), flags, infotype,
 			        rcvinfo.rcv_sid, rcvinfo.rcv_ssn, rcvinfo.rcv_flags, rcvinfo.rcv_ppid);
+			dump_receive_history(history, history_next, history_count);
 			exit(EXIT_FAILURE);
 		}
 		for (i = 0; i < length; i++) {
