@@ -77,6 +77,11 @@ if (sctp_debug)
 	add_definitions(-DSCTP_DEBUG)
 endif ()
 
+option(sctp_process_level_locks "Enable process-level SCTP locks" 0)
+if (sctp_process_level_locks)
+	add_definitions(-DSCTP_PROCESS_LEVEL_LOCKS)
+endif ()
+
 option(sctp_inet "Support IPv4" 1)
 if (sctp_inet)
 	add_definitions(-DINET)
