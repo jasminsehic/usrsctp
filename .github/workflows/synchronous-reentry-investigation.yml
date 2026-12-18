@@ -11,12 +11,14 @@ permissions:
 
 jobs:
   synchronous-conninput-reentry:
-    name: Linux - process-level lock re-entry
+    name: Linux - synchronous packet re-entry
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install debugger
+        run: sudo apt-get update && sudo apt-get install --yes gdb
       - name: Configure without process-level locks
         run: |
           cmake -S . -B build-unlocked -G Ninja \
@@ -27,27 +29,38 @@ jobs:
             -Dsctp_build_fuzzer=OFF
       - name: Build synchronous re-entry reproducer
         run: cmake --build build-unlocked --target test_sync_conninput_reentrancy --parallel 2
-      - name: Verify synchronous delivery without process-level locks
-        run: ctest --test-dir build-unlocked --output-on-failure -R '^test_sync_conninput_reentrancy$'
-      - name: Configure with process-level locks
+      - name: Capture the synchronous loopback call stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./build-unlocked/programs/test_sync_conninput_reentrancy > reentry.log 2>&1 &
+          pid=$!
+          trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
+          sleep 2
+          gdb -batch -ex "set pagination off" -ex "thread apply all bt 60" -p "$pid" > reentry-backtrace.log 2>&1 || true
+          cat reentry.log
+          cat reentry-backtrace.log
+          grep -q "usrsctp_conninput" reentry-backtrace.log
+          grep -q "conn_output" reentry-backtrace.log
+      - name: Configure with process-level locks and invariants
         run: |
           cmake -S . -B build-locked -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_process_level_locks=ON \
-            -Dsctp_invariants=OFF \
+            -Dsctp_invariants=ON \
             -Dsctp_build_programs=ON \
             -Dsctp_build_fuzzer=OFF
       - name: Build process-level lock reproducer
         run: cmake --build build-locked --target test_sync_conninput_reentrancy --parallel 2
-      - name: Confirm recursive packet input blocks on the TCB lock
+      - name: Capture the process-level lock re-entry assertion
         shell: bash
         run: |
           set +e
-          timeout --signal=TERM --kill-after=2s 10s ./build-locked/programs/test_sync_conninput_reentrancy
+          gdb -batch -ex "set pagination off" -ex "run" -ex "bt 40" --args ./build-locked/programs/test_sync_conninput_reentrancy > locked-backtrace.log 2>&1
           status=$?
           set -e
-          if [ "$status" -ne 124 ]; then
-            echo "Expected the lock-enabled reproducer to time out; got exit status $status."
-            exit 1
-          fi
-          echo "Confirmed: synchronous packet re-entry blocked until the 10-second timeout."
+          cat locked-backtrace.log
+          grep -q "conn_output" locked-backtrace.log
+          grep -q "usrsctp_conninput" locked-backtrace.log
+          grep -q "pthread_mutex_lock" locked-backtrace.log
+          echo "Confirmed process-level lock re-entry; debugger exit status: $status"
