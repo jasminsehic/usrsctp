@@ -2,7 +2,7 @@ name: CIFuzz
 
 on:
   push:
-    branches: [master, github-actions, ci/buildbot-github-actions-v2 ]
+    branches: [master, ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
       - name: Build candidate AddressSanitizer fuzzer
@@ -96,7 +96,7 @@ jobs:
           fi
       - name: Upload smoke crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cifuzz-crashes
           path: |
@@ -114,7 +114,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
       - name: Build candidate AddressSanitizer fuzzer
@@ -183,7 +183,7 @@ jobs:
           run_audit listen ./build-fuzz/fuzzer/fuzzer_listen listen-audit-corpus
       - name: Upload full-audit crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: full-fuzz-audit-crashes
           path: |
@@ -207,7 +207,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
       - name: Configure AddressSanitizer regression build
@@ -233,7 +233,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
       - name: Configure ThreadSanitizer regression build
