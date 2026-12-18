@@ -27,23 +27,23 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Check out OSS-Fuzz build infrastructure
         run: |
-          git clone --depth 1 https://github.com/google/oss-fuzz.git oss-fuzz
-          cp fuzzer/oss-fuzz-build.sh oss-fuzz/projects/usrsctp/build.sh
+          git clone --depth 1 https://github.com/google/oss-fuzz.git "$RUNNER_TEMP/oss-fuzz"
+          cp fuzzer/oss-fuzz-build.sh "$RUNNER_TEMP/oss-fuzz/projects/usrsctp/build.sh"
       - name: Install OSS-Fuzz helper dependencies
         run: |
-          python3 -m venv .venv
-          . .venv/bin/activate
+          python3 -m venv "$RUNNER_TEMP/oss-fuzz-venv"
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
           python -m pip install --upgrade pip
-          python -m pip install -r oss-fuzz/infra/ci/requirements.txt
+          python -m pip install -r "$RUNNER_TEMP/oss-fuzz/infra/ci/requirements.txt"
       - name: Build OSS-Fuzz project image and candidate fuzzers
         run: |
-          . .venv/bin/activate
-          python oss-fuzz/infra/helper.py build_image usrsctp
-          python oss-fuzz/infra/helper.py build_fuzzers --sanitizer address usrsctp "$GITHUB_WORKSPACE"
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" build_image usrsctp
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" build_fuzzers --sanitizer address usrsctp "$GITHUB_WORKSPACE"
       - name: Validate OSS-Fuzz fuzzers
         run: |
-          . .venv/bin/activate
-          python oss-fuzz/infra/helper.py check_build --sanitizer address usrsctp
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" check_build --sanitizer address usrsctp
 
   continuous-fuzzing:
     name: Fuzz - PR source smoke run
