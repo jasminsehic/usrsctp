@@ -34,7 +34,7 @@ jobs:
           python3 -m venv .venv
           . .venv/bin/activate
           python -m pip install --upgrade pip
-          python -m pip install -r oss-fuzz/infra/requirements.txt
+          python -m pip install -r oss-fuzz/infra/ci/requirements.txt
       - name: Build OSS-Fuzz project image and candidate fuzzers
         run: |
           . .venv/bin/activate
