@@ -281,11 +281,12 @@ receive_thread(void *arg)
 		}
 		if (length != sizeof(message)) {
 			fprintf(stderr,
-			        "Message %u: %zu bytes, expected %zu (flags=0x%x infotype=%u stream=%u SSN=%u rcv_flags=0x%x PPID=0x%x)\\n",
+			        "Message %u: %zu bytes, expected %zu (flags=0x%x infotype=%u stream=%u SSN=%u rcv_flags=0x%x PPID=0x%x)\n",
 			        received, length, sizeof(message), flags, infotype,
 			        rcvinfo.rcv_sid, rcvinfo.rcv_ssn, rcvinfo.rcv_flags, rcvinfo.rcv_ppid);
 			exit(EXIT_FAILURE);
-		}		for (i = 0; i < length; i++) {
+		}
+		for (i = 0; i < length; i++) {
 			if (message[i] != pattern(received, i)) {
 				fprintf(stderr, "Message %u: wrong data at offset %zu\n", received, i);
 				exit(EXIT_FAILURE);
