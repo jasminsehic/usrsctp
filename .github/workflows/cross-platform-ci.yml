@@ -35,7 +35,7 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config meson ninja-build
             ./bootstrap
             ./configure --prefix=/usr/local --enable-pkg-config
             make -j2
@@ -44,18 +44,25 @@ jobs:
             pkg-config --modversion usrsctp
             pkg-config --cflags usrsctp
             pkg-config --libs usrsctp
+            meson setup build-meson
+            meson compile -C build-meson
             sh .github/scripts/build-unix.sh make
           '
       - name: Install Ubuntu build and analysis dependencies
         if: ${{ !matrix.debian }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config meson ninja-build
       - name: Build with Autotools
         if: ${{ !matrix.debian }}
         env:
           AUTOTOOLS_ONLY: '1'
         run: sh .github/scripts/build-unix.sh make
+      - name: Build with Meson
+        if: ${{ !matrix.debian }}
+        run: |
+          meson setup build-meson
+          meson compile -C build-meson
   macos:
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: macOS - Autotools and CMake feature matrix
