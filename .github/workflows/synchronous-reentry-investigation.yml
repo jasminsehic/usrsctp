@@ -37,7 +37,7 @@ jobs:
           break main
           commands
             silent
-            call alarm(5)
+            call (unsigned int) alarm(5)
             continue
           end
           run
