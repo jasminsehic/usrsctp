@@ -31,18 +31,19 @@ jobs:
         run: cmake --build build-unlocked --target test_sync_conninput_reentrancy --parallel 2
       - name: Capture stack if packet processing stalls
         run: |
-          gdb -batch \
-            -ex "set pagination off" \
-            -ex "handle SIGALRM stop print nopass" \
-            -ex "break main" \
-            -ex "commands" \
-            -ex "silent" \
-            -ex "call alarm(5)" \
-            -ex "continue" \
-            -ex "end" \
-            -ex "run" \
-            -ex "thread apply all bt 40" \
-            --args ./build-unlocked/programs/test_sync_conninput_reentrancy
+          cat > /tmp/trace.gdb <<'EOF'
+          set pagination off
+          handle SIGALRM stop print nopass
+          break main
+          commands
+            silent
+            call alarm(5)
+            continue
+          end
+          run
+          thread apply all bt 40
+          EOF
+          gdb -batch -x /tmp/trace.gdb --args ./build-unlocked/programs/test_sync_conninput_reentrancy
       - name: Run synchronous re-entry reproducer
         run: |
           timeout --signal=TERM --kill-after=2s 10s ./build-unlocked/programs/test_sync_conninput_reentrancy
