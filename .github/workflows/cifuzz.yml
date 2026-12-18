@@ -225,6 +225,7 @@ jobs:
           set -euo pipefail
           ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_partial_delivery_race 20000 ordered
           ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_partial_delivery_race 20000 unordered
+          ASAN_OPTIONS=abort_on_error=1 timeout 60 ./build-readq-asan/programs/test_partial_delivery_race 100 blocking
 
   callback-deadlock-tsan:
     name: TSan receive callback deadlock regression
