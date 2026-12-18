@@ -223,6 +223,8 @@ receive_thread(void *arg)
 	struct sctp_rcvinfo rcvinfo;
 	socklen_t fromlen, infolen;
 	unsigned int infotype, received = 0;
+	uint16_t current_sid = 0, current_ssn = 0;
+	int message_info_valid = 0;
 	size_t length = 0, i;
 	time_t progress = time(NULL);
 	ssize_t n;
@@ -257,6 +259,19 @@ receive_thread(void *arg)
 			    received, length + (size_t)n);
 			exit(EXIT_FAILURE);
 		}
+		if (infotype == SCTP_RECVV_RCVINFO) {
+			if (length == 0) {
+				current_sid = rcvinfo.rcv_sid;
+				current_ssn = rcvinfo.rcv_ssn;
+				message_info_valid = 1;
+			} else if (message_info_valid &&
+			           (current_sid != rcvinfo.rcv_sid || current_ssn != rcvinfo.rcv_ssn)) {
+				fprintf(stderr,
+				        "Message %u: receive identity changed from stream %u SSN %u to stream %u SSN %u before EOR\\n",
+				        received, current_sid, current_ssn, rcvinfo.rcv_sid, rcvinfo.rcv_ssn);
+				exit(EXIT_FAILURE);
+			}
+		}
 		memcpy(message + length, buffer, (size_t)n);
 		length += (size_t)n;
 		progress = time(NULL);
@@ -275,6 +290,7 @@ receive_thread(void *arg)
 		}
 		received++;
 		length = 0;
+		message_info_valid = 0;
 	}
 	return (NULL);
 }
