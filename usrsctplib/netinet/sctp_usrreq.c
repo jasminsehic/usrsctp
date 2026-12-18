@@ -8264,6 +8264,8 @@ sctpconn_connect(struct socket *so, struct sockaddr *addr)
 	}
 #endif
 	/* We are GOOD to go */
+	if ((error = sctp_conninput_defer_start()) != 0)
+		goto out_now;
 	stcb = sctp_aloc_assoc_connected(inp, addr, &error, 0, 0, vrf_id,
 	                                 inp->sctp_ep.pre_open_stream_count,
 	                                 inp->sctp_ep.port, p,
@@ -8283,6 +8285,7 @@ sctpconn_connect(struct socket *so, struct sockaddr *addr)
 	}
 
 	SCTP_INP_DECR_REF(inp);
+	sctp_conninput_drain();
 	return (error);
 }
 #endif
