@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install debugger
+        run: sudo apt-get update && sudo apt-get install --yes gdb
       - name: Configure without process-level locks
         run: |
           cmake -S . -B build-unlocked -G Ninja \
@@ -25,9 +27,20 @@ jobs:
             -Dsctp_invariants=OFF \
             -Dsctp_build_programs=ON \
             -Dsctp_build_fuzzer=OFF
-      - name: Build and run synchronous re-entry reproducer
+      - name: Build synchronous re-entry reproducer
+        run: cmake --build build-unlocked --target test_sync_conninput_reentrancy --parallel 2
+      - name: Inspect deferred-input callback state
         run: |
-          cmake --build build-unlocked --target test_sync_conninput_reentrancy --parallel 2
+          gdb -batch \
+            -ex "set pagination off" \
+            -ex "break usrsctp_conninput" \
+            -ex "run" \
+            -ex "p sctp_conninput_get_state()" \
+            -ex "p sctp_conninput_get_state()->output_depth" \
+            -ex "bt 30" \
+            --args ./build-unlocked/programs/test_sync_conninput_reentrancy
+      - name: Run synchronous re-entry reproducer
+        run: |
           timeout --signal=TERM --kill-after=2s 10s ./build-unlocked/programs/test_sync_conninput_reentrancy
       - name: Configure with process-level locks
         run: |
