@@ -30,15 +30,14 @@ jobs:
       - name: Build synchronous re-entry reproducer
         run: cmake --build build-unlocked --target test_sync_conninput_reentrancy --parallel 2
       - name: Capture the synchronous loopback call stack
-        shell: bash
         run: |
-          set -euo pipefail
-          ./build-unlocked/programs/test_sync_conninput_reentrancy > reentry.log 2>&1 &
-          pid=$!
-          trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
-          sleep 2
-          gdb -batch -ex "set pagination off" -ex "thread apply all bt 60" -p "$pid" > reentry-backtrace.log 2>&1 || true
-          cat reentry.log
+          gdb -batch \
+            -ex "set pagination off" \
+            -ex "break conn_output" \
+            -ex "ignore 1 1" \
+            -ex "run" \
+            -ex "bt 60" \
+            --args ./build-unlocked/programs/test_sync_conninput_reentrancy > reentry-backtrace.log 2>&1
           cat reentry-backtrace.log
           grep -q "usrsctp_conninput" reentry-backtrace.log
           grep -q "conn_output" reentry-backtrace.log
