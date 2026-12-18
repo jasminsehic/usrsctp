@@ -2149,7 +2149,11 @@ int userspace_connect(struct socket *so, struct sockaddr *name, int namelen)
 
 void
 usrsctp_close(struct socket *so) {
+	int conninput_defer_started = 0;
+
 	if (so != NULL) {
+		if (sctp_conninput_defer_start() == 0)
+			conninput_defer_started = 1;
 		if (so->so_options & SCTP_SO_ACCEPTCONN) {
 			struct socket *sp;
 
@@ -2169,6 +2173,8 @@ usrsctp_close(struct socket *so) {
 		SOCK_LOCK(so);
 		so_mark_recv_callbacks_closing(so);
 		sorele(so);
+		if (conninput_defer_started)
+			sctp_conninput_drain();
 	}
 }
 
