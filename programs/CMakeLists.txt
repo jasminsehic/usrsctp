@@ -144,7 +144,7 @@ foreach (source_file ${check_programs})
 	endif()
 endforeach ()
 
-if (sctp_inet)
+if (sctp_inet AND NOT WIN32)
 	add_test(NAME test_getaddrs COMMAND test_getaddrs)
 	set_tests_properties(test_getaddrs PROPERTIES LABELS "address" TIMEOUT 60)
 endif ()
