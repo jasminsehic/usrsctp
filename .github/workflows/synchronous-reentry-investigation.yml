@@ -1,0 +1,31 @@
+name: Synchronous packet re-entry investigation
+
+on:
+  push:
+    branches:
+      - investigate/synchronous-conninput-reentry
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synchronous-conninput-reentry:
+    name: Linux - process-level lock re-entry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure process-level locking
+        run: |
+          cmake -S . -B build-reentry -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_process_level_locks=ON \
+            -Dsctp_invariants=ON \
+            -Dsctp_build_programs=ON \
+            -Dsctp_build_fuzzer=OFF
+      - name: Build synchronous re-entry reproducer
+        run: cmake --build build-reentry --target test_sync_conninput_reentrancy --parallel 2
+      - name: Run synchronous re-entry reproducer
+        run: ctest --test-dir build-reentry --output-on-failure -R '^test_sync_conninput_reentrancy$'
