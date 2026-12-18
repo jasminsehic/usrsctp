@@ -225,11 +225,14 @@ if get_option('sctp_build_programs')
 
     # Build executables
     foreach name, sources : programs
-        executable(
+        program = executable(
             name,
             programs_helper_sources + sources,
             dependencies: dependencies,
             link_with: usrsctp,
             include_directories: include_dirs)
+        if name == 'test_getaddrs'
+            test('test_getaddrs', program)
+        endif
     endforeach
 endif

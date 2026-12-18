@@ -143,6 +143,7 @@ AC_ARG_ENABLE(programs,
                   [build example programs @<:@default=yes@:>@]),
     enable_programs=$enableval,enable_programs=yes)
 AM_CONDITIONAL([COND_PROGRAMS], [test "$enable_programs" = yes])
+AM_CONDITIONAL([COND_INET], [test "$enable_inet" = yes])
 
 AC_ARG_ENABLE(pkg-config,
   AS_HELP_STRING([--enable-pkg-config], [install the pkg-config metadata]),
