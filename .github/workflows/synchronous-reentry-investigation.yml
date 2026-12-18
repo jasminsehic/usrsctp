@@ -29,19 +29,19 @@ jobs:
             -Dsctp_build_fuzzer=OFF
       - name: Build synchronous re-entry reproducer
         run: cmake --build build-unlocked --target test_sync_conninput_reentrancy --parallel 2
-      - name: Trace deferred packet input sequence
+      - name: Capture stack if packet processing stalls
         run: |
           gdb -batch \
             -ex "set pagination off" \
-            -ex "break usrsctp_conninput" \
+            -ex "handle SIGALRM stop print nopass" \
+            -ex "break main" \
+            -ex "commands" \
+            -ex "silent" \
+            -ex "call alarm(5)" \
+            -ex "continue" \
+            -ex "end" \
             -ex "run" \
-            -ex "p sctp_conninput_get_state()->output_depth" \
-            -ex "continue" \
-            -ex "p sctp_conninput_get_state()->output_depth" \
-            -ex "bt 30" \
-            -ex "continue" \
-            -ex "p sctp_conninput_get_state()->output_depth" \
-            -ex "bt 30" \
+            -ex "thread apply all bt 40" \
             --args ./build-unlocked/programs/test_sync_conninput_reentrancy
       - name: Run synchronous re-entry reproducer
         run: |
