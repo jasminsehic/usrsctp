@@ -6779,6 +6779,15 @@ sctp_sorecvmsg(struct socket *so,
 		 */
 		held_length = SCTP_SBAVAIL(&so->so_rcv);
 		control->held_length = SCTP_SBAVAIL(&so->so_rcv);
+		/*
+		 * restart may wait in sbwait() for more data. Never sleep while
+		 * holding the read-queue lock: the input thread needs it to append
+		 * the remaining fragments that wake this receiver.
+		 */
+		if (hold_rlock) {
+			SCTP_INP_READ_UNLOCK(inp);
+			hold_rlock = 0;
+		}
 		goto restart;
 	}
 	/* Clear the held length since there is something to read */
