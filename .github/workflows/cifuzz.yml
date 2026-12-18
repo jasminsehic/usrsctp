@@ -127,7 +127,7 @@ jobs:
             -Dsctp_invariants=1 \
             -Dsctp_debug=1 \
             -Dsctp_werror=0
-          cmake --build build-fuzz --target fuzzer_connect_multi fuzzer_fragment fuzzer_listen --parallel 2
+          cmake --build build-fuzz --target fuzzer_connect_multi fuzzer_socket_options fuzzer_fragment fuzzer_listen --parallel 2
       - name: Audit committed source corpora
         shell: bash
         run: |
@@ -142,6 +142,20 @@ jobs:
             status=$?
             echo "Full corpus audit failed; last 100 log lines:"
             tail -n 100 fuzz-audit.log
+            exit "$status"
+          fi
+      - name: Audit socket-options corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p socket-options-audit-corpus
+          cp -a fuzzer/CORPUS_SOCKET_OPTIONS/. socket-options-audit-corpus/
+          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-fuzz/fuzzer/fuzzer_socket_options -max_total_time=600 socket-options-audit-corpus > socket-options-audit.log 2>&1; then
+            echo "Socket-options corpus audit completed successfully (600 seconds)."
+          else
+            status=$?
+            echo "Socket-options corpus audit failed; last 100 log lines:"
+            tail -n 100 socket-options-audit.log
             exit "$status"
           fi
       - name: Audit fragment and listen corpora
@@ -175,6 +189,12 @@ jobs:
           path: |
             audit-corpus/
             fuzz-audit.log
+            socket-options-audit-corpus/
+            socket-options-audit.log
+            fragment-audit-corpus/
+            fragment-audit.log
+            listen-audit-corpus/
+            listen-audit.log
             crash-*
             oom-*
             timeout-*
