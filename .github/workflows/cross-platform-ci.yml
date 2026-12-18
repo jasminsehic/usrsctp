@@ -661,103 +661,15 @@ jobs:
           -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
         scan-build --status-bugs cmake --build build-scan --parallel 2
 
-    - name: Run address getter regression test
-      if: ${{ matrix.config.sctp_inet == 'ON' }}
+    - name: Build, install and run CTest suite
       shell: bash
-      timeout-minutes: 2
-      run: |
-        cmake --build cmake_build --config ${{ matrix.config.cmake_build_type }} --target test_getaddrs --parallel 2
-        test_bin=$(find cmake_build -type f \
-          \( -name test_getaddrs -o -name test_getaddrs.exe \) -print -quit)
-        if [ -z "$test_bin" ]; then
-          echo "Required test executable not found: test_getaddrs" >&2
-          exit 1
-        fi
-        if [ "$RUNNER_OS" = "Windows" ]; then
-          powershell -NoProfile -ExecutionPolicy Bypass -File usrsctp_source/.github/scripts/run-with-timeout.ps1 -TimeoutSeconds 60 -Executable "$test_bin"
-        else
-          python3 -c 'import subprocess, sys; sys.exit(subprocess.run([sys.argv[1]], timeout=60).returncode)' "$test_bin"
-        fi
-
-    - name: Build, install and run smoke tests
-      shell: bash
-      timeout-minutes: 30
+      timeout-minutes: 45
       run: |
         cmake --build cmake_build \
               --parallel 2 \
               --config ${{ matrix.config.cmake_build_type }} \
               --target install \
               --clean-first
-
-        for test in ekr_loop ekr_loop_upcall; do
-          test_bin=$(find cmake_build -type f \
-            \( -name "$test" -o -name "$test.exe" \) -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: $test" >&2
-            exit 1
-          fi
-          echo "== START: $test_bin (timeout 300s) =="
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            powershell -NoProfile -ExecutionPolicy Bypass -File usrsctp_source/.github/scripts/run-with-timeout.ps1 -TimeoutSeconds 300 -Executable "$test_bin"
-          else
-            "$test_bin"
-          fi
-          echo "== END: $test_bin =="
-        done
-
-        if [ "$RUNNER_OS" != "Windows" ]; then
-          test_bin=$(find cmake_build -type f -name test_close_race -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: test_close_race" >&2
-            exit 1
-          fi
-          for mode in input timer listen; do
-            echo "== START: $test_bin 1000 $mode =="
-            "$test_bin" 1000 "$mode"
-            echo "== END: $test_bin 1000 $mode =="
-          done
-
-          for test in test_recv_callback_deadlock test_forward_tsn_callback_race; do
-            test_bin=$(find cmake_build -type f -name "$test" -print -quit)
-            if [ -z "$test_bin" ]; then
-              echo "Required test executable not found: $test" >&2
-              exit 1
-            fi
-            echo "== START: $test_bin =="
-            "$test_bin"
-            echo "== END: $test_bin =="
-          done
-
-          test_bin=$(find cmake_build -type f -name test_partial_delivery_race -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: test_partial_delivery_race" >&2
-            exit 1
-          fi
-          for mode in ordered unordered; do
-            echo "== START: $test_bin 2000 $mode =="
-            "$test_bin" 2000 "$mode"
-            echo "== END: $test_bin 2000 $mode =="
-          done
-          echo "== START: $test_bin 100 blocking (timeout 60s) =="
-          python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2], sys.argv[3]], timeout=int(sys.argv[4]), check=True)' "$test_bin" 100 blocking 60
-          echo "== END: $test_bin 100 blocking =="
-
-          test_bin=$(find cmake_build -type f -name test_callback_reentrancy -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: test_callback_reentrancy" >&2
-            exit 1
-          fi
-          callback_test_failed=0
-          for api in getsockopt get_events assoc_down; do
-            echo "== START: $test_bin $api (timeout 60s) =="
-            if python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2]], timeout=60, check=True)' "$test_bin" "$api"; then
-              echo "== END: $test_bin $api (passed) =="
-            else
-              echo "== END: $test_bin $api (failed) =="
-              callback_test_failed=1
-            fi
-          done
-          if [ "$callback_test_failed" -ne 0 ]; then
-            exit 1
-          fi
-        fi
+        ctest --test-dir cmake_build \
+              -C ${{ matrix.config.cmake_build_type }} \
+              --output-on-failure
