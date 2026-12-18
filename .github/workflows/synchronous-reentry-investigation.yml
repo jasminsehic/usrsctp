@@ -35,14 +35,14 @@ jobs:
             -ex "set pagination off" \
             -ex "break usrsctp_conninput" \
             -ex "run" \
-            -ex "p sctp_conninput_get_state()->output_depth" \
-            -ex "break sctp_conn_output_leave" \
-            -ex "continue" \
-            -ex "p sctp_conninput_get_state()->output_depth" \
             -ex "break sctp_conninput_drain" \
             -ex "continue" \
-            -ex "p sctp_conninput_get_state()->head" \
-            -ex "p sctp_conninput_get_state()->output_depth" \
+            -ex "break sctp_conninput_process" \
+            -ex "continue" \
+            -ex "break sctp_common_input_processing" \
+            -ex "continue" \
+            -ex "break sctp_conn_output_enter" \
+            -ex "continue" \
             -ex "bt 30" \
             --args ./build-unlocked/programs/test_sync_conninput_reentrancy
       - name: Run synchronous re-entry reproducer
