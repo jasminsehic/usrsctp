@@ -17,6 +17,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  oss-fuzz-build:
+    name: Fuzz - OSS-Fuzz build configuration
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out candidate source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check out OSS-Fuzz build infrastructure
+        run: |
+          git clone --depth 1 https://github.com/google/oss-fuzz.git "$RUNNER_TEMP/oss-fuzz"
+          cp fuzzer/oss-fuzz-build.sh "$RUNNER_TEMP/oss-fuzz/projects/usrsctp/build.sh"
+      - name: Install OSS-Fuzz helper dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oss-fuzz-venv"
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python -m pip install --upgrade pip
+          python -m pip install -r "$RUNNER_TEMP/oss-fuzz/infra/ci/requirements.txt"
+      - name: Build OSS-Fuzz project image and candidate fuzzers
+        run: |
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" build_image usrsctp
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" build_fuzzers --sanitizer address usrsctp "$GITHUB_WORKSPACE"
+      - name: Validate OSS-Fuzz fuzzers
+        run: |
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" check_build --sanitizer address usrsctp
+
   continuous-fuzzing:
     name: Fuzz - PR source smoke run
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' }}
