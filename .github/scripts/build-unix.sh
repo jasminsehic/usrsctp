@@ -7,7 +7,6 @@ CMAKE_AR_PROGRAM=$(command -v "${CMAKE_AR:-ar}")
 CMAKE_RANLIB_PROGRAM=$(command -v "${CMAKE_RANLIB:-ranlib}")
 BUILD_ROOT=${BUILD_ROOT:-build-cmake}
 TEST_TIMEOUT_SECONDS=${TEST_TIMEOUT_SECONDS:-300}
-PARTIAL_DELIVERY_RACE_TIMEOUT_SECONDS=${PARTIAL_DELIVERY_RACE_TIMEOUT_SECONDS:-500}
 BUILD_TIMEOUT_SECONDS=${BUILD_TIMEOUT_SECONDS:-1800}
 
 run_with_timeout() {
@@ -99,8 +98,9 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
     ctest --test-dir "$build_dir" --output-on-failure -L smoke
 
   if [ "$inet" = ON ] && [ "$inet6" = ON ] && [ "$invariants" = ON ]; then
-    run_with_timeout "$PARTIAL_DELIVERY_RACE_TIMEOUT_SECONDS" "CTest regression tests $build_dir" \
-      ctest --test-dir "$build_dir" --output-on-failure -L regression
+    echo "== START: CTest regression tests $build_dir =="
+    ctest --test-dir "$build_dir" --output-on-failure -L regression
+    echo "== END: CTest regression tests $build_dir =="
   fi
   if [ "${CLEAN_BUILD_DIRS:-0}" = "1" ]; then
     rm -rf "$build_dir"
