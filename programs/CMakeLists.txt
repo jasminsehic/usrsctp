@@ -146,7 +146,7 @@ endforeach ()
 
 if (sctp_inet)
 	add_test(NAME test_getaddrs COMMAND test_getaddrs)
-	set_tests_properties(test_getaddrs PROPERTIES LABELS "smoke" TIMEOUT 60)
+	set_tests_properties(test_getaddrs PROPERTIES LABELS "address" TIMEOUT 60)
 endif ()
 
 # Keep the CMake test suite as the canonical regression-test runner.
@@ -184,10 +184,13 @@ if (NOT WIN32)
 		test_close_race_listen
 		test_recv_callback_deadlock
 		test_forward_tsn_callback_race
+		PROPERTIES LABELS "regression" TIMEOUT 300)
+
+	set_tests_properties(
 		test_callback_reentrancy_getsockopt
 		test_callback_reentrancy_get_events
 		test_callback_reentrancy_assoc_down
-		PROPERTIES LABELS "regression" TIMEOUT 300)
+		PROPERTIES LABELS "regression" TIMEOUT 60)
 
 	set_tests_properties(
 		test_partial_delivery_race_ordered

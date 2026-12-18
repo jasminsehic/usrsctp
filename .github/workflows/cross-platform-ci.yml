@@ -351,8 +351,7 @@ jobs:
           cmake -S . -B build-msvc-x86 -A Win32 -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-msvc-x86 --config Debug --parallel 2
-          ./build-msvc-x86/programs/Debug/ekr_loop.exe
-          ./build-msvc-x86/programs/Debug/ekr_loop_upcall.exe
+          ctest --test-dir build-msvc-x86 -C Debug --output-on-failure
 
       - name: Configure NMake x64
         if: ${{ !cancelled() }}
@@ -421,8 +420,7 @@ jobs:
           cmake -S . -B build-mingw-x64 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-mingw-x64 --parallel 2
-          ./build-mingw-x64/programs/ekr_loop.exe
-          ./build-mingw-x64/programs/ekr_loop_upcall.exe
+          ctest --test-dir build-mingw-x64 --output-on-failure
 
       - name: Build MinGW CMake x86
         if: ${{ !cancelled() }}
@@ -436,8 +434,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-mingw-x86 --parallel 2
-          ./build-mingw-x86/programs/ekr_loop.exe
-          ./build-mingw-x86/programs/ekr_loop_upcall.exe
+          ctest --test-dir build-mingw-x86 --output-on-failure
 
   remote-lab-tests:
     name: FreeBSD - Remote test services (opt-in)
