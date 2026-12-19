@@ -58,18 +58,17 @@
 #define UIO_MAXIOV 1024
 #define ERESTART (-1)
 #endif
-
-#if !defined(__APPLE__) && !defined(__NetBSD__) && !defined(__OpenBSD__)
-enum	uio_rw { UIO_READ, UIO_WRITE };
+#if defined(__GNU__) && !defined(UIO_MAXIOV)
+#define UIO_MAXIOV 1024
 #endif
 
-#if !defined(__NetBSD__) && !defined(__OpenBSD__)
-/* Segment flag values. */
-enum uio_seg {
-	UIO_USERSPACE,		/* from user data space */
-	UIO_SYSSPACE		/* from system space */
+enum sctp_uio_rw { SCTP_UIO_READ, SCTP_UIO_WRITE };
+
+/* Segment flag values used by the userspace socket emulation. */
+enum sctp_uio_seg {
+	SCTP_UIO_USERSPACE,
+	SCTP_UIO_SYSSPACE
 };
-#endif
 
 struct proc {
 	int stub; /* struct proc is a dummy for __Userspace__ */
@@ -82,14 +81,15 @@ MALLOC_DECLARE(M_SONAME);
 /* __Userspace__ Are these all the fields we need?
  * Removing struct thread *uio_td;    owner field
 */
-struct uio {
-	struct	iovec *uio_iov;		/* scatter/gather list */
-	int		uio_iovcnt;		/* length of scatter/gather list */
-	off_t	uio_offset;		/* offset in target object */
-	ssize_t 	uio_resid;		/* remaining bytes to process */
-	enum	uio_seg uio_segflg;	/* address space */
-	enum	uio_rw uio_rw;		/* operation */
+struct sctp_uio {
+	struct iovec *sctp_uio_iov;		/* scatter/gather list */
+	int		sctp_uio_iovcnt;		/* length of scatter/gather list */
+	off_t	sctp_uio_offset;		/* offset in target object */
+	ssize_t 	sctp_uio_resid;		/* remaining bytes to process */
+	enum sctp_uio_seg sctp_uio_segflg;	/* address space */
+	enum sctp_uio_rw sctp_uio_rw;		/* operation */
 };
+typedef struct sctp_uio sctp_uio_t;
 
 
 /* __Userspace__ */
@@ -155,7 +155,7 @@ struct socket {
 	short	so_timeo;		/* (g) connection timeout */
 	userland_cond_t timeo_cond;      /* timeo_cond condition variable being used in wakeup */
 
-	u_short	so_error;		/* (f) error affecting connection */
+	int	so_error;		/* (f) error affecting connection */
 	struct	sigio *so_sigio;	/* [sg] information for async I/O or
 					   out of band data (SIGURG) */
 	u_long	so_oobmark;		/* (c) chars to oob mark */
@@ -484,7 +484,7 @@ extern int solisten(struct socket *so, int backlog);
 extern int  soreserve(struct socket *so, u_long sndcc, u_long rcvcc);
 extern void sowakeup(struct socket *so, struct sockbuf *sb);
 extern void wakeup(void *ident, struct socket *so); /*__Userspace__ */
-extern int uiomove(void *cp, int n, struct uio *uio);
+extern int uiomove(void *cp, int n, sctp_uio_t *uio);
 extern int sbwait(struct sockbuf *sb);
 extern int sodisconnect(struct socket *so);
 extern int soconnect(struct socket *so, struct sockaddr *nam);

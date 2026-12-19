@@ -43,6 +43,9 @@ case $host_os in
 darwin*)
   CFLAGS="$CFLAGS -std=c99 -Wno-deprecated-declarations -D__APPLE_USE_RFC_2292"
   ;;
+*qnx*)
+  CFLAGS="$CFLAGS -std=c99 -D_QNX_SOURCE"
+  ;;
 dragonfly*)
   CFLAGS="$CFLAGS -std=c99 -pthread"
   ;;
@@ -52,6 +55,10 @@ freebsd*)
     CFLAGS="$CFLAGS -Wno-unknown-warning-option"
     LDFLAGS="$LDFLAGS -Qunused-arguments"
   fi
+  ;;
+gnu*)
+  CFLAGS="$CFLAGS -pthread"
+  LDFLAGS="$LDFLAGS -pthread"
   ;;
 linux*)
   CFLAGS="$CFLAGS -std=c99 -pthread -D_GNU_SOURCE -Wno-address-of-packed-member"
@@ -63,7 +70,8 @@ openbsd*)
   CFLAGS="$CFLAGS -std=c99 -pthread"
   ;;
 solaris*)
-  CFLAGS="$CFLAGS -D_XPG4_2"
+  CFLAGS="$CFLAGS -pthread -D_XPG4_2 -D__EXTENSIONS__"
+  LDFLAGS="$LDFLAGS -pthread"
   ;;
 esac
 
@@ -148,7 +156,10 @@ AC_CHECK_FUNCS(socket, , AC_CHECK_LIB(socket, socket))
 AC_CHECK_FUNCS(inet_addr, , AC_CHECK_LIB(nsl, inet_addr))
 
 AC_CHECK_HEADERS(stdatomic.h)
-AC_CHECK_HEADERS(sys/queue.h)
+case $host_os in
+  *qnx*) ;;
+  *) AC_CHECK_HEADERS(sys/queue.h) ;;
+esac
 AC_CHECK_HEADERS(linux/if_addr.h, [], [], [#include <sys/socket.h>])
 AC_CHECK_HEADERS(linux/rtnetlink.h, [], [], [#include <sys/socket.h>])
 AC_CHECK_HEADERS(netinet/ip_icmp.h, [], [], [#include <netinet/ip.h>])
@@ -182,6 +193,8 @@ AC_CHECK_MEMBER(struct sockaddr_in6.sin6_len,
 
 x_save_CFLAGS="$CFLAGS"
 CFLAGS="$CFLAGS -I$srcdir"
+# Do not reuse a member result from a cache created for another target.
+unset ac_cv_member_struct_sockaddr_conn_sconn_len
 AC_CHECK_MEMBER(struct sockaddr_conn.sconn_len,
                 AC_DEFINE(HAVE_SCONN_LEN, 1, [Define this if your userland stack has sconn_len in sockaddr_conn struct.]),,
                 [#include "usrsctplib/usrsctp.h"])
