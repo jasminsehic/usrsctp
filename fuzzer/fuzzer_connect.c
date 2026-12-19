@@ -97,8 +97,10 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 static void
 handle_upcall(struct socket *sock, void *arg, int flgs)
 {
+	int events;
+
 	fuzzer_printf("handle_upcall()\n");
-	int events = usrsctp_get_events(sock);
+	events = usrsctp_get_events(sock);
 
 	while (events & SCTP_EVENT_READ) {
 		struct sctp_recvv_rn rn;
