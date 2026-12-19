@@ -34,6 +34,10 @@ EXTRA_DIST = \
     test_getaddrs.c \
     test_recv_callback_deadlock.c \
     test_forward_tsn_callback_race.c \
+    test_partial_delivery_race.c \
+    test_callback_reentrancy.c \
+    test_close_race.c \
+    test_sync_conninput_reentrancy.c \
     test_libmgmt.c \
     test_timer.c \
     tsctp.c \
@@ -126,3 +130,7 @@ http_client_upcall_SOURCES = programs_helper.c http_client_upcall.c
 http_client_upcall_LDADD = ../usrsctplib/libusrsctp.la
 st_client_SOURCES = programs_helper.c st_client.c
 st_client_LDADD = ../usrsctplib/libusrsctp.la
+
+if COND_INET
+TESTS = test_getaddrs
+endif

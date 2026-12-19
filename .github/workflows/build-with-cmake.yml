@@ -1,8 +1,8 @@
-name: CI
+name: Cross-platform CI
 
 on:
   push:
-    branches: [master, ci/buildbot-github-actions-v2, github-actions, ci/buildbot-validation, ci/qnx-hosted-qemu]
+    branches: [master, ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -29,13 +29,13 @@ jobs:
             debian: true
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and verify Debian 14 (Forky)
         if: ${{ matrix.debian }}
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config meson ninja-build
             ./bootstrap
             ./configure --prefix=/usr/local --enable-pkg-config
             make -j2
@@ -44,25 +44,32 @@ jobs:
             pkg-config --modversion usrsctp
             pkg-config --cflags usrsctp
             pkg-config --libs usrsctp
+            meson setup build-meson
+            meson compile -C build-meson
             sh .github/scripts/build-unix.sh make
           '
       - name: Install Ubuntu build and analysis dependencies
         if: ${{ !matrix.debian }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config meson ninja-build
       - name: Build with Autotools
         if: ${{ !matrix.debian }}
         env:
           AUTOTOOLS_ONLY: '1'
         run: sh .github/scripts/build-unix.sh make
+      - name: Build with Meson
+        if: ${{ !matrix.debian }}
+        run: |
+          meson setup build-meson
+          meson compile -C build-meson
   macos:
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: macOS - Autotools and CMake feature matrix
     runs-on: macos-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install macOS build dependencies
         run: brew install cmake autoconf automake libtool make
       - name: Autotools build
@@ -89,7 +96,7 @@ jobs:
             target: watchOS
             deployment: "6.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Configure Apple SDK build
         shell: bash
         run: |
@@ -103,12 +110,18 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
+    # The QNX setup requires the myQNX account credentials configured as
+    # repository or organization secrets; skip cleanly when they are unavailable.
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test on QNX 8.0
+        if: ${{ env.MYQNX_USER != '' && env.MYQNX_PASSWORD != '' }}
+        env:
+          MYQNX_USER: ${{ secrets.MYQNX_USER }}
+          MYQNX_PASSWORD: ${{ secrets.MYQNX_PASSWORD }}
         uses: big14way/setup-qnx@b0e7a08b64eb49509f5f0255f0de1f8833e2f43e
         with:
           myqnx-user: ${{ secrets.MYQNX_USER }}
@@ -130,10 +143,17 @@ jobs:
             ./test_recv_callback_deadlock
             ./test_forward_tsn_callback_race
             ./test_partial_delivery_race 100 unordered
+            ./test_partial_delivery_race 100 blocking
             ./test_callback_reentrancy getsockopt
             ./test_callback_reentrancy get_events
             ./test_callback_reentrancy assoc_down
             ./test_close_race 100 input
+      - name: Skip QNX build when myQNX credentials are unavailable
+        if: ${{ env.MYQNX_USER == '' || env.MYQNX_PASSWORD == '' }}
+        env:
+          MYQNX_USER: ${{ secrets.MYQNX_USER }}
+          MYQNX_PASSWORD: ${{ secrets.MYQNX_PASSWORD }}
+        run: echo "Skipping QNX build because MYQNX_USER and/or MYQNX_PASSWORD are not configured."
 
   freebsd:
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
@@ -141,9 +161,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test on NetBSD on FreeBSD
-        uses: vmactions/freebsd-vm@v1
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
         with:
           release: "15"
           cpu: 2
@@ -160,15 +180,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test
-        uses: vmactions/netbsd-vm@v1
+        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d
         with:
           release: "10"
           cpu: 2
           cache-after-prepare: true
+          sync: scp
           prepare: |
-            /usr/sbin/pkg_add cmake gmake autoconf automake libtool
+            set -ex
+            export PATH="/usr/pkg/bin:/usr/pkg/sbin${PATH:+:${PATH}}"
+            export PKG_PATH="https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/x86_64/10.0_2026Q2/All/"
+            /usr/sbin/pkg_add -u cmake gmake autoconf automake libtool
           run: |
             set -eux
             ulimit -c unlimited
@@ -181,9 +205,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test
-        uses: vmactions/openbsd-vm@v1
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3
         with:
           release: "7.8"
           cpu: 2
@@ -204,9 +228,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test
-        uses: vmactions/dragonflybsd-vm@v1
+        uses: vmactions/dragonflybsd-vm@84881684c8771163f1dd37820a358aa3cd8bc2f2
         with:
           release: "6"
           cpu: 2
@@ -240,9 +264,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test on 32-bit Raspberry Pi OS
-        uses: pguyot/arm-runner-action@v2
+        uses: pguyot/arm-runner-action@e1773de1ed6eb61848f5693de824d836f0b0ea25
         with:
           base_image: raspios_lite:latest
           cpu: cortex-a7
@@ -256,11 +280,11 @@ jobs:
 
   openindiana:
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
-    name: Solaris / OpenIndiana - Autotools and CMake feature matrix
+    name: OpenIndiana - Autotools and CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build and test on OpenIndiana
         uses: vmactions/openindiana-vm@b0669479e0325a25198dc7ed2a4b6089e98f91b3
         with:
@@ -273,17 +297,64 @@ jobs:
             set -eux
             sh .github/scripts/build-unix.sh gmake
 
+  gnu-hurd:
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
+    name: GNU Hurd - Autotools and CMake feature matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build and test on GNU Hurd
+        uses: vmactions/hurd-vm@430b769cb10d4019d62abb78fa4c48d29ef51765
+        with:
+          release: "2025"
+          arch: x86_64
+          mem: 4096
+          cpu: 1
+          sync: rsync
+          cache-after-prepare: true
+          prepare: |
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config gdb
+          run: |
+            set -eux
+            ulimit -c unlimited
+            collect_ekr_loop_diagnostics() {
+              status=$?
+              trap - EXIT
+              if [ "$status" -ne 0 ]; then
+                echo "GNU Hurd test failed; searching for core dumps"
+                find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \) -print
+                core_found=0
+                for core in $(find . -type f \( -name core -o -name 'core.*' -o -name '*.core' \)); do
+                  core_found=1
+                  echo "===== GNU Hurd GDB backtrace: $core ====="
+                  gdb -batch "$PWD/build-cmake-ON-ON-ON/programs/ekr_loop" -c "$core" \
+                    -ex 'set pagination off' -ex 'info threads' -ex 'thread apply all bt full' || true
+                done
+                if [ "$core_found" -eq 0 ]; then
+                  echo "No core file found; rerunning ekr_loop under GDB to capture the abort backtrace"
+                  gdb -batch "$PWD/build-cmake-ON-ON-ON/programs/ekr_loop" \
+                    -ex 'set pagination off' -ex 'handle SIGABRT stop print nopass' \
+                    -ex run -ex 'info threads' -ex 'thread apply all bt full' || true
+                fi
+              fi
+              exit "$status"
+            }
+            trap collect_ekr_loop_diagnostics EXIT
+            CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
+
   windows:
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: Windows - MSVC, NMake and MinGW (x86/x64)
     runs-on: windows-2022
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Configure MSVC x86
         if: ${{ !cancelled() }}
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x86
       - name: Build MSVC CMake x86
@@ -293,12 +364,11 @@ jobs:
           cmake -S . -B build-msvc-x86 -A Win32 -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-msvc-x86 --config Debug --parallel 2
-          ./build-msvc-x86/programs/Debug/ekr_loop.exe
-          ./build-msvc-x86/programs/Debug/ekr_loop_upcall.exe
+          ctest --test-dir build-msvc-x86 -C Debug --output-on-failure
 
       - name: Configure NMake x64
         if: ${{ !cancelled() }}
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
       - name: Build NMake x64
@@ -318,7 +388,7 @@ jobs:
 
       - name: Configure NMake x86
         if: ${{ !cancelled() }}
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x86
       - name: Clean NMake x64 outputs
@@ -351,7 +421,7 @@ jobs:
 
       - name: Setup MinGW toolchains
         if: ${{ !cancelled() }}
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
         with:
           msystem: MINGW64
           update: true
@@ -363,8 +433,7 @@ jobs:
           cmake -S . -B build-mingw-x64 -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-mingw-x64 --parallel 2
-          ./build-mingw-x64/programs/ekr_loop.exe
-          ./build-mingw-x64/programs/ekr_loop_upcall.exe
+          ctest --test-dir build-mingw-x64 --output-on-failure
 
       - name: Build MinGW CMake x86
         if: ${{ !cancelled() }}
@@ -378,8 +447,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-mingw-x86 --parallel 2
-          ./build-mingw-x86/programs/ekr_loop.exe
-          ./build-mingw-x86/programs/ekr_loop_upcall.exe
+          ctest --test-dir build-mingw-x86 --output-on-failure
 
   remote-lab-tests:
     name: FreeBSD - Remote test services (opt-in)
@@ -387,9 +455,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Test against remote SCTP lab services
-        uses: vmactions/freebsd-vm@v1
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
         env:
           SCTP_TEST_IPV4: ${{ vars.SCTP_TEST_IPV4 || '10.0.11.80' }}
           SCTP_TEST_IPV6: ${{ vars.SCTP_TEST_IPV6 || '2003:a:e03:d411::80' }}
@@ -430,7 +498,7 @@ jobs:
             done
 
   build:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-validation' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' || github.ref == 'refs/heads/github-actions' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -515,7 +583,7 @@ jobs:
     timeout-minutes: 90
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         path: 'usrsctp_source'
 
@@ -597,7 +665,7 @@ jobs:
 
     - name: Upload CPP-Check report
       if: ${{ matrix.platform == 'ubuntu-latest' && matrix.config.name == 'Debug - IPv4 + IPv6 - invariants enabled' && !cancelled() && hashFiles('cppcheck-report.txt') != '' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: cppcheck-report
         path: cppcheck-report.txt
@@ -610,82 +678,15 @@ jobs:
           -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
         scan-build --status-bugs cmake --build build-scan --parallel 2
 
-    - name: Build, install and run smoke tests
+    - name: Build, install and run CTest suite
       shell: bash
-      timeout-minutes: 30
+      timeout-minutes: 45
       run: |
         cmake --build cmake_build \
               --parallel 2 \
               --config ${{ matrix.config.cmake_build_type }} \
               --target install \
               --clean-first
-
-        for test in ekr_loop ekr_loop_upcall; do
-          test_bin=$(find cmake_build -type f \
-            \( -name "$test" -o -name "$test.exe" \) -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: $test" >&2
-            exit 1
-          fi
-          echo "== START: $test_bin (timeout 300s) =="
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            powershell -NoProfile -ExecutionPolicy Bypass -File usrsctp_source/.github/scripts/run-with-timeout.ps1 -TimeoutSeconds 300 -Executable "$test_bin"
-          else
-            "$test_bin"
-          fi
-          echo "== END: $test_bin =="
-        done
-
-        if [ "$RUNNER_OS" != "Windows" ]; then
-          test_bin=$(find cmake_build -type f -name test_close_race -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: test_close_race" >&2
-            exit 1
-          fi
-          for mode in input timer listen; do
-            echo "== START: $test_bin 1000 $mode =="
-            "$test_bin" 1000 "$mode"
-            echo "== END: $test_bin 1000 $mode =="
-          done
-
-          for test in test_recv_callback_deadlock test_forward_tsn_callback_race; do
-            test_bin=$(find cmake_build -type f -name "$test" -print -quit)
-            if [ -z "$test_bin" ]; then
-              echo "Required test executable not found: $test" >&2
-              exit 1
-            fi
-            echo "== START: $test_bin =="
-            "$test_bin"
-            echo "== END: $test_bin =="
-          done
-
-          test_bin=$(find cmake_build -type f -name test_partial_delivery_race -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: test_partial_delivery_race" >&2
-            exit 1
-          fi
-          for mode in ordered unordered; do
-            echo "== START: $test_bin 2000 $mode =="
-            "$test_bin" 2000 "$mode"
-            echo "== END: $test_bin 2000 $mode =="
-          done
-
-          test_bin=$(find cmake_build -type f -name test_callback_reentrancy -print -quit)
-          if [ -z "$test_bin" ]; then
-            echo "Required test executable not found: test_callback_reentrancy" >&2
-            exit 1
-          fi
-          callback_test_failed=0
-          for api in getsockopt get_events assoc_down; do
-            echo "== START: $test_bin $api (timeout 60s) =="
-            if python3 -c 'import subprocess,sys; subprocess.run([sys.argv[1], sys.argv[2]], timeout=60, check=True)' "$test_bin" "$api"; then
-              echo "== END: $test_bin $api (passed) =="
-            else
-              echo "== END: $test_bin $api (failed) =="
-              callback_test_failed=1
-            fi
-          done
-          if [ "$callback_test_failed" -ne 0 ]; then
-            exit 1
-          fi
-        fi
+        ctest --test-dir cmake_build \
+              -C ${{ matrix.config.cmake_build_type }} \
+              --output-on-failure

@@ -56,6 +56,10 @@ freebsd*)
     LDFLAGS="$LDFLAGS -Qunused-arguments"
   fi
   ;;
+gnu*)
+  CFLAGS="$CFLAGS -pthread"
+  LDFLAGS="$LDFLAGS -pthread"
+  ;;
 linux*)
   CFLAGS="$CFLAGS -std=c99 -pthread -D_GNU_SOURCE -Wno-address-of-packed-member"
   ;;
@@ -66,7 +70,8 @@ openbsd*)
   CFLAGS="$CFLAGS -std=c99 -pthread"
   ;;
 solaris*)
-  CFLAGS="$CFLAGS -D_XPG4_2"
+  CFLAGS="$CFLAGS -pthread -D_XPG4_2 -D__EXTENSIONS__"
+  LDFLAGS="$LDFLAGS -pthread"
   ;;
 esac
 
@@ -138,6 +143,7 @@ AC_ARG_ENABLE(programs,
                   [build example programs @<:@default=yes@:>@]),
     enable_programs=$enableval,enable_programs=yes)
 AM_CONDITIONAL([COND_PROGRAMS], [test "$enable_programs" = yes])
+AM_CONDITIONAL([COND_INET], [test "$enable_inet" = yes])
 
 AC_ARG_ENABLE(pkg-config,
   AS_HELP_STRING([--enable-pkg-config], [install the pkg-config metadata]),
@@ -188,6 +194,8 @@ AC_CHECK_MEMBER(struct sockaddr_in6.sin6_len,
 
 x_save_CFLAGS="$CFLAGS"
 CFLAGS="$CFLAGS -I$srcdir"
+# Do not reuse a member result from a cache created for another target.
+unset ac_cv_member_struct_sockaddr_conn_sconn_len
 AC_CHECK_MEMBER(struct sockaddr_conn.sconn_len,
                 AC_DEFINE(HAVE_SCONN_LEN, 1, [Define this if your userland stack has sconn_len in sockaddr_conn struct.]),,
                 [#include "usrsctplib/usrsctp.h"])

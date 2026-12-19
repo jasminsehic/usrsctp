@@ -92,6 +92,7 @@ struct endpoint {
 static struct endpoint endpoint_a, endpoint_b;
 static atomic_int stop;
 static unsigned int messages = 20000;
+static int blocking_receive;
 
 /* Each endpoint uses its own address for both ends, so addr is the sender */
 static int
@@ -165,6 +166,8 @@ open_socket(struct endpoint *ep)
 		perror("usrsctp_socket");
 		exit(EXIT_FAILURE);
 	}
+	/* Keep connection setup non-blocking; packet delivery starts after both
+	 * endpoints have connected. The blocking mode applies only to receive. */
 	usrsctp_set_non_blocking(sock, 1);
 	/* The input thread is stopped before the sockets are closed: abort instead of shutting down */
 	linger.l_onoff = 1;
@@ -306,7 +309,7 @@ send_messages(int unordered)
 static void
 usage(const char *name)
 {
-	fprintf(stderr, "Usage: %s [messages (1 to %d)] [ordered|unordered]\n", name, MAX_MESSAGES);
+	fprintf(stderr, "Usage: %s [messages (1 to %d)] [ordered|unordered|blocking]\n", name, MAX_MESSAGES);
 	exit(EXIT_FAILURE);
 }
 
@@ -335,6 +338,8 @@ main(int argc, char *argv[])
 		mode_name = argv[2];
 		if (strcmp(mode_name, "unordered") == 0) {
 			unordered = 1;
+		} else if (strcmp(mode_name, "blocking") == 0) {
+			blocking_receive = 1;
 		} else if (strcmp(mode_name, "ordered") != 0) {
 			usage(argv[0]);
 		}
@@ -370,6 +375,11 @@ main(int argc, char *argv[])
 	}
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
 		fprintf(stderr, "Association not established\n");
+		return (EXIT_FAILURE);
+	}
+
+	if (blocking_receive && usrsctp_set_non_blocking(endpoint_b.sock, 0) < 0) {
+		perror("usrsctp_set_non_blocking");
 		return (EXIT_FAILURE);
 	}
 

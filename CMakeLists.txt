@@ -36,6 +36,15 @@ if (CMAKE_SYSTEM_NAME STREQUAL "QNX")
 	add_definitions(-D_QNX_SOURCE)
 endif ()
 
+if (CMAKE_SYSTEM_NAME MATCHES "SunOS|OpenIndiana")
+	add_definitions(-D_XPG4_2 -D__EXTENSIONS__)
+	if (CMAKE_C_COMPILER_ID STREQUAL "SunPro")
+		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -mt")
+	else ()
+		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -pthread")
+	endif ()
+endif ()
+
 # Match the RFC 2292 IPv6 socket API used by the Autotools build on Apple.
 if (APPLE)
 	add_definitions(-D__APPLE_USE_RFC_2292)
@@ -61,6 +70,11 @@ include(CheckCCompilerFlag)
 option(sctp_invariants "Add runtime checks" 0)
 if (sctp_invariants)
 	add_definitions(-DINVARIANTS)
+endif ()
+
+option(sctp_process_level_locks "Enable process-level SCTP locks" 0)
+if (sctp_process_level_locks)
+	add_definitions(-DSCTP_PROCESS_LEVEL_LOCKS)
 endif ()
 
 option(sctp_debug "Provide debug information" 1)
@@ -171,6 +185,9 @@ if (have_sin6_len)
 	add_definitions(-DHAVE_SIN6_LEN)
 endif ()
 
+# Recheck the actual public struct definition on every configure, rather than
+# reusing a result cached for a different target or compiler environment.
+unset(have_sconn_len CACHE)
 check_struct_has_member("struct sockaddr_conn" "sconn_len" "usrsctp.h" have_sconn_len)
 if (have_sconn_len)
 	message(STATUS "HAVE_SCONN_LEN")
@@ -221,7 +238,15 @@ if (C_COMPILER_IS_MSVC_LIKE)
 	endif ()
 # SETTINGS FOR UNIX COMPILER
 elseif (CMAKE_C_COMPILER_ID MATCHES "Clang" OR CMAKE_C_COMPILER_ID MATCHES "AppleClang" OR CMAKE_C_COMPILER_ID MATCHES "GNU")
-	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c99 -pedantic -Wall -Wextra")
+	if (CMAKE_SYSTEM_NAME STREQUAL "GNU")
+		# GNU Hurd uses the Hurd Thread Library; -pthread must be present
+		# for both compilation (_REENTRANT) and linking.
+		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -pthread -std=gnu99 -pedantic -Wall -Wextra")
+		set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -pthread")
+		set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -pthread")
+	else ()
+		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c99 -pedantic -Wall -Wextra")
+	endif ()
 
 	check_c_compiler_flag(-Wfloat-equal has_wfloat_equal)
 	if (has_wfloat_equal)
@@ -297,6 +322,7 @@ message(STATUS "Compiler flags (CMAKE_C_FLAGS): ${CMAKE_C_FLAGS}")
 add_subdirectory(usrsctplib)
 
 if (sctp_build_programs)
+	enable_testing()
 	add_subdirectory(programs)
 endif ()
 

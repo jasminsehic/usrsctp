@@ -5052,7 +5052,13 @@ sctp_lowlevel_chunk_output(struct sctp_inpcb *inp,
 		/* Don't alloc/free for each packet */
 		if ((buffer = malloc(packet_length)) != NULL) {
 			m_copydata(m, 0, packet_length, buffer);
+#if defined(__Userspace__)
+			sctp_conn_output_enter();
+#endif
 			ret = SCTP_BASE_VAR(conn_output)(sconn->sconn_addr, buffer, packet_length, tos_value, nofragment_flag);
+#if defined(__Userspace__)
+			sctp_conn_output_leave();
+#endif
 			free(buffer);
 		} else {
 			ret = ENOMEM;
@@ -10391,6 +10397,8 @@ sctp_chunk_retransmission(struct sctp_inpcb *inp,
 					continue;
 				}
 				if (fwd->data == NULL) {
+					SCTP_PRINTF("TSN:%x fwd->snd_count:%d fwd->sent:%d can't retran - no data\\n",
+					            fwd->rec.data.tsn, fwd->snd_count, fwd->sent);
 					continue;
 				}
 				if (data_auth_reqd && (auth == NULL)) {
@@ -12100,7 +12108,13 @@ sctp_send_resp_msg(struct sockaddr *src, struct sockaddr *dst,
 		/* Don't alloc/free for each packet */
 		if ((buffer = malloc(len)) != NULL) {
 			m_copydata(o_pak, 0, len, buffer);
+#if defined(__Userspace__)
+			sctp_conn_output_enter();
+#endif
 			ret = SCTP_BASE_VAR(conn_output)(sconn->sconn_addr, buffer, len, 0, 0);
+#if defined(__Userspace__)
+			sctp_conn_output_leave();
+#endif
 			free(buffer);
 		} else {
 			ret = ENOMEM;
