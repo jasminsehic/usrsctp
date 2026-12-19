@@ -1287,11 +1287,6 @@ main(int argc, char *argv[])
 
 \end{verbatim}
 \section{Release-candidate build and compatibility notes}
-The release candidate is built with CMake, Autotools, and Meson. CMake/CTest is the primary registered regression-test path; the other build systems are built in CI but do not currently register the same complete regression suite. Windows CI covers MSVC, NMake, and MinGW builds. QNX 8.0 is built in a hosted QEMU environment, while iOS, tvOS, and watchOS SDK targets are compile-tested. The platform matrix and its limitations are recorded in \url{PLATFORMS.md} in the source repository.
-
-The public \texttt{struct sockaddr\_conn} layout is platform-dependent. On QNX and GNU Hurd it includes an \texttt{sconn\_len} byte. Applications that embed this structure or depend on its binary layout must be rebuilt against matching headers and library. It is not a cross-platform wire format.
-
-The public header also exposes \texttt{SCTP\_INTERLEAVING\_SUPPORTED} for applications using the I-DATA interleaving option. Consult \texttt{usrsctplib/usrsctp.h} for the current public declarations.
 
 \bibliographystyle{plain}
 %

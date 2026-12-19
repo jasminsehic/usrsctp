@@ -776,12 +776,3 @@ M. Tüxen and R. Stewart</br>
 M. Tüxen, I. Rüngeler, and R. Stewart:</br>
 `SACK-IMMEDIATELY Extension for the Stream Control Transmission Protocol`</br>
 [RFC 7053](https://www.rfc-editor.org/rfc/rfc7053), November 2013.
-
-
-## Release-candidate build and compatibility notes
-
-The release-candidate build is exercised with CMake, Autotools, and Meson. CMake/CTest is the canonical registered regression-test path; Autotools and Meson are also built in CI, but do not currently register the same complete regression suite. Windows CI covers MSVC, NMake, and MinGW builds; QNX 8.0 is built in a hosted QEMU environment; Apple iOS, tvOS, and watchOS SDK targets are compile-tested. See [PLATFORMS.md](PLATFORMS.md) for the exact coverage and limitations.
-
-The public `struct sockaddr_conn` layout is platform-dependent. On QNX and GNU Hurd it includes an `sconn_len` byte. Applications that embed this structure or depend on its binary layout must be rebuilt against matching headers and library. It is not a cross-platform wire format.
-
-The release candidate also adds the public `SCTP_INTERLEAVING_SUPPORTED` definition for applications using the I-DATA interleaving option. See the public header `usrsctplib/usrsctp.h` for the current declarations.
