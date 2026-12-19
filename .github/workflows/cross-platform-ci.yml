@@ -178,6 +178,17 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
+            set -eu
+            pkg_path=$(sed -n 's/^PKG_PATH=//p' /etc/pkg_install.conf)
+            if [ -z "$pkg_path" ]; then
+              echo "::error::NetBSD PKG_PATH is not configured"
+              exit 1
+            fi
+            first_repo=${pkg_path%%;*}
+            if ! ftp -o /dev/null -q 15 "$first_repo/" >/dev/null 2>&1; then
+              echo "::error::NetBSD package repository is unreachable: $first_repo"
+              exit 1
+            fi
             /usr/sbin/pkg_add cmake gmake autoconf automake libtool
           run: |
             set -eux
