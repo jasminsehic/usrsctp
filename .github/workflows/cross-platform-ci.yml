@@ -177,8 +177,12 @@ jobs:
           release: "10"
           cpu: 2
           cache-after-prepare: true
+          sync: scp
           prepare: |
-            /usr/sbin/pkg_add cmake gmake autoconf automake libtool
+            set -ex
+            export PATH="/usr/pkg/bin:/usr/pkg/sbin${PATH:+:${PATH}}"
+            export PKG_PATH="https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/x86_64/10.0_2026Q2/All/"
+            /usr/sbin/pkg_add -u cmake gmake autoconf automake libtool
           run: |
             set -eux
             ulimit -c unlimited
