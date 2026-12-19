@@ -164,6 +164,25 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 		if (stcb->recv_callback_head == NULL) {
 			stcb->recv_callback_tail = NULL;
 		}
+		/*
+		 * Serialize callback start with close. Events queued before close
+		 * must not be delivered after close has been requested. Taking the
+		 * socket lock here uses the same TCB-before-socket order as
+		 * sctp_queue_recv_callback().
+		 */
+		SOCK_LOCK(event->so);
+		if (atomic_fetchadd_int(&stcb->recv_callback_inp->recv_callback_closing, 0) != 0) {
+			SOCK_UNLOCK(event->so);
+			SCTP_TCB_UNLOCK(stcb);
+			free(event->buffer);
+			ACCEPT_LOCK();
+			SOCK_LOCK(event->so);
+			sorele(event->so);
+			free(event);
+			SCTP_TCB_LOCK(stcb);
+			continue;
+		}
+		SOCK_UNLOCK(event->so);
 		SCTP_TCB_UNLOCK(stcb);
 
 		/* No SCTP locks are held while application code runs. */
@@ -2507,6 +2526,9 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 	struct sctp_timer *tmr;
 	uint32_t to_ticks;
 	uint32_t rndval, jitter;
+#if defined(__Userspace__)
+	uint32_t start_ticks;
+#endif
 
 	KASSERT(stcb == NULL || stcb->sctp_ep == inp,
 	        ("sctp_timer_start of type %d: inp = %p, stcb->sctp_ep %p",
@@ -2874,6 +2896,22 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 	}
 	KASSERT(tmr != NULL, ("tmr is NULL for timer type %d", t_type));
 	KASSERT(to_ticks > 0, ("to_ticks == 0 for timer type %d", t_type));
+#if defined(__Userspace__)
+	/*
+	 * Keep the pending check, timer metadata update, and queue insertion
+	 * under the timer queue lock. The unlocked pending check races with
+	 * sctp_handle_tick(), which clears CALLOUT_PENDING under this lock.
+	 */
+	start_ticks = sctp_get_tick_count();
+	SCTP_TIMERQ_LOCK();
+	if (SCTP_OS_TIMER_PENDING(&tmr->timer)) {
+		SCTP_TIMERQ_UNLOCK();
+		SCTPDBG(SCTP_DEBUG_TIMER2,
+		        "Timer type %d already running: inp=%p, stcb=%p, net=%p.\n",
+		         t_type, inp, stcb, net);
+		return;
+	}
+#else
 	if (SCTP_OS_TIMER_PENDING(&tmr->timer)) {
 		/*
 		 * We do NOT allow you to have it already running. If it is,
@@ -2884,6 +2922,7 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 		         t_type, inp, stcb, net);
 		return;
 	}
+#endif
 	/* At this point we can proceed. */
 	if (t_type == SCTP_TIMER_TYPE_SEND) {
 		stcb->asoc.num_send_timers_up++;
@@ -2902,6 +2941,28 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 	tmr->vnet = (void *)curvnet;
 #endif
+#if defined(__Userspace__)
+	tmr->ticks = start_ticks;
+	sctp_os_timer_start_locked(&tmr->timer, to_ticks, sctp_timeout_handler, tmr);
+	SCTP_TIMER_TRACE_LOG("start-scheduled", tmr);
+	SCTPDBG(SCTP_DEBUG_TIMER2,
+	        "Timer type %d started: ticks=%u, inp=%p, stcb=%p, net=%p.\n",
+	         t_type, to_ticks, inp, stcb, net);
+	/*
+	 * The pending check and insertion are atomic under the timer queue
+	 * lock, so this is necessarily a newly scheduled callout.
+	 */
+	if (tmr->ep != NULL) {
+		SCTP_INP_INCR_REF(inp);
+	}
+	if (tmr->tcb != NULL) {
+		atomic_add_int(&stcb->asoc.refcnt, 1);
+	}
+	if (tmr->net != NULL) {
+		atomic_add_int(&net->ref_count, 1);
+	}
+	SCTP_TIMERQ_UNLOCK();
+#else
 	tmr->ticks = sctp_get_tick_count();
 	if (SCTP_OS_TIMER_START(&tmr->timer, to_ticks, sctp_timeout_handler, tmr) == 0) {
 		SCTP_TIMER_TRACE_LOG("start-scheduled", tmr);
@@ -2931,6 +2992,7 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 		        "Timer type %d restarted: ticks=%u, inp=%p, stcb=%p, net=%p.\n",
 		         t_type, to_ticks, inp, stcb, net);
 	}
+#endif
 	return;
 }
 
