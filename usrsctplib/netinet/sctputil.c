@@ -1884,12 +1884,9 @@ sctp_timeout_handler(void *t)
 
 #if defined(__Userspace__)
 	if ((stcb != NULL) &&
-	    ((stcb->sctp_ep->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE) == 0) &&
-	    (stcb->sctp_socket != NULL)) {
+	    (stcb->sctp_socket != NULL) &&
+	    sotryref(stcb->sctp_socket)) {
 		upcall_socket = stcb->sctp_socket;
-		SOCK_LOCK(upcall_socket);
-		soref(upcall_socket);
-		SOCK_UNLOCK(upcall_socket);
 	}
 #endif
 	/* call the handler for the appropriate timer type */
@@ -5607,12 +5604,6 @@ sctp_release_pr_sctp_chunk(struct sctp_tcb *stcb, struct sctp_tmit_chunk *tp1,
 				sctp_flight_size_decrease(tp1);
 				sctp_total_flight_decrease(stcb, tp1);
 			}
-			/*
-			 * Mark it abandoned before notifying: the notification
-			 * steals tp1->data and the receive callback drops the
-			 * TCB lock, so another thread must not retransmit it.
-			 */
-			tp1->sent = SCTP_FORWARD_TSN_SKIP;
 			sctp_free_bufspace(stcb, &stcb->asoc, tp1, 1);
 			stcb->asoc.peers_rwnd += tp1->send_size;
 			stcb->asoc.peers_rwnd += SCTP_BASE_SYSCTL(sctp_peer_chunk_oh);
