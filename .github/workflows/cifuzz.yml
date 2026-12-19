@@ -2,7 +2,7 @@ name: CIFuzz
 
 on:
   push:
-    branches: [master, github-actions, ci/buildbot-github-actions-v2 ]
+    branches: [master, ci/buildbot-github-actions-v2]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -17,6 +17,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  oss-fuzz-build:
+    name: Fuzz - OSS-Fuzz build configuration
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/ci/buildbot-github-actions-v2') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out candidate source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check out OSS-Fuzz build infrastructure
+        run: |
+          git clone --depth 1 https://github.com/google/oss-fuzz.git "$RUNNER_TEMP/oss-fuzz"
+          cp fuzzer/oss-fuzz-build.sh "$RUNNER_TEMP/oss-fuzz/projects/usrsctp/build.sh"
+      - name: Install OSS-Fuzz helper dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oss-fuzz-venv"
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python -m pip install --upgrade pip
+          python -m pip install -r "$RUNNER_TEMP/oss-fuzz/infra/ci/requirements.txt"
+      - name: Build OSS-Fuzz project image and candidate fuzzers
+        run: |
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" build_image usrsctp
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" build_fuzzers --sanitizer address usrsctp "$GITHUB_WORKSPACE"
+      - name: Validate OSS-Fuzz fuzzers
+        run: |
+          . "$RUNNER_TEMP/oss-fuzz-venv/bin/activate"
+          python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" check_build --sanitizer address usrsctp
+
   continuous-fuzzing:
     name: Fuzz - PR source smoke run
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/buildbot-github-actions-v2' }}
@@ -24,7 +52,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
       - name: Build candidate AddressSanitizer fuzzer
@@ -44,7 +72,7 @@ jobs:
           set -euo pipefail
           mkdir -p socket-options-corpus
           cp -a fuzzer/CORPUS_SOCKET_OPTIONS/. socket-options-corpus/
-          export ASAN_OPTIONS=abort_on_error=1:detect_leaks=0
+          export ASAN_OPTIONS=abort_on_error=1
           if ./build-fuzz/fuzzer/fuzzer_socket_options -max_total_time=60 socket-options-corpus > socket-options-fuzz.log 2>&1; then
             echo "Socket-options smoke fuzzing completed successfully (60 seconds)."
           else
@@ -59,7 +87,7 @@ jobs:
           mkdir -p smoke-corpus
           cp -a fuzzer/CORPUS_CONNECT/. smoke-corpus/
           cp -a tests/fuzz-corpus/fuzzer_connect/. smoke-corpus/
-          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 \
+          if ASAN_OPTIONS=abort_on_error=1 \
             ./build-fuzz/fuzzer/fuzzer_connect_multi -max_total_time=120 smoke-corpus > fuzz-smoke.log 2>&1; then
             echo "Smoke fuzzing completed successfully (120 seconds)."
           else
@@ -74,7 +102,7 @@ jobs:
           set -euo pipefail
           mkdir -p fragment-corpus
           cp -a fuzzer/CORPUS_FRAGMENT/. fragment-corpus/
-          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-fuzz/fuzzer/fuzzer_fragment -max_total_time=60 -dict=fuzzer/fuzzer_fragment.dict fragment-corpus > fragment-fuzz.log 2>&1; then
+          if ASAN_OPTIONS=abort_on_error=1 ./build-fuzz/fuzzer/fuzzer_fragment -max_total_time=60 -dict=fuzzer/fuzzer_fragment.dict fragment-corpus > fragment-fuzz.log 2>&1; then
             echo "Fragment smoke fuzzing completed successfully (60 seconds)."
           else
             status=$?
@@ -87,7 +115,7 @@ jobs:
           set -euo pipefail
           mkdir -p listen-corpus
           cp -a fuzzer/CORPUS_LISTEN/. listen-corpus/
-          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-fuzz/fuzzer/fuzzer_listen -max_total_time=60 listen-corpus > listen-fuzz.log 2>&1; then
+          if ASAN_OPTIONS=abort_on_error=1 ./build-fuzz/fuzzer/fuzzer_listen -max_total_time=60 listen-corpus > listen-fuzz.log 2>&1; then
             echo "Listen smoke fuzzing completed successfully (60 seconds)."
           else
             status=$?
@@ -96,7 +124,7 @@ jobs:
           fi
       - name: Upload smoke crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cifuzz-crashes
           path: |
@@ -114,7 +142,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
       - name: Build candidate AddressSanitizer fuzzer
@@ -135,7 +163,7 @@ jobs:
           mkdir -p audit-corpus
           cp -a fuzzer/CORPUS_CONNECT/. audit-corpus/
           cp -a tests/fuzz-corpus/fuzzer_connect/. audit-corpus/
-          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 \
+          if ASAN_OPTIONS=abort_on_error=1 \
             ./build-fuzz/fuzzer/fuzzer_connect_multi -max_total_time=600 audit-corpus > fuzz-audit.log 2>&1; then
             echo "Full corpus audit completed successfully (600 seconds)."
           else
@@ -150,7 +178,7 @@ jobs:
           set -euo pipefail
           mkdir -p socket-options-audit-corpus
           cp -a fuzzer/CORPUS_SOCKET_OPTIONS/. socket-options-audit-corpus/
-          if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-fuzz/fuzzer/fuzzer_socket_options -max_total_time=600 socket-options-audit-corpus > socket-options-audit.log 2>&1; then
+          if ASAN_OPTIONS=abort_on_error=1 ./build-fuzz/fuzzer/fuzzer_socket_options -max_total_time=600 socket-options-audit-corpus > socket-options-audit.log 2>&1; then
             echo "Socket-options corpus audit completed successfully (600 seconds)."
           else
             status=$?
@@ -170,7 +198,7 @@ jobs:
             binary="$2"
             corpus="$3"
             shift 3
-            if ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 "$binary" -max_total_time=600 "$@" "$corpus" > "$name-audit.log" 2>&1; then
+            if ASAN_OPTIONS=abort_on_error=1 "$binary" -max_total_time=600 "$@" "$corpus" > "$name-audit.log" 2>&1; then
               echo "$name corpus audit completed successfully (600 seconds)."
             else
               status=$?
@@ -183,7 +211,7 @@ jobs:
           run_audit listen ./build-fuzz/fuzzer/fuzzer_listen listen-audit-corpus
       - name: Upload full-audit crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: full-fuzz-audit-crashes
           path: |
@@ -207,7 +235,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
       - name: Configure AddressSanitizer regression build
@@ -216,15 +244,16 @@ jobs:
         run: cmake --build build-readq-asan --target test_recv_callback_deadlock test_forward_tsn_callback_race test_partial_delivery_race test_callback_reentrancy --parallel 2
       - name: Run callback and FORWARD-TSN regressions under ASan
         run: |
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_recv_callback_deadlock
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_forward_tsn_callback_race
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_callback_reentrancy assoc_down
+          ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_recv_callback_deadlock
+          ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_forward_tsn_callback_race
+          ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_callback_reentrancy assoc_down
       - name: Run ordered and unordered partial-delivery races under ASan
         shell: bash
         run: |
           set -euo pipefail
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_partial_delivery_race 20000 ordered
-          ASAN_OPTIONS=abort_on_error=1:detect_leaks=0 ./build-readq-asan/programs/test_partial_delivery_race 20000 unordered
+          ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_partial_delivery_race 20000 ordered
+          ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_partial_delivery_race 20000 unordered
+          ASAN_OPTIONS=abort_on_error=1 timeout 60 ./build-readq-asan/programs/test_partial_delivery_race 100 blocking
 
   callback-deadlock-tsan:
     name: TSan receive callback deadlock regression
@@ -233,7 +262,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out candidate source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
       - name: Configure ThreadSanitizer regression build
