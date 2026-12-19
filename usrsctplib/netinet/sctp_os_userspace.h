@@ -41,6 +41,10 @@
  * We will place them in userspace stack build directory.
  */
 
+#if defined(__QNX__) && !defined(_QNX_SOURCE)
+#define _QNX_SOURCE
+#endif
+
 #include <errno.h>
 
 #if defined(_WIN32)
@@ -430,6 +434,22 @@ struct sx {int dummy;};
 #else
 #include <user_queue.h>
 #endif
+
+/* Some system queue headers omit the safe traversal variants. */
+#if defined(__GNU__)
+#ifndef LIST_FOREACH_SAFE
+#define LIST_FOREACH_SAFE(var, head, field, tvar) \
+	for ((var) = LIST_FIRST((head)); \
+	    (var) && ((tvar) = LIST_NEXT((var), field), 1); \
+	    (var) = (tvar))
+#endif
+#ifndef TAILQ_FOREACH_SAFE
+#define TAILQ_FOREACH_SAFE(var, head, field, tvar) \
+	for ((var) = TAILQ_FIRST((head)); \
+	    (var) && ((tvar) = TAILQ_NEXT((var), field), 1); \
+	    (var) = (tvar))
+#endif /* TAILQ_FOREACH_SAFE */
+#endif /* __GNU__ */
 #include <user_malloc.h>
 /* #include <sys/kernel.h> */
 /* #include <sys/sysctl.h> */
@@ -490,6 +510,9 @@ struct sx {int dummy;};
 
 /* for ioctl */
 #include <sys/ioctl.h>
+#if defined(__sun)
+#include <sys/sockio.h>
+#endif
 
 /* for close, etc. */
 #include <unistd.h>
@@ -522,7 +545,7 @@ struct sx {int dummy;};
 #if !defined(_WIN32)
 #include <netinet/ip6.h>
 #endif
-#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__linux__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(_WIN32) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__linux__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(_WIN32) || defined(__EMSCRIPTEN__) || defined(__sun) || defined(__GNU__)
 #include "user_ip6_var.h"
 #else
 #include <netinet6/ip6_var.h>
@@ -1025,6 +1048,12 @@ struct sockaddr_conn {
 
 typedef void *(*start_routine_t)(void *);
 
+/* Deferred AF_CONN input used to avoid synchronous callback re-entry. */
+int sctp_conninput_defer_start(void);
+void sctp_conn_output_enter(void);
+void sctp_conn_output_leave(void);
+void sctp_conninput_drain(void);
+
 extern int
 sctp_userspace_thread_create(userland_thread_t *thread, start_routine_t start_routine);
 
@@ -1056,6 +1085,7 @@ extern void sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 #define SCTP_IP_OUTPUT(result, o_pak, ro, inp, vrf_id) sctp_userspace_ip_output(&result, o_pak, ro, inp, vrf_id);
 
 #if defined(INET6)
+struct route_in6;
 extern void sctp_userspace_ip6_output(int *result, struct mbuf *o_pak,
                                       struct route_in6 *ro, void *stcb,
                                       uint32_t vrf_id);
@@ -1090,6 +1120,20 @@ sctp_get_mbuf_for_msg(unsigned int space_needed, int want_header, int how, int a
 #define CMSG_ALIGN(n)   _ALIGN(n)
 #elif defined(__NetBSD__)
 #define CMSG_ALIGN(n)   (((n) + __ALIGNBYTES) & ~__ALIGNBYTES)
+#elif defined(__QNX__)
+#define CMSG_ALIGN(n)   __CMSG_ALIGN(n)
+#elif defined(__sun)
+/* Solaris ancillary data is aligned to the native size_t boundary. */
+#define CMSG_ALIGN(n)   (((n) + sizeof(size_t) - 1) & ~(sizeof(size_t) - 1))
+#ifndef CMSG_DATA
+#define CMSG_DATA(cmsg) ((unsigned char *)(cmsg) + CMSG_ALIGN(sizeof(struct cmsghdr)))
+#endif
+#ifndef CMSG_LEN
+#define CMSG_LEN(len) (CMSG_ALIGN(sizeof(struct cmsghdr)) + (len))
+#endif
+#ifndef CMSG_SPACE
+#define CMSG_SPACE(len) (CMSG_ALIGN(sizeof(struct cmsghdr)) + CMSG_ALIGN(len))
+#endif
 #elif defined(__APPLE__)
 #if !defined(__DARWIN_ALIGNBYTES)
 #define	__DARWIN_ALIGNBYTES	(sizeof(__darwin_size_t) - 1)
@@ -1160,9 +1204,28 @@ in_broadcast(struct in_addr in)
 	        in.s_addr == htonl(INADDR_ANY));
 }
 
-#if defined(__APPLE__) || defined(__DragonFly__) || defined(__linux__) || defined(__native_client__) || defined(__NetBSD__) || defined(_WIN32) || defined(__Fuchsia__) || defined(__EMSCRIPTEN__)
+#if defined(__APPLE__) || defined(__DragonFly__) || defined(__GNU__) || defined(__linux__) || defined(__native_client__) || defined(__NetBSD__) || defined(__QNX__) || defined(_WIN32) || defined(__Fuchsia__) || defined(__EMSCRIPTEN__)
 int
 timingsafe_bcmp(const void *, const void *, size_t);
+#endif
+
+#if defined(__sun)
+/*
+ * illumos does not provide timingsafe_bcmp(). Preserve constant-time
+ * comparison for SCTP AUTH digests on illumos.
+ */
+static inline int
+sctp_timingsafe_bcmp(const void *b1, const void *b2, size_t len)
+{
+	const volatile unsigned char *p1 = b1;
+	const volatile unsigned char *p2 = b2;
+	volatile unsigned char diff = 0;
+
+	while (len-- > 0)
+		diff |= *p1++ ^ *p2++;
+	return (diff != 0);
+}
+#define timingsafe_bcmp sctp_timingsafe_bcmp
 #endif
 
 #endif
