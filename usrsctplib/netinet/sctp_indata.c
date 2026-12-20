@@ -5572,7 +5572,7 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 		        "FWD-TSN REASM INVARIANT: idata=%d ordered=%d mid=%u "
 		        "on_strm_q=%u on_read_q=%u length=%u first=%u last=%u "
 		        "fsn_included=%u reasm_first=%p reasm_lastp=%p "
-		        "strm_inqueue_first=%p uno_first=%p size_reasm=%u cnt_reasm=%u\\n",
+		        "strm_inqueue_first=%p uno_first=%p size_reasm=%u cnt_reasm=%u\n",
 		        asoc->idata_supported, ordered, control->mid,
 		        control->on_strm_q, control->on_read_q, control->length,
 		        control->first_frag_seen, control->last_frag_seen,
@@ -5583,12 +5583,12 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 		        asoc->size_on_reasm_queue, asoc->cnt_on_reasm_queue);
 		TAILQ_FOREACH(diag_chk, &control->reasm, sctp_next) {
 			if (diag_count++ == 32) {
-				fprintf(stderr, "FWD-TSN REASM: more than 32 chunks\\n");
+				fprintf(stderr, "FWD-TSN REASM: more than 32 chunks\n");
 				break;
 			}
 			fprintf(stderr,
 			        "  chunk[%u]=%p next=%p tsn=%u fsn=%u flags=%x "
-			        "send_size=%u data=%p\\n",
+			        "send_size=%u data=%p\n",
 			        diag_count - 1, (void *)diag_chk,
 			        (void *)TAILQ_NEXT(diag_chk, sctp_next),
 			        diag_chk->rec.data.tsn, diag_chk->rec.data.fsn,
