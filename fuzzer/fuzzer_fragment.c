@@ -49,12 +49,12 @@ static uint32_t assoc_vtag = 0;
 static void
 fuzzer_debug_printf(const char *format, ...)
 {
-\tva_list ap;
+	va_list ap;
 
-\tva_start(ap, format);
-\tvfprintf(stderr, format, ap);
-\tva_end(ap);
-\tfflush(stderr);
+	va_start(ap, format);
+	vfprintf(stderr, format, ap);
+	va_end(ap);
+	fflush(stderr);
 }
 
 static void
