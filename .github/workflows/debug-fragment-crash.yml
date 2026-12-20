@@ -1,4 +1,4 @@
-name: Fragment fuzzer crash replay
+name: Fragment fuzzer crash replay v2
 
 on:
   push:
