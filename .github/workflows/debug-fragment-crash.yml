@@ -1,9 +1,9 @@
-name: Fragment fuzzer crash replay
+name: Fragment fuzzer crash replay exact input
 
 on:
   push:
     branches:
-      - debug/fuzzer-fragment-forward-tsn
+      - debug/fuzzer-fragment-replay-exact
 
 permissions:
   contents: read
