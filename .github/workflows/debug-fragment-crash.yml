@@ -1,0 +1,45 @@
+name: Fragment fuzzer crash replay
+
+on:
+  push:
+    branches:
+      - debug/fuzzer-fragment-forward-tsn
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Reproduce Forward-TSN fragment crash
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out diagnostic candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build
+      - name: Build AddressSanitizer fuzzer with invariants
+        run: |
+          cmake -S . -B build-fuzz -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -Dsctp_build_programs=0 \
+            -Dsctp_build_fuzzer=1 \
+            -Dsctp_sanitizer_address=1 \
+            -Dsctp_invariants=1 \
+            -Dsctp_debug=1 \
+            -Dsctp_werror=0
+          cmake --build build-fuzz --target fuzzer_fragment --parallel 2
+      - name: Replay the committed crash input
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p replay-corpus
+          cp fuzzer/CORPUS_FRAGMENT/crash-7b9de82afeb5aff5c3a639fba16dc3af00b7036c replay-corpus/
+          export ASAN_OPTIONS=abort_on_error=1
+          if ./build-fuzz/fuzzer/fuzzer_fragment -runs=1 replay-corpus > fragment-replay.log 2>&1; then
+            cat fragment-replay.log
+          else
+            status=$?
+            cat fragment-replay.log
+            exit "$status"
+          fi
