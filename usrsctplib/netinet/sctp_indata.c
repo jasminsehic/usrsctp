@@ -5580,6 +5580,7 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 		        (void *)TAILQ_FIRST(&strm->inqueue),
 		        (void *)TAILQ_FIRST(&strm->uno_inqueue),
 		        asoc->size_on_reasm_queue, asoc->cnt_on_reasm_queue);
+		fflush(stderr);
 		TAILQ_FOREACH(diag_chk, &control->reasm, sctp_next) {
 			if (diag_count++ == 32) {
 				fprintf(stderr, "FWD-TSN REASM: more than 32 chunks\n");
