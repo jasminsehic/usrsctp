@@ -32,6 +32,7 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <stdio.h>
 #include <netinet/sctp_os.h>
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 #include <sys/proc.h>
@@ -5564,6 +5565,37 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 		sctp_free_a_chunk(stcb, chk, SCTP_SO_NOT_LOCKED);
 	}
 	if (!TAILQ_EMPTY(&control->reasm)) {
+#ifdef INVARIANTS
+		struct sctp_tmit_chunk *diag_chk;
+		unsigned int diag_count = 0;
+		fprintf(stderr,
+		        "FWD-TSN REASM INVARIANT: idata=%d ordered=%d mid=%u "
+		        "on_strm_q=%u on_read_q=%u length=%u first=%u last=%u "
+		        "fsn_included=%u reasm_first=%p reasm_lastp=%p "
+		        "strm_inqueue_first=%p uno_first=%p size_reasm=%u cnt_reasm=%u\\n",
+		        asoc->idata_supported, ordered, control->mid,
+		        control->on_strm_q, control->on_read_q, control->length,
+		        control->first_frag_seen, control->last_frag_seen,
+		        control->fsn_included, (void *)TAILQ_FIRST(&control->reasm),
+		        (void *)control->reasm.tqh_last,
+		        (void *)TAILQ_FIRST(&strm->inqueue),
+		        (void *)TAILQ_FIRST(&strm->uno_inqueue),
+		        asoc->size_on_reasm_queue, asoc->cnt_on_reasm_queue);
+		TAILQ_FOREACH(diag_chk, &control->reasm, sctp_next) {
+			if (diag_count++ == 32) {
+				fprintf(stderr, "FWD-TSN REASM: more than 32 chunks\\n");
+				break;
+			}
+			fprintf(stderr,
+			        "  chunk[%u]=%p next=%p tsn=%u fsn=%u flags=%x "
+			        "send_size=%u data=%p\\n",
+			        diag_count - 1, (void *)diag_chk,
+			        (void *)TAILQ_NEXT(diag_chk, sctp_next),
+			        diag_chk->rec.data.tsn, diag_chk->rec.data.fsn,
+			        diag_chk->rec.data.rcv_flags, diag_chk->send_size,
+			        (void *)diag_chk->data);
+		}
+#endif
 		KASSERT(!asoc->idata_supported,
 		    ("Reassembly queue not empty for I-DATA"));
 		KASSERT(!ordered,
