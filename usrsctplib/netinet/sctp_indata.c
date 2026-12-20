@@ -5565,7 +5565,6 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 		sctp_free_a_chunk(stcb, chk, SCTP_SO_NOT_LOCKED);
 	}
 	if (!TAILQ_EMPTY(&control->reasm)) {
-#ifdef INVARIANTS
 		struct sctp_tmit_chunk *diag_chk;
 		unsigned int diag_count = 0;
 		fprintf(stderr,
@@ -5595,7 +5594,6 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 			        diag_chk->rec.data.rcv_flags, diag_chk->send_size,
 			        (void *)diag_chk->data);
 		}
-#endif
 		KASSERT(!asoc->idata_supported,
 		    ("Reassembly queue not empty for I-DATA"));
 		KASSERT(!ordered,
