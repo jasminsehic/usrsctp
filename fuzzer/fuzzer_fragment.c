@@ -47,6 +47,17 @@
 static uint32_t assoc_vtag = 0;
 
 static void
+fuzzer_debug_printf(const char *format, ...)
+{
+\tva_list ap;
+
+\tva_start(ap, format);
+\tvfprintf(stderr, format, ap);
+\tva_end(ap);
+\tfflush(stderr);
+}
+
+static void
 handle_upcall(struct socket *sock, void *arg, int flgs)
 {
 	fuzzer_printf("handle_upcall()\n");
@@ -105,7 +116,7 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 
 int
 initialize_fuzzer(void) {
-	usrsctp_init(0, conn_output, NULL);
+	usrsctp_init(0, conn_output, fuzzer_debug_printf);
 
 	usrsctp_enable_crc32c_offload();
 
