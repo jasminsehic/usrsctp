@@ -5521,6 +5521,8 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
                               struct sctp_queued_to_read *control, int ordered, uint32_t cumtsn)
 {
 	struct sctp_tmit_chunk *chk, *nchk;
+	fprintf(stderr, "FWD-TSN flush enter: stcb=%p asoc=%p strm=%p control=%p ordered=%d cumtsn=%u idata=%d mid=%u\n", (void *)stcb, (void *)asoc, (void *)strm, (void *)control, ordered, cumtsn, asoc->idata_supported, control->mid);
+	fflush(stderr);
 
 	/*
 	 * For now large messages held on the stream reasm that are
@@ -5540,8 +5542,12 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 	    SCTP_TSN_GT(control->fsn_included, cumtsn)) {
 		return;
 	}
+	fprintf(stderr, "FWD-TSN flush reasm begin: control=%p first=%p size=%u count=%u\n", (void *)control, (void *)TAILQ_FIRST(&control->reasm), asoc->size_on_reasm_queue, asoc->cnt_on_reasm_queue);
+	fflush(stderr);
 	TAILQ_FOREACH_SAFE(chk, &control->reasm, sctp_next, nchk) {
 		/* Purge hanging chunks */
+		fprintf(stderr, "FWD-TSN flush chunk: control=%p chunk=%p next=%p tsn=%u fsn=%u send_size=%u\n", (void *)control, (void *)chk, (void *)nchk, chk->rec.data.tsn, chk->rec.data.fsn, chk->send_size);
+		fflush(stderr);
 		if (!asoc->idata_supported && !ordered) {
 			if (SCTP_TSN_GT(chk->rec.data.tsn, cumtsn)) {
 				break;
