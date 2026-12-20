@@ -1052,6 +1052,8 @@ sctp_inject_old_unordered_data(struct sctp_tcb *stcb,
 		chk->data = NULL;
 		sctp_free_a_chunk(stcb, chk, SCTP_SO_NOT_LOCKED);
 		sctp_setup_tail_pointer(control);
+		fprintf(stderr, "OLD-UNORDERED first stored: control=%p length=%u size_all=%u count_all=%u on_strm_q=%u on_read_q=%u first=%u mid=%u\\n", (void *)control, control->length, asoc->size_on_all_streams, asoc->cnt_on_all_streams, control->on_strm_q, control->on_read_q, control->first_frag_seen, control->mid);
+		fflush(stderr);
 		return;
 	}
 place_chunk:
@@ -5643,6 +5645,8 @@ sctp_flush_reassm_for_str_seq(struct sctp_tcb *stcb,
 		sctp_ucount_decr(asoc->cnt_on_all_streams);
 		control->on_strm_q = 0;
 	} else if (control->on_strm_q == SCTP_ON_UNORDERED) {
+		fprintf(stderr, "FWD-TSN removing unordered control: control=%p length=%u size_all=%u count_all=%u idata=%d mid=%u\\n", (void *)control, control->length, asoc->size_on_all_streams, asoc->cnt_on_all_streams, asoc->idata_supported, control->mid);
+		fflush(stderr);
 		TAILQ_REMOVE(&strm->uno_inqueue, control, next_instrm);
 		if (asoc->size_on_all_streams >= control->length) {
 			asoc->size_on_all_streams -= control->length;
