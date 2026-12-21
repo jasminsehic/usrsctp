@@ -76,6 +76,7 @@ static int callback_api;
 static int socket_closed_in_callback;
 static pthread_t sendall_caller_thread;
 static int callback_on_sendall_caller;
+static sctp_assoc_t sendall_assoc_id;
 
 #define CALLBACK_GETSOCKOPT 1
 #define CALLBACK_GET_EVENTS 2
@@ -206,7 +207,7 @@ static struct socket *
 open_socket(struct endpoint *ep, int with_callback)
 {
 	struct socket *sock;
-	struct sockaddr_conn address;
+	struct sockaddr_conn address, remote_address;
 	struct linger linger;
 
 	sock = usrsctp_socket(AF_CONN,
@@ -237,13 +238,23 @@ open_socket(struct endpoint *ep, int with_callback)
 		perror("usrsctp_bind");
 		exit(EXIT_FAILURE);
 	}
-	if ((callback_api == CALLBACK_SENDALL_ABORT) &&
-	    (usrsctp_listen(sock, 1) < 0)) {
-		perror("usrsctp_listen");
-		exit(EXIT_FAILURE);
-	}
-	if (usrsctp_connect(sock, (struct sockaddr *)&address, sizeof(address)) < 0 &&
-	    errno != EINPROGRESS) {
+	if (callback_api == CALLBACK_SENDALL_ABORT) {
+		if (ep == &endpoint_b) {
+			if (usrsctp_listen(sock, 1) < 0) {
+				perror("usrsctp_listen");
+				exit(EXIT_FAILURE);
+			}
+		} else {
+			remote_address = address;
+			remote_address.sconn_addr = ep->peer;
+			if (usrsctp_connect(sock, (struct sockaddr *)&remote_address,
+			                    sizeof(remote_address)) < 0 && errno != EINPROGRESS) {
+				perror("usrsctp_connect");
+				exit(EXIT_FAILURE);
+			}
+		}
+	} else if (usrsctp_connect(sock, (struct sockaddr *)&address, sizeof(address)) < 0 &&
+	           errno != EINPROGRESS) {
 		perror("usrsctp_connect");
 		exit(EXIT_FAILURE);
 	}
@@ -306,7 +317,30 @@ main(int argc, char **argv)
 	for (i = 0; i < 10000; i++) {
 		deliver(&endpoint_a);
 		deliver(&endpoint_b);
-		if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
+		if (callback_api == CALLBACK_SENDALL_ABORT) {
+			struct sockaddr_conn remote_address;
+			struct sctp_status status;
+			socklen_t status_length = sizeof(status);
+
+			memset(&remote_address, 0, sizeof(remote_address));
+			remote_address.sconn_family = AF_CONN;
+#ifdef HAVE_SCONN_LEN
+			remote_address.sconn_len = sizeof(remote_address);
+#endif
+			remote_address.sconn_port = htons(PORT);
+			remote_address.sconn_addr = &endpoint_b;
+			sendall_assoc_id = usrsctp_getassocid(endpoint_a.sock,
+			                                      (struct sockaddr *)&remote_address);
+			if (sendall_assoc_id != 0) {
+				memset(&status, 0, sizeof(status));
+				status.sstat_assoc_id = sendall_assoc_id;
+				if ((usrsctp_getsockopt(endpoint_a.sock, IPPROTO_SCTP,
+				                        SCTP_STATUS, &status, &status_length) == 0) &&
+				    (status.sstat_state == SCTP_ESTABLISHED)) {
+					break;
+				}
+			}
+		} else if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
 			break;
 		}
 		usleep(1000);
@@ -320,7 +354,8 @@ main(int argc, char **argv)
 		struct sctp_event event;
 
 		memset(&event, 0, sizeof(event));
-		event.se_assoc_id = SCTP_CURRENT_ASSOC;
+		event.se_assoc_id = (callback_api == CALLBACK_SENDALL_ABORT) ?
+		    sendall_assoc_id : SCTP_CURRENT_ASSOC;
 		event.se_type = SCTP_ASSOC_CHANGE;
 		event.se_on = 1;
 		if (usrsctp_setsockopt((callback_api == CALLBACK_SENDALL_ABORT) ? endpoint_a.sock : endpoint_b.sock,
