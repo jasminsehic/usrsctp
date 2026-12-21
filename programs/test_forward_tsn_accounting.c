@@ -6,15 +6,17 @@
  * TEST_IDATA=0: legacy DATA partial delivery followed by FORWARD-TSN.
  * TEST_IDATA=1: I-DATA partial delivery followed by I-FORWARD-TSN.
  *
- * The sender transmits an unordered fragmented message. The transport shim
- * delivers its first DATA packet and drops subsequent DATA packets, while
- * allowing the sender's FORWARD-TSN control packet through. The receiver's
+ * The sender first transmits a small ordered message whose DATA packet is
+ * dropped, then an unordered fragmented message. The transport shim delivers
+ * only the latter message's first DATA packet and drops its remaining DATA
+ * packets, while allowing FORWARD-TSN control packets through. The receiver's
  * partial-delivery point is deliberately low so the first fragment places
  * the message on the read queue before the message is abandoned.
  *
- * Run with SCTP invariants enabled. On the unfixed candidate, the accounting
- * underflow is expected to trigger an invariant panic when FORWARD-TSN is
- * processed. A fixed build must receive the FORWARD-TSN and exit successfully.
+ * Run with SCTP invariants enabled. On the unfixed candidate, the relevant
+ * accounting underflow is expected to trigger an invariant panic when
+ * FORWARD-TSN is processed. A fixed build must receive FORWARD-TSN and exit
+ * successfully.
  */
 
 #include <errno.h>
@@ -113,8 +115,10 @@ conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df
 	(void)set_df;
 	data_packet = is_data_packet(buffer, length);
 	if (atomic_load(&drop_data) && data_packet) {
-		if (atomic_fetch_add(&data_packets_seen, 1) != 0) {
-			/* Preserve the first fragment; deliberately lose the rest. */
+		if (atomic_fetch_add(&data_packets_seen, 1) != 1) {
+			/* Drop the preceding TSN, preserve this message's first fragment,
+			 * and lose its remaining fragments. The gap keeps the partial
+			 * message on the unordered stream queue during FORWARD-TSN. */
 			return (0);
 		}
 	}
@@ -265,13 +269,13 @@ send_message(struct socket *sock, int unordered)
 	spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_RTX;
 	spa.sendv_prinfo.pr_value = 0;
 	do {
-		result = usrsctp_sendv(sock, data, sizeof(data), NULL, 0,
+		result = usrsctp_sendv(sock, data, length, NULL, 0,
 		                       &spa, sizeof(spa), SCTP_SENDV_SPA, 0);
 		if (result < 0 && (errno == EWOULDBLOCK || errno == EAGAIN)) {
 			sched_yield();
 		}
 	} while (result < 0 && (errno == EWOULDBLOCK || errno == EAGAIN));
-	if (result != (ssize_t)sizeof(data)) {
+	if (result != (ssize_t)length) {
 		perror("usrsctp_sendv");
 		exit(EXIT_FAILURE);
 	}
