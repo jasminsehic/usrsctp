@@ -6,8 +6,9 @@
  * TEST_IDATA=0: legacy DATA partial delivery followed by FORWARD-TSN.
  * TEST_IDATA=1: I-DATA partial delivery followed by I-FORWARD-TSN.
  *
- * The sender first transmits a small ordered message whose DATA packet is
- * dropped, then an unordered fragmented message. The transport shim delivers
+ * The sender first transmits a small ordered message on stream 0 whose DATA
+ * packet is dropped, then an unordered fragmented message on stream 1. The
+ * transport shim delivers
  * only the latter message's first DATA packet and drops its remaining DATA
  * packets, while allowing FORWARD-TSN control packets through. The receiver's
  * partial-delivery point is deliberately low so the first fragment places
@@ -256,7 +257,7 @@ established(struct socket *sock)
 }
 
 static void
-send_message(struct socket *sock, int unordered, size_t length)
+send_message(struct socket *sock, uint16_t sid, int unordered, size_t length)
 {
 	struct sctp_sendv_spa spa;
 	uint8_t data[MESSAGE_SIZE];
@@ -265,6 +266,7 @@ send_message(struct socket *sock, int unordered, size_t length)
 	memset(data, 0x5a, sizeof(data));
 	memset(&spa, 0, sizeof(spa));
 	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID | SCTP_SEND_PRINFO_VALID;
+	spa.sendv_sndinfo.snd_sid = sid;
 	spa.sendv_sndinfo.snd_flags = unordered ? SCTP_UNORDERED : 0;
 	spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_RTX;
 	spa.sendv_prinfo.pr_value = 0;
@@ -333,7 +335,7 @@ main(void)
 	 * cumulative TSN when FORWARD-TSN arrives, so the legacy cleanup leaves
 	 * the partial message linked on the unordered stream queue.
 	 */
-	send_message(endpoint_a.sock, 0, 64);
+	send_message(endpoint_a.sock, 0, 0, 64);
 	for (round = 0; round < 5000 && atomic_load(&data_packets_seen) == 0; round++) {
 		usleep(1000);
 	}
@@ -341,7 +343,7 @@ main(void)
 		fprintf(stderr, "The initial TSN was not emitted\\n");
 		return (EXIT_FAILURE);
 	}
-	send_message(endpoint_a.sock, 1, MESSAGE_SIZE);
+	send_message(endpoint_a.sock, 1, 1, MESSAGE_SIZE);
 
 	for (round = 0; round < FORWARD_TIMEOUT_S * 1000; round++) {
 		if (atomic_load(&forward_packets_delivered) != 0) {
