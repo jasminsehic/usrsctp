@@ -1,6 +1,9 @@
 name: Forward-TSN accounting reproducer
 
 on:
+  push:
+    branches:
+      - fix/rc-r1-forward-tsn-accounting
   pull_request:
     branches:
       - release/0.9.6.0-candidate-upstream
