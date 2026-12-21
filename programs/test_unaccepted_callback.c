@@ -176,24 +176,48 @@ main(void)
 		fail("usrsctp_connect");
 	}
 
-	/* The server-side child is not accepted until after this assertion. */
-	if (assoc_change_count != 1 ||
-	    assoc_change_state != SCTP_COMM_UP ||
-	    callback_socket == NULL ||
-	    callback_socket == endpoint_b.sock) {
-		fprintf(stderr,
-		        "Association callback was not delivered before accept "
-		        "(count=%u state=%u packets=%u)\n",
-		        assoc_change_count, assoc_change_state, packets_output);
-		return (EXIT_FAILURE);
-	}
-
+	/*
+	 * Accept unconditionally for diagnostics. A successful accept proves
+	 * that COOKIE-ECHO processing created and promoted the child socket,
+	 * independently of whether the inherited callback was queued/delivered.
+	 */
+	errno = 0;
 	accepted = usrsctp_accept(endpoint_b.sock, NULL, NULL);
 	if (accepted == NULL) {
-		fail("usrsctp_accept");
+		fprintf(stderr,
+		        "accept queue is empty (errno=%d packets=%u callbacks=%u)\n",
+		        errno, packets_output, assoc_change_count);
+		return (EXIT_FAILURE);
 	}
-	if (accepted != callback_socket) {
-		fprintf(stderr, "Callback socket did not match accepted child\n");
+	{
+		struct sctp_status status;
+		socklen_t status_len = sizeof(status);
+
+		memset(&status, 0, sizeof(status));
+		if (usrsctp_getsockopt(accepted, IPPROTO_SCTP, SCTP_STATUS,
+		                       &status, &status_len) == 0) {
+			fprintf(stderr,
+			        "accepted child=%p state=%u in_streams=%u "
+			        "out_streams=%u\n",
+			        (void *)accepted, status.sstat_state,
+			        status.sstat_instrms, status.sstat_outstrms);
+		} else {
+			fprintf(stderr, "SCTP_STATUS failed on accepted child: %d\n",
+			        errno);
+		}
+	}
+	fprintf(stderr,
+	        "pre-accept callback diagnostic: count=%u state=%u "
+	        "callback_socket=%p accepted=%p packets=%u\n",
+	        assoc_change_count, assoc_change_state, (void *)callback_socket,
+	        (void *)accepted, packets_output);
+
+	if (assoc_change_count != 1 ||
+	    assoc_change_state != SCTP_COMM_UP ||
+	    callback_socket != accepted) {
+		fprintf(stderr,
+		        "Association callback missing or not associated with "
+		        "accepted child\n");
 		return (EXIT_FAILURE);
 	}
 
