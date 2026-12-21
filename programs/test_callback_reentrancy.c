@@ -49,6 +49,9 @@
 #ifndef __Userspace__
 #define __Userspace__
 #endif
+#ifndef SCTP_SIMPLE_ALLOCATOR
+#define SCTP_SIMPLE_ALLOCATOR
+#endif
 #include <netinet/sctp_os.h>
 #include <netinet/sctp_pcb.h>
 #include <netinet/sctputil.h>
