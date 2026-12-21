@@ -237,6 +237,11 @@ open_socket(struct endpoint *ep, int with_callback)
 		perror("usrsctp_bind");
 		exit(EXIT_FAILURE);
 	}
+	if ((callback_api == CALLBACK_SENDALL_ABORT) &&
+	    (usrsctp_listen(sock, 1) < 0)) {
+		perror("usrsctp_listen");
+		exit(EXIT_FAILURE);
+	}
 	if (usrsctp_connect(sock, (struct sockaddr *)&address, sizeof(address)) < 0 &&
 	    errno != EINPROGRESS) {
 		perror("usrsctp_connect");
