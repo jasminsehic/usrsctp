@@ -113,6 +113,7 @@ if (NOT WIN32)
 	list(APPEND check_programs test_recv_callback_deadlock.c)
 	list(APPEND check_programs test_forward_tsn_callback_race.c)
 	list(APPEND check_programs test_partial_delivery_race.c)
+	list(APPEND check_programs test_forward_tsn_accounting.c)
 	list(APPEND check_programs test_callback_reentrancy.c)
 	list(APPEND check_programs test_close_race.c)
 	list(APPEND check_programs test_sync_conninput_reentrancy.c)
@@ -164,6 +165,11 @@ if (NOT WIN32)
 	add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
 	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
 	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
+	# Build this reproducer with I-DATA interleaving enabled.
+	target_compile_definitions(test_forward_tsn_accounting PRIVATE TEST_IDATA=1)
+	add_test(NAME test_iforward_tsn_accounting COMMAND test_forward_tsn_accounting)
+	set_tests_properties(test_iforward_tsn_accounting PROPERTIES LABELS "regression" TIMEOUT 30)
+
 	add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
 
 	add_test(NAME test_partial_delivery_race_ordered
