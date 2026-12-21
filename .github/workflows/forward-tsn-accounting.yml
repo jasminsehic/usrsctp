@@ -37,6 +37,20 @@ jobs:
         shell: bash
         run: |
           if output=$(ctest --test-dir build-reproducer --output-on-failure -R '^test_(i)?forward_tsn_accounting
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "::error::The unfixed baseline did not reproduce the accounting failure."
+            exit 1
+          fi
+          if ! grep -Fq "size_on_all_streams = 0 smaller than control length" <<< "$output"; then
+            echo "::error::The test failed, but not with the expected receive-window accounting invariant."
+            exit 1
+          fi
+          echo "Confirmed: Forward-TSN processing triggers the expected accounting invariant on the unfixed baseline."
  2>&1); then
             status=0
           else
