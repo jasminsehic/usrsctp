@@ -1,0 +1,32 @@
+name: R3 iterator-thread callback regression
+
+on:
+  push:
+    branches:
+      - fix/rc-r3-iterator-thread-callback-dispatch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iterator-callback:
+    name: Linux - iterator-thread callback dispatch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
+      - name: Configure invariant-enabled regression build
+        run: >-
+          cmake -S . -B build-r3 -G Ninja
+          -Dsctp_build_programs=ON
+          -Dsctp_build_fuzzer=OFF
+          -Dsctp_invariants=ON
+          -Dsctp_debug=ON
+          -Dsctp_werror=OFF
+      - name: Build callback regression
+        run: cmake --build build-r3 --target test_callback_reentrancy --parallel 2
+      - name: Exercise send-all abort from iterator thread
+        run: timeout 20s ./build-r3/programs/test_callback_reentrancy sendall_abort
