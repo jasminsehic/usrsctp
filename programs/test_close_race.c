@@ -81,7 +81,7 @@
 #define LISTEN_CLIENTS 16
 #define FINISH_TIMEOUT_MS 30000
 
-enum mode { MODE_INPUT, MODE_TIMER, MODE_LISTEN };
+enum mode { MODE_INPUT, MODE_INPUT_CALLBACK, MODE_TIMER, MODE_LISTEN };
 
 struct packet {
 	size_t length;
@@ -101,6 +101,23 @@ static struct packet abort_packet;
 static atomic_int arrived;
 static unsigned int abort_delay, close_delay;
 static int close_race_trace_enabled;
+static int enable_callback;
+static atomic_uint callback_count;
+
+static int
+receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
+                 size_t datalen, struct sctp_rcvinfo rcv, int flags, void *ulp_info)
+{
+	(void)sock;
+	(void)addr;
+	(void)datalen;
+	(void)rcv;
+	(void)flags;
+	(void)ulp_info;
+	atomic_fetch_add(&callback_count, 1);
+	free(data);
+	return (1);
+}
 
 static void
 close_race_trace(const char *event, unsigned int iteration, const struct socket *sock, int detail)
@@ -181,7 +198,9 @@ open_socket(struct endpoint *ep, uint16_t port, uint16_t remote_port)
 	struct sockaddr_conn sconn;
 	struct linger linger;
 
-	if ((sock = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL)) == NULL) {
+	if ((sock = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP,
+	                           (enable_callback && (ep == &endpoint_b)) ? receive_callback : NULL,
+	                           NULL, 0, NULL)) == NULL) {
 		perror("usrsctp_socket");
 		exit(EXIT_FAILURE);
 	}
@@ -282,11 +301,25 @@ run_pair(unsigned int i, enum mode mode)
 	pthread_t t1, t2;
 	struct packet packet;
 	int round, found, rc;
+	struct sctp_event event;
 
+	enable_callback = (mode == MODE_INPUT_CALLBACK);
+	atomic_store(&callback_count, 0);
 	discard(&endpoint_a);
 	discard(&endpoint_b);
 	endpoint_a.sock = open_socket(&endpoint_a, (uint16_t)(BASE_PORT + i), (uint16_t)(BASE_PORT + i));
 	endpoint_b.sock = open_socket(&endpoint_b, (uint16_t)(BASE_PORT + i), (uint16_t)(BASE_PORT + i));
+	if (enable_callback) {
+		memset(&event, 0, sizeof(event));
+		event.se_assoc_id = SCTP_ALL_ASSOC;
+		event.se_type = SCTP_ASSOC_CHANGE;
+		event.se_on = 1;
+		if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP, SCTP_EVENT,
+		                       &event, sizeof(event)) < 0) {
+			perror("SCTP_EVENT");
+			return (-1);
+		}
+	}
 	for (round = 0; round < 1000; round++) {
 		if (deliver(&endpoint_a) + deliver(&endpoint_b) == 0) {
 			if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
@@ -298,6 +331,15 @@ run_pair(unsigned int i, enum mode mode)
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
 		fprintf(stderr, "Iteration %u: association not established\n", i);
 		return (-1);
+	}
+	if (enable_callback) {
+		for (round = 0; (round < 1000) && (atomic_load(&callback_count) == 0); round++) {
+			usleep(1000);
+		}
+		if (atomic_load(&callback_count) == 0) {
+			fprintf(stderr, "Iteration %u: association callback not delivered\n", i);
+			return (-1);
+		}
 	}
 
 	if (mode == MODE_TIMER) {
@@ -341,6 +383,10 @@ run_pair(unsigned int i, enum mode mode)
 	}
 	pthread_join(t1, NULL);
 	pthread_join(t2, NULL);
+	if (enable_callback) {
+		close_race_trace("callback-count-after-race", i, endpoint_b.sock,
+		                 (int)atomic_load(&callback_count));
+	}
 	return (0);
 }
 
@@ -407,7 +453,7 @@ run_listen(unsigned int i)
 static void
 usage(const char *name)
 {
-	fprintf(stderr, "Usage: %s [iterations (1 to %d)] [input|timer|listen]\n", name, MAX_ITERATIONS);
+	fprintf(stderr, "Usage: %s [iterations (1 to %d)] [input|input-callback|timer|listen]\n", name, MAX_ITERATIONS);
 	exit(EXIT_FAILURE);
 }
 
@@ -437,6 +483,8 @@ main(int argc, char *argv[])
 		mode_name = argv[2];
 		if (strcmp(mode_name, "input") == 0) {
 			mode = MODE_INPUT;
+		} else if (strcmp(mode_name, "input-callback") == 0) {
+			mode = MODE_INPUT_CALLBACK;
 		} else if (strcmp(mode_name, "timer") == 0) {
 			mode = MODE_TIMER;
 		} else if (strcmp(mode_name, "listen") == 0) {
@@ -476,7 +524,8 @@ main(int argc, char *argv[])
 			return (EXIT_FAILURE);
 		}
 	}
-	printf("%u iterations done (%s mode)\n", iterations, mode_name);
+	printf("%u iterations done (%s mode, callbacks=%u)\n", iterations, mode_name,
+	       atomic_load(&callback_count));
 
 	usrsctp_deregister_address(&endpoint_a);
 	usrsctp_deregister_address(&endpoint_b);
