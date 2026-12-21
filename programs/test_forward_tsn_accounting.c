@@ -256,7 +256,7 @@ established(struct socket *sock)
 }
 
 static void
-send_message(struct socket *sock, int unordered)
+send_message(struct socket *sock, int unordered, size_t length)
 {
 	struct sctp_sendv_spa spa;
 	uint8_t data[MESSAGE_SIZE];
@@ -327,19 +327,21 @@ main(void)
 	}
 
 	atomic_store(&drop_data, 1);
-#if TEST_IDATA
-	/* I-DATA unordered messages are independently identified by MID. */
-	send_message(endpoint_a.sock, 1);
-#else
 	/*
-	 * Legacy FORWARD-TSN has no unordered MID entry. Send an ordered message
-	 * after the partially delivered unordered message so its stream/SSN
-	 * entry causes the receiver's read-queue scan to visit the unordered
-	 * partial-delivery control with the same initial SSN.
+	 * First create a missing TSN, then deliver only the first fragment of
+	 * the following unordered message. This keeps its first TSN above the
+	 * cumulative TSN when FORWARD-TSN arrives, so the legacy cleanup leaves
+	 * the partial message linked on the unordered stream queue.
 	 */
-	send_message(endpoint_a.sock, 1);
-	send_message(endpoint_a.sock, 0);
-#endif
+	send_message(endpoint_a.sock, 0, 64);
+	for (round = 0; round < 5000 && atomic_load(&data_packets_seen) == 0; round++) {
+		usleep(1000);
+	}
+	if (atomic_load(&data_packets_seen) == 0) {
+		fprintf(stderr, "The initial TSN was not emitted\\n");
+		return (EXIT_FAILURE);
+	}
+	send_message(endpoint_a.sock, 1, MESSAGE_SIZE);
 
 	for (round = 0; round < FORWARD_TIMEOUT_S * 1000; round++) {
 		if (atomic_load(&forward_packets_delivered) != 0) {
