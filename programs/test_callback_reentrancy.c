@@ -209,7 +209,9 @@ open_socket(struct endpoint *ep, int with_callback)
 	struct sockaddr_conn address;
 	struct linger linger;
 
-	sock = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP,
+	sock = usrsctp_socket(AF_CONN,
+	                      (callback_api == CALLBACK_SENDALL_ABORT) ? SOCK_SEQPACKET : SOCK_STREAM,
+	                      IPPROTO_SCTP,
 	                      with_callback ? receive_callback : NULL,
 	                      NULL, 0, NULL);
 	if (sock == NULL) {
