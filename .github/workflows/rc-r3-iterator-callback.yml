@@ -28,5 +28,5 @@ jobs:
           -Dsctp_werror=OFF
       - name: Build callback regression
         run: cmake --build build-r3 --target test_callback_reentrancy --parallel 2
-      - name: Exercise send-all abort from iterator thread
-        run: timeout 20s ./build-r3/programs/test_callback_reentrancy sendall_abort
+      - name: Exercise abort from iterator worker
+        run: timeout 20s ./build-r3/programs/test_callback_reentrancy iterator_abort
