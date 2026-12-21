@@ -1,0 +1,34 @@
+name: Forward-TSN accounting reproducer
+
+on:
+  pull_request:
+    branches:
+      - release/0.9.6.0-candidate-upstream
+    paths:
+      - 'programs/test_forward_tsn_accounting.c'
+      - 'programs/CMakeLists.txt'
+      - '.github/workflows/forward-tsn-accounting.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproducer:
+    name: Linux - invariant-enabled reproducer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure invariant-enabled build
+        run: |
+          cmake -S . -B build-reproducer \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON \
+            -Dsctp_invariants=ON \
+            -Dsctp_build_programs=ON \
+            -Dsctp_build_fuzzer=OFF
+      - name: Build reproducer
+        run: cmake --build build-reproducer --parallel 2 --target test_forward_tsn_accounting
+      - name: Run targeted reproducer
+        run: ctest --test-dir build-reproducer --output-on-failure -R '^test_(i)?forward_tsn_accounting$'
