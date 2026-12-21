@@ -5,6 +5,7 @@ on:
     branches:
       - fix/rc-r1-forward-tsn-accounting
       - fix/rc-r2-idata-partial-delivery-accounting
+      - verify/rc-r2-idata-baseline
   pull_request:
     branches:
       - release/0.9.6.0-candidate-upstream
