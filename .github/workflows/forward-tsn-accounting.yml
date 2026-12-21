@@ -1,6 +1,9 @@
 name: Forward-TSN accounting reproducer
 
 on:
+  push:
+    branches:
+      - fix/rc-r2-idata-partial-delivery-accounting
   pull_request:
     branches:
       - release/0.9.6.0-candidate-upstream
