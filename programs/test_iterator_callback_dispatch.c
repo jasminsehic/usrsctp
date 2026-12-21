@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
 #include <arpa/inet.h>
 #include <usrsctp.h>
 
@@ -117,7 +118,7 @@ fail(const char *what)
 }
 
 static struct socket *
-open_socket(struct endpoint *ep, sctp_recv_callback callback)
+open_socket(struct endpoint *ep, int (*callback)(struct socket *, union sctp_sockstore, void *, size_t, struct sctp_rcvinfo, int, void *))
 {
 	struct socket *sock;
 	struct sockaddr_conn address;
