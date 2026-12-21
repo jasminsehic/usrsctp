@@ -238,19 +238,25 @@ main(void)
 	address.sconn_addr = &endpoint_a;
 	if ((usrsctp_connect(endpoint_a.sock, (struct sockaddr *)&address,
 	                     sizeof(address)) < 0) && (errno != EINPROGRESS)) {
-		fail("usrsctp_connect");
+		fail("usrsctp_connect endpoint_a");
+	}
+	address.sconn_addr = &endpoint_b;
+	if ((usrsctp_connect(endpoint_b.sock, (struct sockaddr *)&address,
+	                     sizeof(address)) < 0) && (errno != EINPROGRESS)) {
+		fail("usrsctp_connect endpoint_b");
 	}
 
 	for (elapsed = 0; elapsed < ASSOCIATION_TIMEOUT_MS; elapsed++) {
 		deliver_all(&endpoint_a);
 		deliver_all(&endpoint_b);
-		if (is_established(endpoint_a.sock)) {
+		if (is_established(endpoint_a.sock) && is_established(endpoint_b.sock)) {
 			break;
 		}
 		usleep(1000);
 	}
 	if (elapsed == ASSOCIATION_TIMEOUT_MS) {
-		fprintf(stderr, "Association was not established\n");
+		fprintf(stderr, "Associations were not established (a=%d, b=%d)\\n",
+		        is_established(endpoint_a.sock), is_established(endpoint_b.sock));
 		return (EXIT_FAILURE);
 	}
 
