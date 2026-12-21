@@ -5,6 +5,7 @@
  *
  * TEST_IDATA=0: legacy DATA partial delivery followed by FORWARD-TSN.
  * TEST_IDATA=1: I-DATA partial delivery followed by I-FORWARD-TSN.
+ * The R2 case uses separate streams to avoid the legacy read-queue match.
  *
  * The sender first transmits a small ordered message on stream 0 whose DATA
  * packet is dropped, then an unordered fragmented message on stream 1. The
