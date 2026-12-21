@@ -185,6 +185,7 @@ static int
 wait_for_callback(void)
 {
 	struct timespec deadline;
+	unsigned int delivered;
 	int rc = 0;
 
 	clock_gettime(CLOCK_REALTIME, &deadline);
@@ -199,8 +200,9 @@ wait_for_callback(void)
 		rc = pthread_cond_timedwait(&callback_cond, &callback_mutex,
 		                            &deadline);
 	}
+	delivered = association_callbacks;
 	pthread_mutex_unlock(&callback_mutex);
-	return (association_callbacks != 0);
+	return (delivered != 0);
 }
 
 int
