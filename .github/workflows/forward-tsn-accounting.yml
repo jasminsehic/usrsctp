@@ -28,21 +28,5 @@ jobs:
         run: cmake -S . -B build-reproducer -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
       - name: Build reproducer
         run: cmake --build build-reproducer --parallel 2 --target test_forward_tsn_accounting
-      - name: Confirm the baseline reproduces the invariant failure
-        shell: bash
-        run: |
-          if output=$(ctest --test-dir build-reproducer --output-on-failure -R forward_tsn_accounting 2>&1); then
-            status=0
-          else
-            status=$?
-          fi
-          printf '%s\n' "$output"
-          if [ "$status" -eq 0 ]; then
-            echo "::error::The unfixed baseline did not reproduce the accounting failure."
-            exit 1
-          fi
-          if ! grep -Fq "size_on_all_streams = 0 smaller than control length" <<< "$output"; then
-            echo "::error::The test failed, but not with the expected receive-window accounting invariant."
-            exit 1
-          fi
-          echo "Confirmed: Forward-TSN processing triggers the expected accounting invariant on the unfixed baseline."
+      - name: Verify Forward-TSN accounting regression
+        run: ctest --test-dir build-reproducer --output-on-failure -R forward_tsn_accounting
