@@ -259,7 +259,8 @@ main(int argc, char **argv)
 	if ((argc != 2) ||
 	    ((strcmp(argv[1], "getsockopt") != 0) &&
 	     (strcmp(argv[1], "get_events") != 0) &&
-	     (strcmp(argv[1], "assoc_down") != 0))) {
+	     (strcmp(argv[1], "assoc_down") != 0) &&
+	     (strcmp(argv[1], "sendall_abort") != 0))) {
 		fprintf(stderr, "Usage: %s getsockopt|get_events|assoc_down\n", argv[0]);
 		return (EXIT_FAILURE);
 	}
