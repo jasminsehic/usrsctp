@@ -39,6 +39,7 @@ EXTRA_DIST = \
     test_callback_reentrancy.c \
     test_close_race.c \
     test_sync_conninput_reentrancy.c \
+    test_iterator_callback_dispatch.c \
     test_libmgmt.c \
     test_timer.c \
     tsctp.c \
