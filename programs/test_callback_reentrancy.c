@@ -43,6 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <pthread.h>
 #include <arpa/inet.h>
 #include <usrsctp.h>
 
@@ -73,6 +74,8 @@ static unsigned int assoc_down_callbacks;
 static int callback_error;
 static int callback_api;
 static int socket_closed_in_callback;
+static pthread_t sendall_caller_thread;
+static int callback_on_sendall_caller;
 
 #define CALLBACK_GETSOCKOPT 1
 #define CALLBACK_GET_EVENTS 2
@@ -133,6 +136,9 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		if ((callback_api == CALLBACK_ASSOC_DOWN) ||
 		    (callback_api == CALLBACK_SENDALL_ABORT)) {
 			struct sctp_assoc_change *sac = data;
+			if (callback_api == CALLBACK_SENDALL_ABORT) {
+				callback_on_sendall_caller = pthread_equal(pthread_self(), sendall_caller_thread);
+			}
 			uint16_t expected_state = (callback_api == CALLBACK_SENDALL_ABORT) ?
 			    SCTP_COMM_LOST : SCTP_SHUTDOWN_COMP;
 
@@ -321,6 +327,7 @@ main(int argc, char **argv)
 	}
 	memset(&sndinfo, 0, sizeof(sndinfo));
 	if (callback_api == CALLBACK_SENDALL_ABORT) {
+		sendall_caller_thread = pthread_self();
 		sndinfo.snd_flags = SCTP_ABORT | SCTP_SENDALL;
 		if (usrsctp_sendv(endpoint_a.sock, message, 1, NULL, 0,
 		                  &sndinfo, sizeof(sndinfo), SCTP_SENDV_SNDINFO, 0) < 0) {
@@ -361,10 +368,10 @@ main(int argc, char **argv)
 		for (i = 0; (i < 10000) && (assoc_notifications == 0); i++) {
 			usleep(1000);
 		}
-		if (callback_error || (assoc_notifications != 1)) {
+		if (callback_error || (assoc_notifications != 1) || callback_on_sendall_caller) {
 			fprintf(stderr,
-			        "Iterator-thread send-all abort notification failed: notifications=%u error=%d\\n",
-			        assoc_notifications, callback_error);
+			        "Iterator-thread send-all abort notification failed: notifications=%u caller_thread=%d error=%d\\n",
+			        assoc_notifications, callback_on_sendall_caller, callback_error);
 			return (EXIT_FAILURE);
 		}
 		printf("Iterator-thread send-all abort notification delivered\\n");
