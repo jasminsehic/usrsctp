@@ -162,6 +162,9 @@ if (NOT WIN32)
 			COMMAND test_close_race 1000 ${mode})
 	endforeach ()
 
+	add_test(NAME test_close_race_input_callback
+		COMMAND test_close_race 1000 input-callback)
+
 	add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
 	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
 	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
@@ -184,6 +187,7 @@ if (NOT WIN32)
 		test_close_race_input
 		test_close_race_timer
 		test_close_race_listen
+		test_close_race_input_callback
 		test_recv_callback_deadlock
 		test_forward_tsn_callback_race
 		test_unaccepted_callback
