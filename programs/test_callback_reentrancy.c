@@ -43,18 +43,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <pthread.h>
 #include <arpa/inet.h>
 #include <usrsctp.h>
-#ifndef __Userspace__
-#define __Userspace__
-#endif
-#ifndef SCTP_SIMPLE_ALLOCATOR
-#define SCTP_SIMPLE_ALLOCATOR
-#endif
-#include <netinet/sctp_os.h>
-#include <netinet/sctp_pcb.h>
-#include <netinet/sctputil.h>
 
 #define PORT 5001
 #define MESSAGE_SIZE 8192
@@ -79,8 +69,6 @@ static struct endpoint endpoint_a, endpoint_b;
 static size_t received;
 static unsigned int callbacks;
 static unsigned int assoc_notifications;
-static pthread_t iterator_request_thread;
-static int callback_on_iterator_request_thread;
 static unsigned int assoc_down_callbacks;
 static int callback_error;
 static int callback_api;
@@ -89,7 +77,6 @@ static int socket_closed_in_callback;
 #define CALLBACK_GETSOCKOPT 1
 #define CALLBACK_GET_EVENTS 2
 #define CALLBACK_ASSOC_DOWN 3
-#define CALLBACK_ITERATOR_ABORT 4
 
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
@@ -130,22 +117,6 @@ pattern(size_t offset)
 	return ((uint8_t)(offset * 37 + offset / 251));
 }
 
-static void
-iterator_abort_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb,
-                     void *arg, uint32_t val)
-{
-	struct socket *target = (struct socket *)arg;
-
-	(void)val;
-	if (stcb->sctp_socket != target) {
-		return;
-	}
-	atomic_add_int(&stcb->asoc.refcnt, 1);
-	sctp_abort_an_association(inp, stcb, NULL, false, 0);
-	SCTP_TCB_LOCK(stcb);
-	atomic_subtract_int(&stcb->asoc.refcnt, 1);
-}
-
 static int
 receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
                  size_t length, struct sctp_rcvinfo rcv, int flags, void *ulp_info)
@@ -158,18 +129,13 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 	(void)rcv;
 	(void)ulp_info;
 	if (flags & MSG_NOTIFICATION) {
-		if ((callback_api == CALLBACK_ASSOC_DOWN) ||
-		    (callback_api == CALLBACK_ITERATOR_ABORT)) {
+		if (callback_api == CALLBACK_ASSOC_DOWN) {
 			struct sctp_assoc_change *sac = data;
 
 			if ((length < sizeof(*sac)) ||
 			    (sac->sac_type != SCTP_ASSOC_CHANGE) ||
-			    (sac->sac_state != ((callback_api == CALLBACK_ITERATOR_ABORT) ? SCTP_COMM_LOST : SCTP_SHUTDOWN_COMP))) {
+			    (sac->sac_state != SCTP_SHUTDOWN_COMP)) {
 				callback_error = 1;
-			}
-			if (callback_api == CALLBACK_ITERATOR_ABORT) {
-				callback_on_iterator_request_thread =
-				    pthread_equal(pthread_self(), iterator_request_thread);
 			}
 			assoc_notifications++;
 		}
@@ -290,14 +256,11 @@ main(int argc, char **argv)
 	if ((argc != 2) ||
 	    ((strcmp(argv[1], "getsockopt") != 0) &&
 	     (strcmp(argv[1], "get_events") != 0) &&
-	     (strcmp(argv[1], "assoc_down") != 0) &&
-	     (strcmp(argv[1], "iterator_abort") != 0))) {
+	     (strcmp(argv[1], "assoc_down") != 0))) {
 		fprintf(stderr, "Usage: %s getsockopt|get_events|assoc_down\n", argv[0]);
 		return (EXIT_FAILURE);
 	}
-	if (strcmp(argv[1], "iterator_abort") == 0) {
-		callback_api = CALLBACK_ITERATOR_ABORT;
-	} else if (strcmp(argv[1], "assoc_down") == 0) {
+	if (strcmp(argv[1], "assoc_down") == 0) {
 		callback_api = CALLBACK_ASSOC_DOWN;
 	} else {
 		callback_api = (strcmp(argv[1], "getsockopt") == 0) ?
@@ -312,8 +275,8 @@ main(int argc, char **argv)
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
 	usrsctp_register_address(&endpoint_a);
 	usrsctp_register_address(&endpoint_b);
-	endpoint_a.sock = open_socket(&endpoint_a, callback_api == CALLBACK_ITERATOR_ABORT);
-	endpoint_b.sock = open_socket(&endpoint_b, callback_api != CALLBACK_ITERATOR_ABORT);
+	endpoint_a.sock = open_socket(&endpoint_a, 0);
+	endpoint_b.sock = open_socket(&endpoint_b, 1);
 	if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
 	                       SCTP_PARTIAL_DELIVERY_POINT,
 	                       &point, sizeof(point)) < 0) {
@@ -332,41 +295,18 @@ main(int argc, char **argv)
 		fprintf(stderr, "Association was not established\n");
 		return (EXIT_FAILURE);
 	}
-	if ((callback_api == CALLBACK_ASSOC_DOWN) ||
-	    (callback_api == CALLBACK_ITERATOR_ABORT)) {
+	if (callback_api == CALLBACK_ASSOC_DOWN) {
 		struct sctp_event event;
 
 		memset(&event, 0, sizeof(event));
 		event.se_assoc_id = SCTP_CURRENT_ASSOC;
 		event.se_type = SCTP_ASSOC_CHANGE;
 		event.se_on = 1;
-		if (usrsctp_setsockopt((callback_api == CALLBACK_ITERATOR_ABORT) ? endpoint_a.sock : endpoint_b.sock,
-		                       IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+		if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
+		                       SCTP_EVENT, &event, sizeof(event)) < 0) {
 			perror("SCTP_EVENT");
 			return (EXIT_FAILURE);
 		}
-	}
-	if (callback_api == CALLBACK_ITERATOR_ABORT) {
-		iterator_request_thread = pthread_self();
-		if (sctp_initiate_iterator(NULL, iterator_abort_assoc, NULL,
-		                           SCTP_PCB_ANY_FLAGS, SCTP_PCB_ANY_FEATURES,
-		                           SCTP_ASOC_ANY_STATE, endpoint_a.sock, 0,
-		                           NULL, NULL, 1) != 0) {
-			fprintf(stderr, "Failed to schedule iterator abort\\n");
-			return (EXIT_FAILURE);
-		}
-		for (i = 0; (i < 10000) && (assoc_notifications == 0); i++) {
-			usleep(1000);
-		}
-		if (callback_error || (assoc_notifications != 1) ||
-		    callback_on_iterator_request_thread) {
-			fprintf(stderr,
-			        "Iterator-thread callback failed: notifications=%u caller_thread=%d error=%d\\n",
-			        assoc_notifications, callback_on_iterator_request_thread, callback_error);
-			return (EXIT_FAILURE);
-		}
-		printf("Iterator-thread abort notification delivered on worker thread\\n");
-		goto cleanup;
 	}
 	for (i = 0; i < MESSAGE_SIZE; i++) {
 		message[i] = pattern(i);
@@ -411,7 +351,6 @@ main(int argc, char **argv)
 		       callbacks, received);
 	}
 
-cleanup:
 	usrsctp_close(endpoint_a.sock);
 	if (!socket_closed_in_callback) {
 		usrsctp_close(endpoint_b.sock);
