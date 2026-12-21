@@ -234,29 +234,26 @@ main(void)
 #ifdef HAVE_SCONN_LEN
 	address.sconn_len = sizeof(address);
 #endif
+	if (usrsctp_listen(endpoint_b.sock, 1) < 0) {
+		fail("usrsctp_listen");
+	}
 	address.sconn_port = htons(PORT);
 	address.sconn_addr = &endpoint_a;
 	if ((usrsctp_connect(endpoint_a.sock, (struct sockaddr *)&address,
 	                     sizeof(address)) < 0) && (errno != EINPROGRESS)) {
-		fail("usrsctp_connect endpoint_a");
-	}
-	address.sconn_addr = &endpoint_b;
-	if ((usrsctp_connect(endpoint_b.sock, (struct sockaddr *)&address,
-	                     sizeof(address)) < 0) && (errno != EINPROGRESS)) {
-		fail("usrsctp_connect endpoint_b");
+		fail("usrsctp_connect");
 	}
 
 	for (elapsed = 0; elapsed < ASSOCIATION_TIMEOUT_MS; elapsed++) {
 		deliver_all(&endpoint_a);
 		deliver_all(&endpoint_b);
-		if (is_established(endpoint_a.sock) && is_established(endpoint_b.sock)) {
+		if (is_established(endpoint_a.sock)) {
 			break;
 		}
 		usleep(1000);
 	}
 	if (elapsed == ASSOCIATION_TIMEOUT_MS) {
-		fprintf(stderr, "Associations were not established (a=%d, b=%d)\\n",
-		        is_established(endpoint_a.sock), is_established(endpoint_b.sock));
+		fprintf(stderr, "Association was not established\\n");
 		return (EXIT_FAILURE);
 	}
 
