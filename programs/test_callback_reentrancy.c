@@ -70,6 +70,7 @@ static struct endpoint endpoint_a, endpoint_b;
 static size_t received;
 static unsigned int callbacks;
 static unsigned int assoc_notifications;
+static unsigned int assoc_up_notifications;
 static unsigned int assoc_down_callbacks;
 static int callback_error;
 static int callback_api;
@@ -138,17 +139,24 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		    (callback_api == CALLBACK_SENDALL_ABORT)) {
 			struct sctp_assoc_change *sac = data;
 			if (callback_api == CALLBACK_SENDALL_ABORT) {
-				callback_on_sendall_caller = pthread_equal(pthread_self(), sendall_caller_thread);
+				if ((length < sizeof(*sac)) || (sac->sac_type != SCTP_ASSOC_CHANGE)) {
+					callback_error = 1;
+				} else if (sac->sac_state == SCTP_COMM_UP) {
+					assoc_up_notifications++;
+				} else if (sac->sac_state == SCTP_COMM_LOST) {
+					callback_on_sendall_caller = pthread_equal(pthread_self(), sendall_caller_thread);
+					assoc_notifications++;
+				} else {
+					callback_error = 1;
+				}
+			} else {
+				if ((length < sizeof(*sac)) ||
+				    (sac->sac_type != SCTP_ASSOC_CHANGE) ||
+				    (sac->sac_state != SCTP_SHUTDOWN_COMP)) {
+					callback_error = 1;
+				}
+				assoc_notifications++;
 			}
-			uint16_t expected_state = (callback_api == CALLBACK_SENDALL_ABORT) ?
-			    SCTP_COMM_LOST : SCTP_SHUTDOWN_COMP;
-
-			if ((length < sizeof(*sac)) ||
-			    (sac->sac_type != SCTP_ASSOC_CHANGE) ||
-			    (sac->sac_state != expected_state)) {
-				callback_error = 1;
-			}
-			assoc_notifications++;
 		}
 		free(data);
 		return (1);
@@ -239,6 +247,19 @@ open_socket(struct endpoint *ep, int with_callback)
 		exit(EXIT_FAILURE);
 	}
 	if (callback_api == CALLBACK_SENDALL_ABORT) {
+		if (ep == &endpoint_a) {
+			struct sctp_event event;
+
+			memset(&event, 0, sizeof(event));
+			event.se_assoc_id = SCTP_FUTURE_ASSOC;
+			event.se_type = SCTP_ASSOC_CHANGE;
+			event.se_on = 1;
+			if (usrsctp_setsockopt(sock, IPPROTO_SCTP, SCTP_EVENT,
+			                       &event, sizeof(event)) < 0) {
+				perror("SCTP_EVENT future association");
+				exit(EXIT_FAILURE);
+			}
+		}
 		if (ep == &endpoint_b) {
 			if (usrsctp_listen(sock, 1) < 0) {
 				perror("usrsctp_listen");
@@ -246,7 +267,7 @@ open_socket(struct endpoint *ep, int with_callback)
 			}
 		} else {
 			remote_address = address;
-			remote_address.sconn_addr = ep->peer;
+			remote_address.sconn_addr = ep;
 			if (usrsctp_connect(sock, (struct sockaddr *)&remote_address,
 			                    sizeof(remote_address)) < 0 && errno != EINPROGRESS) {
 				perror("usrsctp_connect");
@@ -275,84 +296,35 @@ established(struct socket *sock)
 static int
 run_sendall_abort_test(void)
 {
-	struct socket *client, *server;
-	struct sockaddr_in server_address;
-	struct sctp_event event;
 	struct sctp_sndinfo sndinfo;
-	struct sctp_status status;
 	uint8_t message = 'A';
-	sctp_assoc_t assoc_id = 0;
-	socklen_t status_length;
 	unsigned int i;
 	int ms;
 
-	memset(&server_address, 0, sizeof(server_address));
-	server_address.sin_family = AF_INET;
-	server_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	server_address.sin_port = htons(PORT);
-
-	usrsctp_init(9899, NULL, NULL);
+	endpoint_a.peer = &endpoint_b;
+	endpoint_b.peer = &endpoint_a;
+	usrsctp_init(0, conn_output, NULL);
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
+	usrsctp_register_address(&endpoint_a);
+	usrsctp_register_address(&endpoint_b);
+	endpoint_a.sock = open_socket(&endpoint_a, 1);
+	endpoint_b.sock = open_socket(&endpoint_b, 0);
 
-	server = usrsctp_socket(AF_INET, SOCK_SEQPACKET, IPPROTO_SCTP,
-	                        NULL, NULL, 0, NULL);
-	if (server == NULL) {
-		perror("usrsctp_socket server");
-		return (EXIT_FAILURE);
-	}
-	if (usrsctp_bind(server, (struct sockaddr *)&server_address,
-	                 sizeof(server_address)) < 0 ||
-	    usrsctp_listen(server, 1) < 0) {
-		perror("server bind/listen");
-		return (EXIT_FAILURE);
-	}
-
-	client = usrsctp_socket(AF_INET, SOCK_SEQPACKET, IPPROTO_SCTP,
-	                        receive_callback, NULL, 0, NULL);
-	if (client == NULL) {
-		perror("usrsctp_socket client");
-		return (EXIT_FAILURE);
-	}
-	usrsctp_set_non_blocking(client, 1);
-	if (usrsctp_connect(client, (struct sockaddr *)&server_address,
-	                    sizeof(server_address)) < 0 && errno != EINPROGRESS) {
-		perror("usrsctp_connect");
-		return (EXIT_FAILURE);
-	}
-
-	for (i = 0; i < 10000; i++) {
-		assoc_id = usrsctp_getassocid(client, (struct sockaddr *)&server_address);
-		if (assoc_id != 0) {
-			memset(&status, 0, sizeof(status));
-			status.sstat_assoc_id = assoc_id;
-			status_length = sizeof(status);
-			if ((usrsctp_getsockopt(client, IPPROTO_SCTP, SCTP_STATUS,
-			                        &status, &status_length) == 0) &&
-			    (status.sstat_state == SCTP_ESTABLISHED)) {
-				break;
-			}
-		}
+	for (i = 0; (i < 10000) && (assoc_up_notifications == 0); i++) {
+		deliver(&endpoint_a);
+		deliver(&endpoint_b);
 		usleep(1000);
 	}
-	if (i == 10000) {
-		fprintf(stderr, "One-to-many association was not established\n");
-		return (EXIT_FAILURE);
-	}
-
-	memset(&event, 0, sizeof(event));
-	event.se_assoc_id = assoc_id;
-	event.se_type = SCTP_ASSOC_CHANGE;
-	event.se_on = 1;
-	if (usrsctp_setsockopt(client, IPPROTO_SCTP, SCTP_EVENT,
-	                       &event, sizeof(event)) < 0) {
-		perror("SCTP_EVENT");
+	if (assoc_up_notifications != 1) {
+		fprintf(stderr, "One-to-many association was not established (COMM_UP notifications=%u)\n",
+		        assoc_up_notifications);
 		return (EXIT_FAILURE);
 	}
 
 	memset(&sndinfo, 0, sizeof(sndinfo));
 	sndinfo.snd_flags = SCTP_ABORT | SCTP_SENDALL;
 	sendall_caller_thread = pthread_self();
-	if (usrsctp_sendv(client, &message, sizeof(message), NULL, 0,
+	if (usrsctp_sendv(endpoint_a.sock, &message, sizeof(message), NULL, 0,
 	                  &sndinfo, sizeof(sndinfo), SCTP_SENDV_SNDINFO, 0) < 0) {
 		perror("usrsctp_sendv SCTP_SENDALL|SCTP_ABORT");
 		return (EXIT_FAILURE);
@@ -369,8 +341,10 @@ run_sendall_abort_test(void)
 	}
 	printf("Iterator-thread send-all abort notification delivered on the iterator thread\n");
 
-	usrsctp_close(client);
-	usrsctp_close(server);
+	usrsctp_close(endpoint_a.sock);
+	usrsctp_close(endpoint_b.sock);
+	usrsctp_deregister_address(&endpoint_a);
+	usrsctp_deregister_address(&endpoint_b);
 	for (ms = 0; usrsctp_finish() != 0; ms += 100) {
 		if (ms >= FINISH_TIMEOUT_MS) {
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
