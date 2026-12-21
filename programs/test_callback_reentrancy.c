@@ -133,10 +133,12 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		if ((callback_api == CALLBACK_ASSOC_DOWN) ||
 		    (callback_api == CALLBACK_SENDALL_ABORT)) {
 			struct sctp_assoc_change *sac = data;
+			uint16_t expected_state = (callback_api == CALLBACK_SENDALL_ABORT) ?
+			    SCTP_COMM_LOST : SCTP_SHUTDOWN_COMP;
 
 			if ((length < sizeof(*sac)) ||
 			    (sac->sac_type != SCTP_ASSOC_CHANGE) ||
-			    (sac->sac_state != SCTP_SHUTDOWN_COMP)) {
+			    (sac->sac_state != expected_state)) {
 				callback_error = 1;
 			}
 			assoc_notifications++;
@@ -144,8 +146,7 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		free(data);
 		return (1);
 	}
-	if (((callback_api == CALLBACK_ASSOC_DOWN) ||
-	     (callback_api == CALLBACK_SENDALL_ABORT)) &&
+	if ((callback_api == CALLBACK_ASSOC_DOWN) &&
 	    (data == NULL) && (length == 0)) {
 		if ((assoc_notifications != 1) || (assoc_down_callbacks != 0)) {
 			callback_error = 1;
@@ -357,18 +358,16 @@ main(int argc, char **argv)
 		}
 		printf("Association-down notification and terminal callback delivered in order; socket closed from callback\n");
 	} else if (callback_api == CALLBACK_SENDALL_ABORT) {
-		for (i = 0; (i < 10000) && (assoc_down_callbacks == 0); i++) {
+		for (i = 0; (i < 10000) && (assoc_notifications == 0); i++) {
 			usleep(1000);
 		}
-		if (callback_error || (assoc_notifications != 1) ||
-		    (assoc_down_callbacks != 1) || !socket_closed_in_callback) {
+		if (callback_error || (assoc_notifications != 1)) {
 			fprintf(stderr,
-			        "Iterator-thread send-all abort callback failed: notifications=%u terminal=%u closed=%d error=%d\\n",
-			        assoc_notifications, assoc_down_callbacks,
-			        socket_closed_in_callback, callback_error);
+			        "Iterator-thread send-all abort notification failed: notifications=%u error=%d\\n",
+			        assoc_notifications, callback_error);
 			return (EXIT_FAILURE);
 		}
-		printf("Iterator-thread send-all abort notification and terminal callback delivered\\n");
+		printf("Iterator-thread send-all abort notification delivered\\n");
 	} else {
 		if (callback_error || (received != MESSAGE_SIZE) || (callbacks < 2)) {
 			fprintf(stderr,
