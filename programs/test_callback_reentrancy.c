@@ -77,6 +77,7 @@ static int socket_closed_in_callback;
 #define CALLBACK_GETSOCKOPT 1
 #define CALLBACK_GET_EVENTS 2
 #define CALLBACK_ASSOC_DOWN 3
+#define CALLBACK_SENDALL_ABORT 4
 
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
@@ -129,7 +130,8 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 	(void)rcv;
 	(void)ulp_info;
 	if (flags & MSG_NOTIFICATION) {
-		if (callback_api == CALLBACK_ASSOC_DOWN) {
+		if ((callback_api == CALLBACK_ASSOC_DOWN) ||
+		    (callback_api == CALLBACK_SENDALL_ABORT)) {
 			struct sctp_assoc_change *sac = data;
 
 			if ((length < sizeof(*sac)) ||
@@ -142,7 +144,8 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		free(data);
 		return (1);
 	}
-	if ((callback_api == CALLBACK_ASSOC_DOWN) &&
+	if (((callback_api == CALLBACK_ASSOC_DOWN) ||
+	     (callback_api == CALLBACK_SENDALL_ABORT)) &&
 	    (data == NULL) && (length == 0)) {
 		if ((assoc_notifications != 1) || (assoc_down_callbacks != 0)) {
 			callback_error = 1;
@@ -260,7 +263,9 @@ main(int argc, char **argv)
 		fprintf(stderr, "Usage: %s getsockopt|get_events|assoc_down\n", argv[0]);
 		return (EXIT_FAILURE);
 	}
-	if (strcmp(argv[1], "assoc_down") == 0) {
+	if (strcmp(argv[1], "sendall_abort") == 0) {
+		callback_api = CALLBACK_SENDALL_ABORT;
+	} else if (strcmp(argv[1], "assoc_down") == 0) {
 		callback_api = CALLBACK_ASSOC_DOWN;
 	} else {
 		callback_api = (strcmp(argv[1], "getsockopt") == 0) ?
@@ -275,8 +280,8 @@ main(int argc, char **argv)
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
 	usrsctp_register_address(&endpoint_a);
 	usrsctp_register_address(&endpoint_b);
-	endpoint_a.sock = open_socket(&endpoint_a, 0);
-	endpoint_b.sock = open_socket(&endpoint_b, 1);
+	endpoint_a.sock = open_socket(&endpoint_a, callback_api == CALLBACK_SENDALL_ABORT);
+	endpoint_b.sock = open_socket(&endpoint_b, callback_api != CALLBACK_SENDALL_ABORT);
 	if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
 	                       SCTP_PARTIAL_DELIVERY_POINT,
 	                       &point, sizeof(point)) < 0) {
@@ -295,15 +300,16 @@ main(int argc, char **argv)
 		fprintf(stderr, "Association was not established\n");
 		return (EXIT_FAILURE);
 	}
-	if (callback_api == CALLBACK_ASSOC_DOWN) {
+	if ((callback_api == CALLBACK_ASSOC_DOWN) ||
+	    (callback_api == CALLBACK_SENDALL_ABORT)) {
 		struct sctp_event event;
 
 		memset(&event, 0, sizeof(event));
 		event.se_assoc_id = SCTP_CURRENT_ASSOC;
 		event.se_type = SCTP_ASSOC_CHANGE;
 		event.se_on = 1;
-		if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
-		                       SCTP_EVENT, &event, sizeof(event)) < 0) {
+		if (usrsctp_setsockopt((callback_api == CALLBACK_SENDALL_ABORT) ? endpoint_a.sock : endpoint_b.sock,
+		                       IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
 			perror("SCTP_EVENT");
 			return (EXIT_FAILURE);
 		}
@@ -312,14 +318,23 @@ main(int argc, char **argv)
 		message[i] = pattern(i);
 	}
 	memset(&sndinfo, 0, sizeof(sndinfo));
-	if (usrsctp_sendv(endpoint_a.sock, message, sizeof(message), NULL, 0,
-	                  &sndinfo, sizeof(sndinfo), SCTP_SENDV_SNDINFO, 0) != MESSAGE_SIZE) {
+	if (callback_api == CALLBACK_SENDALL_ABORT) {
+		sndinfo.snd_flags = SCTP_ABORT | SCTP_SENDALL;
+		if (usrsctp_sendv(endpoint_a.sock, message, 1, NULL, 0,
+		                  &sndinfo, sizeof(sndinfo), SCTP_SENDV_SNDINFO, 0) < 0) {
+			perror("usrsctp_sendv SCTP_SENDALL|SCTP_ABORT");
+			return (EXIT_FAILURE);
+		}
+	} else if (usrsctp_sendv(endpoint_a.sock, message, sizeof(message), NULL, 0,
+	                         &sndinfo, sizeof(sndinfo), SCTP_SENDV_SNDINFO, 0) != MESSAGE_SIZE) {
 		perror("usrsctp_sendv");
 		return (EXIT_FAILURE);
 	}
-	for (i = 0; (i < 10000) && (received < MESSAGE_SIZE); i++) {
-		deliver(&endpoint_a);
-		deliver(&endpoint_b);
+	if (callback_api != CALLBACK_SENDALL_ABORT) {
+		for (i = 0; (i < 10000) && (received < MESSAGE_SIZE); i++) {
+			deliver(&endpoint_a);
+			deliver(&endpoint_b);
+		}
 	}
 	if (callback_api == CALLBACK_ASSOC_DOWN) {
 		if (usrsctp_shutdown(endpoint_a.sock, SHUT_WR) < 0) {
@@ -340,6 +355,19 @@ main(int argc, char **argv)
 			return (EXIT_FAILURE);
 		}
 		printf("Association-down notification and terminal callback delivered in order; socket closed from callback\n");
+	} else if (callback_api == CALLBACK_SENDALL_ABORT) {
+		for (i = 0; (i < 10000) && (assoc_down_callbacks == 0); i++) {
+			usleep(1000);
+		}
+		if (callback_error || (assoc_notifications != 1) ||
+		    (assoc_down_callbacks != 1) || !socket_closed_in_callback) {
+			fprintf(stderr,
+			        "Iterator-thread send-all abort callback failed: notifications=%u terminal=%u closed=%d error=%d\\n",
+			        assoc_notifications, assoc_down_callbacks,
+			        socket_closed_in_callback, callback_error);
+			return (EXIT_FAILURE);
+		}
+		printf("Iterator-thread send-all abort notification and terminal callback delivered\\n");
 	} else {
 		if (callback_error || (received != MESSAGE_SIZE) || (callbacks < 2)) {
 			fprintf(stderr,
@@ -351,8 +379,10 @@ main(int argc, char **argv)
 		       callbacks, received);
 	}
 
-	usrsctp_close(endpoint_a.sock);
-	if (!socket_closed_in_callback) {
+	if ((callback_api != CALLBACK_SENDALL_ABORT) || !socket_closed_in_callback) {
+		usrsctp_close(endpoint_a.sock);
+	}
+	if ((callback_api == CALLBACK_SENDALL_ABORT) || !socket_closed_in_callback) {
 		usrsctp_close(endpoint_b.sock);
 	}
 	usrsctp_deregister_address(&endpoint_a);
