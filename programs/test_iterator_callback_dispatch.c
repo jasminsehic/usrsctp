@@ -148,9 +148,24 @@ open_socket(struct endpoint *ep, int (*callback)(struct socket *, union sctp_soc
 static int
 is_established(struct socket *sock)
 {
+	struct sockaddr_conn address;
 	struct sctp_status status;
+	sctp_assoc_t assoc_id;
 	socklen_t length = sizeof(status);
 
+	memset(&address, 0, sizeof(address));
+	address.sconn_family = AF_CONN;
+#ifdef HAVE_SCONN_LEN
+	address.sconn_len = sizeof(address);
+#endif
+	address.sconn_port = htons(PORT);
+	address.sconn_addr = &endpoint_b;
+	assoc_id = usrsctp_getassocid(sock, (struct sockaddr *)&address);
+	if (assoc_id == 0) {
+		return (0);
+	}
+	memset(&status, 0, sizeof(status));
+	status.sstat_assoc_id = assoc_id;
 	return ((usrsctp_getsockopt(sock, IPPROTO_SCTP, SCTP_STATUS,
 	                            &status, &length) == 0) &&
 	        (status.sstat_state == SCTP_ESTABLISHED));
@@ -238,7 +253,7 @@ main(void)
 		fail("usrsctp_listen");
 	}
 	address.sconn_port = htons(PORT);
-	address.sconn_addr = &endpoint_a;
+	address.sconn_addr = &endpoint_b;
 	if ((usrsctp_connect(endpoint_a.sock, (struct sockaddr *)&address,
 	                     sizeof(address)) < 0) && (errno != EINPROGRESS)) {
 		fail("usrsctp_connect");
@@ -269,7 +284,7 @@ main(void)
 	memset(&spa, 0, sizeof(spa));
 	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID;
 	spa.sendv_sndinfo.snd_flags = SCTP_ABORT | SCTP_SENDALL;
-	if (usrsctp_sendv(endpoint_a.sock, NULL, 0, NULL, 0, &spa, sizeof(spa),
+	if (usrsctp_sendv(endpoint_a.sock, "x", 1, NULL, 0, &spa, sizeof(spa),
 	                  SCTP_SENDV_SPA, 0) < 0) {
 		fail("SCTP_SENDALL | SCTP_ABORT");
 	}
