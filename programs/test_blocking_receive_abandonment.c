@@ -292,8 +292,9 @@ receive_worker(void *unused)
 	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
-	fprintf(stderr, "R5 first recv: n=%zd flags=0x%x errno=%d infotype=%u\\n",
-	        n, flags, errno, infotype);
+	fprintf(stderr, "R5 first recv: n=%zd flags=0x%x errno=%d infotype=%u MSG_EOR=0x%x MSG_NOTIFICATION=0x%x bytes=%02x%02x%02x%02x\\n",
+	        n, flags, errno, infotype, MSG_EOR, MSG_NOTIFICATION,
+	        buffer[0], buffer[1], buffer[2], buffer[3]);
 	pthread_mutex_lock(&mutex);
 	/* A blocking receive returns the first partial-delivery fragment before abandonment. */
 	if (n <= 0 || n >= MESSAGE_SIZE || (flags & (MSG_EOR | MSG_NOTIFICATION)) != 0) {
