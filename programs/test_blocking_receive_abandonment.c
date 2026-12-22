@@ -103,8 +103,8 @@ log_data_packet(const void *buf, size_t length, int allow_b)
 			memcpy(&tsn, packet + offset + 4, sizeof(tsn));
 			memcpy(&sid, packet + offset + 8, sizeof(sid));
 			memcpy(&ssn, packet + offset + 10, sizeof(ssn));
-			fprintf(stderr, "R5 DATA packet: tsn=%u sid=%u ssn=%u allow_B=%d\\n",
-			        ntohl(tsn), ntohs(sid), ntohs(ssn), allow_b);
+			fprintf(stderr, "R5 DATA packet: tsn=%u sid=%u ssn=%u flags=0x%x chunk_len=%u allow_B=%d\\n",
+			        ntohl(tsn), ntohs(sid), ntohs(ssn), packet[offset + 1], chunk_length, allow_b);
 			return;
 		}
 		if (chunk_length < 4)
