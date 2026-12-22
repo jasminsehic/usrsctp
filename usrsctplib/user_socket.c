@@ -479,12 +479,17 @@ soabort(struct socket *so)
 		return;
 	}
 	so->so_abort_started = 1;
+	/*
+	 * Keep the socket alive while sctp_abort() runs without the socket
+	 * locks. A callback may release its own reference concurrently.
+	 */
+	soref(so);
 	so_mark_recv_callbacks_closing(so);
 	SOCK_UNLOCK(so);
 	sctp_abort(so);
 	ACCEPT_LOCK();
 	SOCK_LOCK(so);
-	sofree(so);
+	sorele(so);
 #if defined(__Userspace__)
 	sctp_dispatch_recv_callbacks();
 #endif
