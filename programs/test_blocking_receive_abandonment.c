@@ -325,24 +325,22 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	fprintf(stderr, "R5 receive 2: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
-	if ((flags & MSG_NOTIFICATION) != 0 &&
-	    n >= (ssize_t)(offsetof(struct sctp_pdapi_event, pdapi_indication) +
-	                   sizeof(((struct sctp_pdapi_event *)0)->pdapi_indication))) {
+	if ((flags & MSG_NOTIFICATION) != 0 && n >= 0) {
 		const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
 		fprintf(stderr, "R5 receive 2 notification: type=%u indication=%u length=%u bytes=%zd public_size=%zu\\n",
 		        event->pdapi_type, event->pdapi_indication,
 		        event->pdapi_length, n, sizeof(*event));
 	}
 	pthread_mutex_lock(&mutex);
-	if (n < (ssize_t)(offsetof(struct sctp_pdapi_event, pdapi_indication) +
-	                  sizeof(((struct sctp_pdapi_event *)0)->pdapi_indication)) ||
+	if (n != (ssize_t)sizeof(struct sctp_pdapi_event) ||
 	    (flags & MSG_NOTIFICATION) == 0) {
 		receive_failed = 1;
 	} else {
 		const struct sctp_pdapi_event *event =
 		    (const struct sctp_pdapi_event *)buffer;
 
-		if (event->pdapi_type == SCTP_PARTIAL_DELIVERY_EVENT &&
+		if (event->pdapi_length == (uint32_t)n &&
+		    event->pdapi_type == SCTP_PARTIAL_DELIVERY_EVENT &&
 		    event->pdapi_indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
 			notification_seen = 1;
 		}
