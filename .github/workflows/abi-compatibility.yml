@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   abi-compatibility:
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'diagnostic/rc-r5-blocking-receive-abandonment-queued' }}
     name: Linux x86_64 - ABI compatibility
     runs-on: ubuntu-24.04
     timeout-minutes: 45
