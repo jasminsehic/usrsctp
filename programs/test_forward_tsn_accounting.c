@@ -189,7 +189,7 @@ input_thread(void *arg)
 }
 
 static struct socket *
-open_socket(struct endpoint *endpoint, struct endpoint *peer)
+open_socket(struct endpoint *endpoint, struct endpoint *peer, int passive)
 {
 	struct socket *sock;
 	struct sockaddr_conn address;
@@ -240,11 +240,18 @@ open_socket(struct endpoint *endpoint, struct endpoint *peer)
 		perror("usrsctp_bind");
 		exit(EXIT_FAILURE);
 	}
-	address.sconn_addr = peer;
-	if (usrsctp_connect(sock, (struct sockaddr *)&address, sizeof(address)) < 0 &&
-	    errno != EINPROGRESS) {
-		perror("usrsctp_connect");
-		exit(EXIT_FAILURE);
+	if (passive) {
+		if (usrsctp_listen(sock, 1) < 0) {
+			perror("usrsctp_listen");
+			exit(EXIT_FAILURE);
+		}
+	} else {
+		address.sconn_addr = peer;
+		if (usrsctp_connect(sock, (struct sockaddr *)&address, sizeof(address)) < 0 &&
+		    errno != EINPROGRESS) {
+			perror("usrsctp_connect");
+			exit(EXIT_FAILURE);
+		}
 	}
 	return (sock);
 }
@@ -310,8 +317,19 @@ main(void)
 		fprintf(stderr, "pthread_create failed\n");
 		return (EXIT_FAILURE);
 	}
-	endpoint_a.sock = open_socket(&endpoint_a, &endpoint_b);
-	endpoint_b.sock = open_socket(&endpoint_b, &endpoint_a);
+	/* Establish a conventional AF_CONN listener/client association. */
+	endpoint_b.sock = open_socket(&endpoint_b, &endpoint_a, 1);
+	endpoint_a.sock = open_socket(&endpoint_a, &endpoint_b, 0);
+	{
+		struct socket *listener = endpoint_b.sock;
+
+		endpoint_b.sock = usrsctp_accept(listener, NULL, NULL);
+		if (endpoint_b.sock == NULL) {
+			perror("usrsctp_accept");
+			exit(EXIT_FAILURE);
+		}
+		usrsctp_close(listener);
+	}
 	if (usrsctp_setsockopt(endpoint_b.sock, IPPROTO_SCTP,
 	                       SCTP_PARTIAL_DELIVERY_POINT,
 	                       &partial_delivery_point,
