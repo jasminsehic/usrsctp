@@ -33,6 +33,7 @@ static struct endpoint a, b;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 static int entered, release_callback, callback_count;
+static int close_child_in_callback, callback_closed_child;
 
 static int
 output(void *addr, void *buf, size_t len, uint8_t tos, uint8_t set_df)
@@ -51,7 +52,6 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
            size_t len, struct sctp_rcvinfo rcv, int flags, void *ulp)
 {
 	struct sctp_assoc_change *sac;
-	(void)sock;
 	(void)addr;
 	(void)rcv;
 	(void)ulp;
@@ -68,9 +68,20 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	callback_count++;
 	entered = 1;
 	pthread_cond_broadcast(&cond);
-	while (!release_callback)
-		pthread_cond_wait(&cond, &mutex);
-	pthread_mutex_unlock(&mutex);
+	if (!close_child_in_callback) {
+		while (!release_callback)
+			pthread_cond_wait(&cond, &mutex);
+		pthread_mutex_unlock(&mutex);
+	} else {
+		pthread_mutex_unlock(&mutex);
+		/* Exercise the callback-held reference while closing its child. */
+		usrsctp_close(sock);
+		pthread_mutex_lock(&mutex);
+		callback_closed_child = 1;
+		release_callback = 1;
+		pthread_cond_broadcast(&cond);
+		pthread_mutex_unlock(&mutex);
+	}
 	free(data);
 	return (1);
 }
@@ -124,6 +135,7 @@ main(int argc, char **argv)
 	struct timespec deadline;
 	int rc, elapsed;
 	int timer_thread = (argc > 1 && strcmp(argv[1], "threaded") == 0);
+	close_child_in_callback = (argc > 1 && strcmp(argv[1], "close-child") == 0);
 
 	a.peer = &b;
 	b.peer = &a;
@@ -167,14 +179,32 @@ main(int argc, char **argv)
 		return (EXIT_FAILURE);
 	}
 
-	/* The callback is holding its child reference while the listener aborts it. */
-	usrsctp_close(b.sock);
-	b.sock = NULL;
-	pthread_mutex_lock(&mutex);
-	release_callback = 1;
-	pthread_cond_broadcast(&cond);
-	pthread_mutex_unlock(&mutex);
+	if (close_child_in_callback) {
+		clock_gettime(CLOCK_REALTIME, &deadline);
+		deadline.tv_sec += 10;
+		pthread_mutex_lock(&mutex);
+		while (!callback_closed_child &&
+		       (rc = pthread_cond_timedwait(&cond, &mutex, &deadline)) == 0)
+			;
+		pthread_mutex_unlock(&mutex);
+		if (!callback_closed_child) {
+			fprintf(stderr, "callback did not close its unaccepted child (wait=%d)\\n", rc);
+			return (EXIT_FAILURE);
+		}
+	} else {
+		/* The callback is holding its child reference while the listener closes. */
+		usrsctp_close(b.sock);
+		b.sock = NULL;
+		pthread_mutex_lock(&mutex);
+		release_callback = 1;
+		pthread_cond_broadcast(&cond);
+		pthread_mutex_unlock(&mutex);
+	}
 	pthread_join(thread, NULL);
+	if (close_child_in_callback) {
+		usrsctp_close(b.sock);
+		b.sock = NULL;
+	}
 
 	if (callback_count != 1) {
 		fprintf(stderr, "callback count mismatch: %d\n", callback_count);
