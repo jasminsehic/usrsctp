@@ -5837,47 +5837,53 @@ sctp_handle_forward_tsn(struct sctp_tcb *stcb,
 			TAILQ_FOREACH(control, &stcb->sctp_ep->read_queue, next) {
 				if ((control->sinfo_stream == sid) &&
 				    (SCTP_MID_EQ(asoc->idata_supported, control->mid, mid))) {
-					control->pdapi_aborted = 1;
-					control->end_added = 1;
-					if (control->on_strm_q == SCTP_ON_ORDERED) {
-						TAILQ_REMOVE(&strm->inqueue, control, next_instrm);
-						if (asoc->size_on_all_streams >= control->length) {
-							asoc->size_on_all_streams -= control->length;
-						} else {
+					/*
+					 * A FORWARD-TSN can contain repeated stream/MID
+					 * entries for the same fragmented message. Only
+					 * abort partial delivery and notify the user once.
+					 */
+					if (control->pdapi_aborted == 0) {
+						control->pdapi_aborted = 1;
+						control->end_added = 1;
+						if (control->on_strm_q == SCTP_ON_ORDERED) {
+							TAILQ_REMOVE(&strm->inqueue, control, next_instrm);
+							if (asoc->size_on_all_streams >= control->length) {
+								asoc->size_on_all_streams -= control->length;
+							} else {
 #ifdef INVARIANTS
-							panic("size_on_all_streams = %u smaller than control length %u", asoc->size_on_all_streams, control->length);
+								panic("size_on_all_streams = %u smaller than control length %u", asoc->size_on_all_streams, control->length);
 #else
-							asoc->size_on_all_streams = 0;
+								asoc->size_on_all_streams = 0;
 #endif
-						}
-						sctp_ucount_decr(asoc->cnt_on_all_streams);
-					} else if (control->on_strm_q == SCTP_ON_UNORDERED) {
-						TAILQ_REMOVE(&strm->uno_inqueue, control, next_instrm);
-						if (asoc->size_on_all_streams >= control->length) {
-							asoc->size_on_all_streams -= control->length;
-						} else {
-#ifdef INVARIANTS
-							panic("size_on_all_streams = %u smaller than control length %u", asoc->size_on_all_streams, control->length);
-#else
-							asoc->size_on_all_streams = 0;
-#endif
-						}
-						if (asoc->idata_supported) {
+							}
 							sctp_ucount_decr(asoc->cnt_on_all_streams);
-						}
+						} else if (control->on_strm_q == SCTP_ON_UNORDERED) {
+							TAILQ_REMOVE(&strm->uno_inqueue, control, next_instrm);
+							if (asoc->size_on_all_streams >= control->length) {
+								asoc->size_on_all_streams -= control->length;
+							} else {
 #ifdef INVARIANTS
-					} else if (control->on_strm_q) {
-						panic("strm: %p ctl: %p unknown %d",
-						      strm, control, control->on_strm_q);
+								panic("size_on_all_streams = %u smaller than control length %u", asoc->size_on_all_streams, control->length);
+#else
+								asoc->size_on_all_streams = 0;
 #endif
+							}
+							if (asoc->idata_supported) {
+								sctp_ucount_decr(asoc->cnt_on_all_streams);
+							}
+#ifdef INVARIANTS
+						} else if (control->on_strm_q) {
+							panic("strm: %p ctl: %p unknown %d",
+							      strm, control, control->on_strm_q);
+#endif
+						}
+						control->on_strm_q = 0;
+						sctp_ulp_notify(SCTP_NOTIFY_PARTIAL_DELVIERY_INDICATION,
+						                stcb,
+						                SCTP_PARTIAL_DELIVERY_ABORTED,
+						                (void *)control,
+						                SCTP_SO_NOT_LOCKED);
 					}
-					control->on_strm_q = 0;
-					SCTP_PRINTF("R5 PDAPI source=forward sid=%u mid=%u\\n", sid, mid);
-					sctp_ulp_notify(SCTP_NOTIFY_PARTIAL_DELVIERY_INDICATION,
-					                stcb,
-					                SCTP_PARTIAL_DELIVERY_ABORTED,
-					                (void *)control,
-					                SCTP_SO_NOT_LOCKED);
 					break;
 				} else if ((control->sinfo_stream == sid) &&
 					   SCTP_MID_GT(asoc->idata_supported, control->mid, mid)) {
