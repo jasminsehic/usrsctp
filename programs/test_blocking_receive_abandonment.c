@@ -106,8 +106,7 @@ packet_has_chunk(const void *buf, size_t length, uint8_t type)
 static int
 conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 {
-	struct endpoint *from = addr;
-	struct endpoint *to = from->peer;
+	struct endpoint *to = addr;
 	struct packet *packet;
 	int drop = 0;
 
@@ -116,7 +115,7 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 	if ((to == NULL) || (length > MAX_PACKET_SIZE)) {
 		return (EINVAL);
 	}
-	if (from == &a) {
+	if (to == &b) {
 		pthread_mutex_lock(&mutex);
 		if (filter_data && packet_has_chunk(buf, length, 0)) {
 			if (!first_data_delivered) {
