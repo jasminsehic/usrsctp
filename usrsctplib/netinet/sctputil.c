@@ -6699,6 +6699,11 @@ sctp_sorecvmsg(struct socket *so,
 		 * queued immediately after it. Otherwise the notification can be
 		 * appended to the same userspace receive buffer.
 		 */
+		if (control->pdapi_aborted &&
+		    (control->do_not_ref_stcb == 0) &&
+		    ((control->spec_flags & M_NOTIFICATION) == 0)) {
+			control->stcb->asoc.strmin[control->sinfo_stream].delivery_started = 0;
+		}
 		if (control->pdapi_aborted && (copied_so_far > 0) &&
 		    ((in_flags & MSG_PEEK) == 0)) {
 			out_flags |= (MSG_EOR | MSG_TRUNC);
