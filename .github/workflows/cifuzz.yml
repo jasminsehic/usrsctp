@@ -303,5 +303,5 @@ jobs:
       - name: Build R4 self-close regression
         run: cmake --build build-r4 --target test_unaccepted_callback_close_race --parallel 2
       - name: Run unaccepted-child self-close fixed regression
-        run: ctest --test-dir build-r4 --output-on-failure -R '^test_unaccepted_callback_close_unaccepted_child_(nothreads|threaded)
+        run: ctest --test-dir build-r4 --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
 
