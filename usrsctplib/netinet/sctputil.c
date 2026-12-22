@@ -6705,6 +6705,7 @@ sctp_sorecvmsg(struct socket *so,
 			control->stcb->asoc.strmin[control->sinfo_stream].delivery_started = 0;
 		}
 		if (control->pdapi_aborted && (copied_so_far > 0) &&
+		    !sctp_is_feature_on(inp, SCTP_PCB_FLAGS_FRAG_INTERLEAVE) &&
 		    ((in_flags & MSG_PEEK) == 0)) {
 			out_flags |= (MSG_EOR | MSG_TRUNC);
 			goto done_with_control;
