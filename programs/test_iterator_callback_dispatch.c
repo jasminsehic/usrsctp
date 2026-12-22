@@ -71,7 +71,7 @@ static pthread_t send_thread;
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
 {
-	struct endpoint *to = ((struct endpoint *)addr)->peer;
+	struct endpoint *to = (struct endpoint *)addr;
 	struct packet *packet;
 
 	(void)tos;
