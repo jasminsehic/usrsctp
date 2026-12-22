@@ -2204,12 +2204,6 @@ usrsctp_close(struct socket *so) {
 			 */
 			if ((so->so_qstate & (SQ_INCOMP | SQ_COMP)) != 0 &&
 			    so->so_head != NULL) {
-			/*
-			 * An unaccepted child has no application-owned socket
-			 * reference to release. Remove it from the listener queue
-			 * and abort it instead; a queued callback may own the only
-			 * socket reference, which the dispatcher must release.
-			 */
 				if (so->so_qstate & SQ_COMP) {
 					TAILQ_REMOVE(&so->so_head->so_comp, so, so_list);
 					so->so_head->so_qlen--;
