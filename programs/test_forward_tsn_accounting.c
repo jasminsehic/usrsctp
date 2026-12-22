@@ -7,11 +7,13 @@
  * TEST_IDATA=1: I-DATA R2 partial-delivery accounting case (separate streams).
  * TEST_IDATA=2: I-DATA R1 ordered/unordered MID-collision case (same stream).
  *
- * The sender first transmits a small ordered message on stream 0 whose DATA
- * packet is dropped, then an unordered fragmented message on stream 1. The
- * transport shim delivers
- * only the latter message's first DATA packet and drops its remaining DATA
- * packets, while allowing FORWARD-TSN control packets through. The receiver's
+ * The sender first transmits a small ordered message whose DATA packet
+ * is dropped, then an unordered fragmented message. The R2 variant puts the
+ * messages on separate streams; the R1 I-DATA collision variant uses the
+ * same stream so their independent MID spaces collide. The transport shim
+ * delivers only the latter message's first DATA packet and drops its
+ * remaining DATA packets, while allowing FORWARD-TSN control packets through.
+ * The receiver's
  * partial-delivery point is deliberately low so the first fragment places
  * the message on the read queue before the message is abandoned.
  *
