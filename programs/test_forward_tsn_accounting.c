@@ -110,7 +110,8 @@ is_forward_packet(const uint8_t *packet, size_t length)
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
 {
-	struct endpoint *from = (struct endpoint *)addr;
+	/* AF_CONN addr is the path handle; peer identifies the receiving endpoint. */
+	struct endpoint *from = (struct endpoint *)addr;	struct endpoint *from = (struct endpoint *)addr;
 	struct endpoint *to = from->peer;
 	struct packet *packet;
 	int data_packet;
