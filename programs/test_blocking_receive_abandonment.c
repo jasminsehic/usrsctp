@@ -121,14 +121,17 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 		if (filter_data && packet_has_chunk(buf, length, 0)) {
 			if (!first_data_delivered) {
 				first_data_delivered = 1;
+				fprintf(stderr, "R5 transport: first DATA packet observed\\n");
 			} else {
 				later_data_dropped++;
 				drop = 1;
+				fprintf(stderr, "R5 transport: dropped DATA packet %d\\n", later_data_dropped);
 			}
 		}
 		if (filter_data && packet_has_chunk(buf, length, 192)) {
 			forward_tsn_delivered++;
 			filter_data = 0;
+			fprintf(stderr, "R5 transport: FORWARD-TSN observed\\n");
 			pthread_cond_broadcast(&cond);
 		}
 		pthread_mutex_unlock(&mutex);
@@ -290,6 +293,7 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	pthread_mutex_lock(&mutex);
+	fprintf(stderr, "R5 receive 1: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
 	if (n <= 0 || (flags & (MSG_EOR | MSG_TRUNC)) != (MSG_EOR | MSG_TRUNC)) {
 		receive_failed = 1;
 		receive_errno = errno;
@@ -318,6 +322,12 @@ receive_worker(void *unused)
 	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
+	fprintf(stderr, "R5 receive 2: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
+	if ((flags & MSG_NOTIFICATION) != 0 && n >= (ssize_t)sizeof(struct sctp_pdapi_event)) {
+		const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
+		fprintf(stderr, "R5 receive 2 notification: type=%u indication=%u\\n",
+		        event->pdapi_type, event->pdapi_indication);
+	}
 	pthread_mutex_lock(&mutex);
 	if (n < (ssize_t)sizeof(struct sctp_pdapi_event) ||
 	    (flags & MSG_NOTIFICATION) == 0) {
@@ -481,6 +491,7 @@ main(void)
 		perror("send partial message A");
 		return (EXIT_FAILURE);
 	}
+	fprintf(stderr, "R5 sender: message A accepted by stack\\n");
 	wait_for_flag(&first_receive_done, "abandoned message A");
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN output");
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
