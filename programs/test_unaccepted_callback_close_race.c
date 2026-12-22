@@ -76,7 +76,11 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	} else {
 		pthread_mutex_unlock(&mutex);
 		/* Exercise the callback-held reference while closing its child. */
+		fprintf(stderr, "R4 close-child: callback closing child socket\\n");
+		fflush(stderr);
 		usrsctp_close(sock);
+		fprintf(stderr, "R4 close-child: child close returned\\n");
+		fflush(stderr);
 		pthread_mutex_lock(&mutex);
 		callback_closed_child = 1;
 		release_callback = 1;
@@ -203,7 +207,11 @@ main(int argc, char **argv)
 	}
 	pthread_join(thread, NULL);
 	if (close_child_in_callback) {
+		fprintf(stderr, "R4 close-child: main closing listener socket\\n");
+		fflush(stderr);
 		usrsctp_close(b.sock);
+		fprintf(stderr, "R4 close-child: listener close returned\\n");
+		fflush(stderr);
 		b.sock = NULL;
 	}
 
