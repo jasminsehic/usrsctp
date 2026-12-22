@@ -246,13 +246,18 @@ main(void)
 
 	a.peer = &b;
 	b.peer = &a;
-	fprintf(stderr, "R5_TRACE init\\n");
+	fprintf(stderr, "R5_TRACE before_init\n");
 	usrsctp_init(0, output, NULL);
+	fprintf(stderr, "R5_TRACE after_init\n");
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
+	fprintf(stderr, "R5_TRACE after_sysctl\n");
 	usrsctp_register_address(&a);
 	usrsctp_register_address(&b);
+	fprintf(stderr, "R5_TRACE after_register\n");
 	a.sock = create_socket(&a);
+	fprintf(stderr, "R5_TRACE after_socket_a\n");
 	b.sock = create_socket(&b);
+	fprintf(stderr, "R5_TRACE after_socket_b\n");
 	memset(&peer, 0, sizeof(peer));
 	peer.sconn_family = AF_CONN;
 #ifdef HAVE_SCONN_LEN
@@ -260,16 +265,31 @@ main(void)
 #endif
 	peer.sconn_port = htons(PORT);
 	peer.sconn_addr = &b;
+	if (usrsctp_listen(b.sock, 1) < 0) {
+		perror("usrsctp_listen");
+		return (EXIT_FAILURE);
+	}
+	fprintf(stderr, "R5_TRACE listener_ready\n");
 	if (usrsctp_connect(a.sock, (struct sockaddr *)&peer, sizeof(peer)) < 0 &&
 	    errno != EINPROGRESS) {
 		perror("usrsctp_connect");
 		return (EXIT_FAILURE);
 	}
-	peer.sconn_addr = &a;
-	if (usrsctp_connect(b.sock, (struct sockaddr *)&peer, sizeof(peer)) < 0 &&
-	    errno != EINPROGRESS) {
-		perror("usrsctp_connect");
-		return (EXIT_FAILURE);
+	fprintf(stderr, "R5_TRACE client_connect_started\n");
+	{
+		struct socket *accepted = NULL;
+		for (i = 0; i < 10000 && accepted == NULL; i++) {
+			accepted = usrsctp_accept(b.sock, NULL, NULL);
+			if (accepted == NULL) {
+				nanosleep(&pause, NULL);
+			}
+		}
+		if (accepted == NULL) {
+			fprintf(stderr, "R5_TRACE accept_failed errno=%d\\n", errno);
+			return (EXIT_FAILURE);
+		}
+		b.sock = accepted;
+		fprintf(stderr, "R5_TRACE accepted_child\\n");
 	}
 	for (i = 0; i < 10000 && (!established(a.sock) || !established(b.sock)); i++) {
 		nanosleep(&pause, NULL);
