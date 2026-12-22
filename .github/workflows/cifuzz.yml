@@ -232,7 +232,7 @@ jobs:
 
   partial-delivery-race-asan:
     name: Fuzz - ASan partial-delivery concurrency regression
-    if: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream'))) && (github.event_name != 'pull_request' || github.head_ref != 'diagnostic/rc-r5-blocking-receive-abandonment-queued') }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -243,7 +243,7 @@ jobs:
       - name: Configure AddressSanitizer regression build
         run: cmake -S . -B build-readq-asan -G Ninja -DCMAKE_C_COMPILER=clang -Dsctp_build_programs=1 -Dsctp_build_fuzzer=0 -Dsctp_sanitizer_address=1 -Dsctp_invariants=1 -Dsctp_debug=1 -Dsctp_werror=0
       - name: Build callback and partial-delivery regressions
-        run: cmake --build build-readq-asan --target test_recv_callback_deadlock test_forward_tsn_callback_race test_partial_delivery_race test_callback_reentrancy --parallel 2
+        run: cmake --build build-readq-asan --target test_recv_callback_deadlock test_forward_tsn_callback_race test_partial_delivery_race test_callback_reentrancy test_blocking_receive_abandonment --parallel 2
       - name: Run callback and FORWARD-TSN regressions under ASan
         run: |
           ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_recv_callback_deadlock
@@ -256,6 +256,8 @@ jobs:
           ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_partial_delivery_race 20000 ordered
           ASAN_OPTIONS=abort_on_error=1 ./build-readq-asan/programs/test_partial_delivery_race 20000 unordered
           ASAN_OPTIONS=abort_on_error=1 timeout 60 ./build-readq-asan/programs/test_partial_delivery_race 100 blocking
+      - name: Run blocking receive abandonment under ASan
+        run: ASAN_OPTIONS=abort_on_error=1 timeout 60 ./build-readq-asan/programs/test_blocking_receive_abandonment
 
   callback-deadlock-tsan:
     name: TSan receive callback deadlock regression
