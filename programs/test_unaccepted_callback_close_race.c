@@ -273,6 +273,6 @@ main(int argc, char **argv)
 		}
 		usleep(100000);
 	}
-	printf("Passed: listener closed while unaccepted-child callback was active\n");
+	printf("Passed: callback child-close lifetime scenario\n");
 	return (EXIT_SUCCESS);
 }
