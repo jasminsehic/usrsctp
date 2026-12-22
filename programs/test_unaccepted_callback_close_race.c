@@ -186,26 +186,26 @@ main(int argc, char **argv)
 		return (EXIT_FAILURE);
 	}
 
-	if (close_child_in_callback && !close_unaccepted_child) {
-		struct socket *accepted_child = NULL;
+	if (close_child_in_callback) {
+		if (!close_unaccepted_child) {
+			struct socket *accepted_child = NULL;
 
-		/* Retain coverage for closing after the child has been accepted. */
-		for (elapsed = 0; elapsed < 10000; elapsed++) {
-			accepted_child = usrsctp_accept(b.sock, NULL, NULL);
-			if (accepted_child != NULL)
-				break;
-			if (errno != EWOULDBLOCK && errno != EAGAIN) {
-				perror("usrsctp_accept");
+			/* Retain coverage for closing after the child has been accepted. */
+			for (elapsed = 0; elapsed < 10000; elapsed++) {
+				accepted_child = usrsctp_accept(b.sock, NULL, NULL);
+				if (accepted_child != NULL)
+					break;
+				if (errno != EWOULDBLOCK && errno != EAGAIN) {
+					perror("usrsctp_accept");
+					return (EXIT_FAILURE);
+				}
+				usleep(1000);
+			}
+			if (accepted_child == NULL) {
+				fprintf(stderr, "timed out accepting child before callback close\\n");
 				return (EXIT_FAILURE);
 			}
-			usleep(1000);
 		}
-		if (accepted_child == NULL) {
-			fprintf(stderr, "timed out accepting child before callback close\\n");
-			return (EXIT_FAILURE);
-		}
-	}
-	if (close_child_in_callback) {
 		pthread_mutex_lock(&mutex);
 		release_callback = 1;
 		pthread_cond_broadcast(&cond);
@@ -219,7 +219,7 @@ main(int argc, char **argv)
 			fprintf(stderr, "callback did not close its child (wait=%d)\\n", rc);
 			return (EXIT_FAILURE);
 		}
-	} {
+	} else {
 		/* The callback is holding its child reference while the listener closes. */
 		usrsctp_close(b.sock);
 		b.sock = NULL;
