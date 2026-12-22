@@ -110,7 +110,8 @@ is_forward_packet(const uint8_t *packet, size_t length)
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
 {
-	struct endpoint *to = (struct endpoint *)addr;
+	struct endpoint *from = (struct endpoint *)addr;
+	struct endpoint *to = from->peer;
 	struct packet *packet;
 	int data_packet;
 
@@ -245,7 +246,7 @@ open_socket(struct endpoint *endpoint, struct endpoint *peer, int passive)
 			exit(EXIT_FAILURE);
 		}
 	} else {
-		address.sconn_addr = peer;
+		address.sconn_addr = endpoint;
 		if (usrsctp_connect(sock, (struct sockaddr *)&address, sizeof(address)) < 0 &&
 		    errno != EINPROGRESS) {
 			perror("usrsctp_connect");
