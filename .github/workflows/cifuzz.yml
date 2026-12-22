@@ -289,6 +289,7 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_callback_reentrancy assoc_down
 
 
+
   r5-interleave-zero-baseline:
     name: Linux - R5 interleave-zero baseline regression
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'diagnostic/r5-interleave-zero-baseline' }}
@@ -300,15 +301,7 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
       - name: Configure Debug + SCTP INVARIANTS
-        run: |
-          cmake -S . -B build-r5 -G Ninja \\
-            -DCMAKE_BUILD_TYPE=Debug \\
-            -Dsctp_debug=ON \\
-            -Dsctp_invariants=ON \\
-            -Dsctp_inet=ON \\
-            -Dsctp_inet6=ON \\
-            -Dsctp_build_programs=ON \\
-            -Dsctp_build_fuzzer=OFF
+        run: cmake -S . -B build-r5 -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
       - name: Build R5 regression
         run: cmake --build build-r5 --target test_blocking_receive_abandonment --parallel 2
       - name: Run interleave-zero baseline regression
