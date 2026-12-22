@@ -43,7 +43,7 @@ output(void *addr, void *buf, size_t len, uint8_t tos, uint8_t set_df)
 	(void)set_df;
 	if (to == NULL)
 		return (EINVAL);
-	usrsctp_conninput(addr, buf, len, 0);
+	usrsctp_conninput(((struct endpoint *)addr)->peer, buf, len, 0);
 	return (0);
 }
 
@@ -122,7 +122,7 @@ connect_client(void *unused)
 	addr.sconn_len = sizeof(addr);
 #endif
 	addr.sconn_port = htons(PORT);
-	addr.sconn_addr = &b;
+	addr.sconn_addr = &a;
 	(void)usrsctp_connect(a.sock, (struct sockaddr *)&addr, sizeof(addr));
 	return (NULL);
 }
