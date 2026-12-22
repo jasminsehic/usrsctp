@@ -6697,13 +6697,6 @@ sctp_sorecvmsg(struct socket *so,
 	}
 	if ((control->length == 0) &&
 	    (control->end_added == 1)) {
-		SCTP_PRINTF("R5 readq cleanup: len=%u end=%u aborted=%u pdapi_started=%u stream_pdapi=%u delivery_started=%u do_not_ref=%u spec=%u stream=%u stcb=%p\\n",
-		            control->length, control->end_added, control->pdapi_aborted,
-		            control->pdapi_started,
-		            control->stcb ? control->stcb->asoc.strmin[control->sinfo_stream].pd_api_started : 0,
-		            control->stcb ? control->stcb->asoc.strmin[control->sinfo_stream].delivery_started : 0,
-		            control->do_not_ref_stcb, control->spec_flags,
-		            control->sinfo_stream, control->stcb);
 		/*
 		 * A PD-ABORTED read-queue entry can be removed here before the
 		 * blocked-reader path below runs. Clear delivery_started so the
@@ -6712,9 +6705,6 @@ sctp_sorecvmsg(struct socket *so,
 		if (control->pdapi_aborted &&
 		    (control->do_not_ref_stcb == 0) &&
 		    ((control->spec_flags & M_NOTIFICATION) == 0)) {
-			SCTP_PRINTF("R5 clearing delivery_started stream=%u value=%u\\n",
-			            control->sinfo_stream,
-			            control->stcb->asoc.strmin[control->sinfo_stream].delivery_started);
 			control->stcb->asoc.strmin[control->sinfo_stream].delivery_started = 0;
 		}
 		if (hold_rlock == 0) {
