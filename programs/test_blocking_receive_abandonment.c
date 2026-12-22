@@ -10,14 +10,15 @@
  */
 
 /*
- * Exercise a blocking receive across PR-SCTP partial-delivery abandonment.
- * The AF_CONN output hook delivers the first DATA packet, drops subsequent
- * DATA packets from the sender, and allows FORWARD-TSN through. The receiver
- * consumes the partial record and then blocks waiting for its completion.
+ * Verify the userspace receive sequence when an ordered PR-SCTP message is
+ * abandoned during partial delivery. AF_CONN input is queued and processed by
+ * a dedicated thread; conn_output never calls usrsctp_conninput recursively.
  */
 
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,18 +30,29 @@
 #include <usrsctp.h>
 
 #define PORT 5017
+#define MAX_PACKETS 256
+#define MAX_PACKET_SIZE 2048
 #define MESSAGE_SIZE 16384
-#define RECEIVE_SIZE 4096
-#define PARTIAL_POINT 512
 #define PR_TTL_MS 500
 #define TEST_TIMEOUT_SECONDS 10
+
+struct packet {
+	size_t length;
+	uint8_t data[MAX_PACKET_SIZE];
+};
 
 struct endpoint {
 	struct endpoint *peer;
 	struct socket *sock;
+	pthread_mutex_t mutex;
+	struct packet queue[MAX_PACKETS];
+	unsigned int count;
 };
 
 static struct endpoint a, b;
+static pthread_t input_thread_id;
+static pthread_t receive_thread_id;
+static atomic_int stop_input;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 static int filter_data;
@@ -48,10 +60,23 @@ static int first_data_delivered;
 static int later_data_dropped;
 static int forward_tsn_delivered;
 static int first_receive_done;
+static int first_receive_valid;
 static int second_receive_done;
 static int notification_seen;
+static int third_receive_done;
+static int third_receive_valid;
 static int receive_failed;
 static int receive_errno;
+
+static void
+debug_printf(const char *format, ...)
+{
+	va_list ap;
+
+	va_start(ap, format);
+	vfprintf(stderr, format, ap);
+	va_end(ap);
+}
 
 static int
 packet_has_chunk(const void *buf, size_t length, uint8_t type)
@@ -64,6 +89,7 @@ packet_has_chunk(const void *buf, size_t length, uint8_t type)
 	}
 	while (offset + 4 <= length) {
 		uint16_t chunk_length;
+
 		if (p[offset] == type) {
 			return (1);
 		}
@@ -78,14 +104,18 @@ packet_has_chunk(const void *buf, size_t length, uint8_t type)
 }
 
 static int
-output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
+conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 {
 	struct endpoint *from = addr;
 	struct endpoint *to = from->peer;
+	struct packet *packet;
 	int drop = 0;
 
 	(void)tos;
 	(void)set_df;
+	if ((to == NULL) || (length > MAX_PACKET_SIZE)) {
+		return (EINVAL);
+	}
 	if (from == &a) {
 		pthread_mutex_lock(&mutex);
 		if (filter_data && packet_has_chunk(buf, length, 0)) {
@@ -98,82 +128,80 @@ output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 		}
 		if (filter_data && packet_has_chunk(buf, length, 192)) {
 			forward_tsn_delivered++;
+			filter_data = 0;
 			pthread_cond_broadcast(&cond);
 		}
 		pthread_mutex_unlock(&mutex);
 	}
-	if (!drop) {
-		usrsctp_conninput(to, buf, length, 0);
+	if (drop) {
+		return (0);
 	}
+	pthread_mutex_lock(&to->mutex);
+	if (to->count == MAX_PACKETS) {
+		pthread_mutex_unlock(&to->mutex);
+		return (ENOBUFS);
+	}
+	packet = &to->queue[to->count++];
+	packet->length = length;
+	memcpy(packet->data, buf, length);
+	pthread_mutex_unlock(&to->mutex);
 	return (0);
 }
 
-static void *
-receive_thread(void *unused)
+static int
+pop_packet(struct endpoint *ep, struct packet *packet)
 {
-	unsigned char buffer[RECEIVE_SIZE];
-	struct sockaddr_conn from;
-	struct sctp_rcvinfo rcvinfo;
-	socklen_t fromlen, infolen;
-	unsigned int infotype;
-	int flags;
-	ssize_t n;
-	int calls = 0;
+	int found = 0;
 
+	pthread_mutex_lock(&ep->mutex);
+	if (ep->count != 0) {
+		*packet = ep->queue[0];
+		memmove(ep->queue, ep->queue + 1,
+		        (ep->count - 1) * sizeof(struct packet));
+		ep->count--;
+		found = 1;
+	}
+	pthread_mutex_unlock(&ep->mutex);
+	return (found);
+}
+
+static int
+deliver(struct endpoint *ep)
+{
+	struct packet packet;
+	int count = 0;
+
+	while (pop_packet(ep, &packet)) {
+		usrsctp_conninput(ep, packet.data, packet.length, 0);
+		count++;
+	}
+	return (count);
+}
+
+static int
+queues_empty(void)
+{
+	int empty;
+
+	pthread_mutex_lock(&a.mutex);
+	empty = (a.count == 0);
+	pthread_mutex_unlock(&a.mutex);
+	pthread_mutex_lock(&b.mutex);
+	empty = empty && (b.count == 0);
+	pthread_mutex_unlock(&b.mutex);
+	return (empty);
+}
+
+static void *
+input_worker(void *unused)
+{
 	(void)unused;
-	for (;;) {
-		memset(&from, 0, sizeof(from));
-		memset(&rcvinfo, 0, sizeof(rcvinfo));
-		fromlen = sizeof(from);
-		infolen = sizeof(rcvinfo);
-		infotype = 0;
-		flags = 0;
-		n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
-		                  (struct sockaddr *)&from, &fromlen,
-		                  &rcvinfo, &infolen, &infotype, &flags);
-		calls++;
-		if (n < 0) {
-			pthread_mutex_lock(&mutex);
-			receive_failed = 1;
-			receive_errno = errno;
-			pthread_cond_broadcast(&cond);
-			pthread_mutex_unlock(&mutex);
-			return (NULL);
-		}
-		if (calls == 1) {
-			if (n == 0 || (flags & MSG_EOR)) {
-				pthread_mutex_lock(&mutex);
-				receive_failed = 1;
-				pthread_cond_broadcast(&cond);
-				pthread_mutex_unlock(&mutex);
-				return (NULL);
-			}
-			pthread_mutex_lock(&mutex);
-			first_receive_done = 1;
-			pthread_cond_broadcast(&cond);
-			pthread_mutex_unlock(&mutex);
-			continue;
-		}
-		if ((flags & MSG_NOTIFICATION) && n >= (ssize_t)sizeof(struct sctp_pdapi_event)) {
-			const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
-			if (event->pdapi_type == SCTP_PARTIAL_DELIVERY_EVENT &&
-			    event->pdapi_indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
-				pthread_mutex_lock(&mutex);
-				notification_seen = 1;
-				second_receive_done = 1;
-				pthread_cond_broadcast(&cond);
-				pthread_mutex_unlock(&mutex);
-				return (NULL);
-			}
-		}
-		if (calls >= 4) {
-			pthread_mutex_lock(&mutex);
-			receive_failed = 1;
-			pthread_cond_broadcast(&cond);
-			pthread_mutex_unlock(&mutex);
-			return (NULL);
+	while (!atomic_load(&stop_input) || !queues_empty()) {
+		if (deliver(&a) + deliver(&b) == 0) {
+			sched_yield();
 		}
 	}
+	return (NULL);
 }
 
 static struct socket *
@@ -185,6 +213,10 @@ create_socket(struct endpoint *ep)
 	so = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
 	if (so == NULL) {
 		perror("usrsctp_socket");
+		exit(EXIT_FAILURE);
+	}
+	if (usrsctp_set_non_blocking(so, 1) < 0) {
+		perror("usrsctp_set_non_blocking");
 		exit(EXIT_FAILURE);
 	}
 	memset(&addr, 0, sizeof(addr));
@@ -206,7 +238,11 @@ established(struct socket *so)
 {
 	struct sctp_status status;
 	socklen_t length = sizeof(status);
-	return (usrsctp_getsockopt(so, IPPROTO_SCTP, SCTP_STATUS, &status, &length) == 0 &&
+
+	memset(&status, 0, sizeof(status));
+	status.sstat_assoc_id = SCTP_CURRENT_ASSOC;
+	return (usrsctp_getsockopt(so, IPPROTO_SCTP, SCTP_STATUS,
+	                           &status, &length) == 0 &&
 	        status.sstat_state == SCTP_ESTABLISHED);
 }
 
@@ -231,34 +267,139 @@ wait_for_flag(int *flag, const char *what)
 	pthread_mutex_unlock(&mutex);
 }
 
+static void *
+receive_worker(void *unused)
+{
+	uint8_t buffer[MESSAGE_SIZE];
+	struct sockaddr_conn from;
+	struct sctp_rcvinfo rcvinfo;
+	socklen_t fromlen, infolen;
+	unsigned int infotype;
+	ssize_t n;
+	int flags;
+	size_t i;
+
+	(void)unused;
+	memset(&from, 0, sizeof(from));
+	memset(&rcvinfo, 0, sizeof(rcvinfo));
+	fromlen = sizeof(from);
+	infolen = sizeof(rcvinfo);
+	infotype = 0;
+	flags = 0;
+	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
+	                  (struct sockaddr *)&from, &fromlen,
+	                  &rcvinfo, &infolen, &infotype, &flags);
+	pthread_mutex_lock(&mutex);
+	if (n <= 0 || (flags & (MSG_EOR | MSG_TRUNC)) != (MSG_EOR | MSG_TRUNC)) {
+		receive_failed = 1;
+		receive_errno = errno;
+	} else {
+		first_receive_valid = 1;
+		for (i = 0; i < (size_t)n; i++) {
+			if (buffer[i] != 0x5a) {
+				first_receive_valid = 0;
+				break;
+			}
+		}
+	}
+	first_receive_done = 1;
+	pthread_cond_broadcast(&cond);
+	pthread_mutex_unlock(&mutex);
+	if (!first_receive_valid) {
+		return (NULL);
+	}
+
+	memset(&from, 0, sizeof(from));
+	memset(&rcvinfo, 0, sizeof(rcvinfo));
+	fromlen = sizeof(from);
+	infolen = sizeof(rcvinfo);
+	infotype = 0;
+	flags = 0;
+	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
+	                  (struct sockaddr *)&from, &fromlen,
+	                  &rcvinfo, &infolen, &infotype, &flags);
+	pthread_mutex_lock(&mutex);
+	if (n < (ssize_t)sizeof(struct sctp_pdapi_event) ||
+	    (flags & MSG_NOTIFICATION) == 0) {
+		receive_failed = 1;
+	} else {
+		const struct sctp_pdapi_event *event =
+		    (const struct sctp_pdapi_event *)buffer;
+
+		if (event->pdapi_type == SCTP_PARTIAL_DELIVERY_EVENT &&
+		    event->pdapi_indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
+			notification_seen = 1;
+		}
+		if (!notification_seen) {
+			receive_failed = 1;
+		}
+	}
+	second_receive_done = 1;
+	pthread_cond_broadcast(&cond);
+	pthread_mutex_unlock(&mutex);
+	if (!notification_seen) {
+		return (NULL);
+	}
+
+	memset(&from, 0, sizeof(from));
+	memset(&rcvinfo, 0, sizeof(rcvinfo));
+	fromlen = sizeof(from);
+	infolen = sizeof(rcvinfo);
+	infotype = 0;
+	flags = 0;
+	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
+	                  (struct sockaddr *)&from, &fromlen,
+	                  &rcvinfo, &infolen, &infotype, &flags);
+	pthread_mutex_lock(&mutex);
+	if (n != MESSAGE_SIZE || (flags & MSG_EOR) == 0) {
+		receive_failed = 1;
+	} else {
+		third_receive_valid = 1;
+		for (i = 0; i < (size_t)n; i++) {
+			if (buffer[i] != 0xa5) {
+				third_receive_valid = 0;
+				break;
+			}
+		}
+	}
+	third_receive_done = 1;
+	pthread_cond_broadcast(&cond);
+	pthread_mutex_unlock(&mutex);
+	return (NULL);
+}
+
 int
 main(void)
 {
 	pthread_t receiver;
-	struct socket *listener;
-	setvbuf(stderr, NULL, _IONBF, 0);
+	struct socket *listener, *accepted = NULL;
 	struct sockaddr_conn peer;
 	struct sctp_event event;
 	struct sctp_sendv_spa spa;
-	unsigned char message[MESSAGE_SIZE];
-	struct timespec pause = {0, 10000000};
+	uint8_t message[MESSAGE_SIZE];
 	int i, rc, elapsed;
 
+	setvbuf(stderr, NULL, _IONBF, 0);
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0, sizeof(b));
+	pthread_mutex_init(&a.mutex, NULL);
+	pthread_mutex_init(&b.mutex, NULL);
 	a.peer = &b;
 	b.peer = &a;
-	fprintf(stderr, "R5_TRACE before_init\n");
-	usrsctp_init(0, output, NULL);
-	fprintf(stderr, "R5_TRACE after_init\n");
-	usrsctp_sysctl_set_sctp_ecn_enable(0);
-	fprintf(stderr, "R5_TRACE after_sysctl\n");
+	usrsctp_init(0, conn_output, debug_printf);
 	usrsctp_register_address(&a);
 	usrsctp_register_address(&b);
-	fprintf(stderr, "R5_TRACE after_register\n");
+	if (pthread_create(&input_thread_id, NULL, input_worker, NULL) != 0) {
+		fprintf(stderr, "Unable to start AF_CONN input thread\n");
+		return (EXIT_FAILURE);
+	}
+
 	a.sock = create_socket(&a);
-	fprintf(stderr, "R5_TRACE after_socket_a\n");
-	b.sock = create_socket(&b);
-	listener = b.sock;
-	fprintf(stderr, "R5_TRACE after_socket_b\n");
+	listener = create_socket(&b);
+	if (usrsctp_listen(listener, 1) < 0) {
+		perror("usrsctp_listen");
+		return (EXIT_FAILURE);
+	}
 	memset(&peer, 0, sizeof(peer));
 	peer.sconn_family = AF_CONN;
 #ifdef HAVE_SCONN_LEN
@@ -266,45 +407,55 @@ main(void)
 #endif
 	peer.sconn_port = htons(PORT);
 	peer.sconn_addr = &b;
-	if (usrsctp_listen(listener, 1) < 0) {
-		perror("usrsctp_listen");
-		return (EXIT_FAILURE);
-	}
-	fprintf(stderr, "R5_TRACE listener_ready\n");
-	if (usrsctp_connect(a.sock, (struct sockaddr *)&peer, sizeof(peer)) < 0) {
+	rc = usrsctp_connect(a.sock, (struct sockaddr *)&peer, sizeof(peer));
+	if (rc < 0 && errno != EINPROGRESS) {
 		perror("usrsctp_connect");
 		return (EXIT_FAILURE);
 	}
-	fprintf(stderr, "R5_TRACE client_connected\\n");
-	{
-		struct socket *accepted = usrsctp_accept(listener, NULL, NULL);
-		if (accepted == NULL) {
+	for (elapsed = 0; elapsed < TEST_TIMEOUT_SECONDS * 1000; elapsed++) {
+		errno = 0;
+		accepted = usrsctp_accept(listener, NULL, NULL);
+		if (accepted != NULL) {
+			break;
+		}
+		if (errno != EWOULDBLOCK && errno != EAGAIN) {
 			perror("usrsctp_accept");
 			return (EXIT_FAILURE);
 		}
-		b.sock = accepted;
-		fprintf(stderr, "R5_TRACE accepted_child\\n");
+		usleep(1000);
 	}
-	for (i = 0; i < 10000 && (!established(a.sock) || !established(b.sock)); i++) {
-		nanosleep(&pause, NULL);
-	}
-	if (!established(a.sock) || !established(b.sock)) {
-		fprintf(stderr, "Association did not establish\n");
+	if (accepted == NULL) {
+		fprintf(stderr, "Association setup failed: accept timed out\n");
 		return (EXIT_FAILURE);
 	}
+	b.sock = accepted;
+	for (i = 0; i < TEST_TIMEOUT_SECONDS * 1000; i++) {
+		if (established(a.sock) && established(b.sock)) {
+			break;
+		}
+		usleep(1000);
+	}
+	if (!established(a.sock) || !established(b.sock)) {
+		fprintf(stderr, "Association setup failed: status not established\n");
+		return (EXIT_FAILURE);
+	}
+
 	{
-		uint32_t point = PARTIAL_POINT;
-		if (usrsctp_setsockopt(b.sock, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
+		uint32_t point = 512;
+
+		if (usrsctp_setsockopt(b.sock, IPPROTO_SCTP,
+		                       SCTP_PARTIAL_DELIVERY_POINT,
 		                       &point, sizeof(point)) < 0) {
 			perror("SCTP_PARTIAL_DELIVERY_POINT");
 			return (EXIT_FAILURE);
 		}
 	}
 	memset(&event, 0, sizeof(event));
-	event.se_assoc_id = SCTP_ALL_ASSOC;
+	event.se_assoc_id = SCTP_CURRENT_ASSOC;
 	event.se_type = SCTP_PARTIAL_DELIVERY_EVENT;
 	event.se_on = 1;
-	if (usrsctp_setsockopt(b.sock, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+	if (usrsctp_setsockopt(b.sock, IPPROTO_SCTP, SCTP_EVENT,
+	                       &event, sizeof(event)) < 0) {
 		perror("SCTP_EVENT");
 		return (EXIT_FAILURE);
 	}
@@ -312,11 +463,11 @@ main(void)
 		perror("set blocking receive");
 		return (EXIT_FAILURE);
 	}
-	rc = pthread_create(&receiver, NULL, receive_thread, NULL);
-	if (rc != 0) {
-		fprintf(stderr, "pthread_create: %s\n", strerror(rc));
+	if (pthread_create(&receiver, NULL, receive_worker, NULL) != 0) {
+		fprintf(stderr, "Unable to start receive thread\n");
 		return (EXIT_FAILURE);
 	}
+
 	memset(&spa, 0, sizeof(spa));
 	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID | SCTP_SEND_PRINFO_VALID;
 	spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_TTL;
@@ -326,27 +477,41 @@ main(void)
 	filter_data = 1;
 	pthread_mutex_unlock(&mutex);
 	if (usrsctp_sendv(a.sock, message, sizeof(message), NULL, 0, &spa,
-	                  sizeof(spa), SCTP_SENDV_SPA, 0) != (ssize_t)sizeof(message)) {
-		perror("usrsctp_sendv");
+	                  sizeof(spa), SCTP_SENDV_SPA, 0) != MESSAGE_SIZE) {
+		perror("send partial message A");
 		return (EXIT_FAILURE);
 	}
-	wait_for_flag(&first_receive_done, "first partial receive");
-	fprintf(stderr, "R5_TRACE first_partial_received\n");
-	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN after TTL expiry");
-	fprintf(stderr, "R5_TRACE forward_tsn_output_count=%d dropped_data=%d\n", forward_tsn_delivered, later_data_dropped);
+	wait_for_flag(&first_receive_done, "abandoned message A");
+	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN output");
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
-	fprintf(stderr, "R5_TRACE aborted_notification_seen\n");
-	pthread_join(receiver, NULL);
-	if (!notification_seen || later_data_dropped == 0) {
-		fprintf(stderr, "Expected abandonment not observed: notification=%d dropped=%d\n",
-		        notification_seen, later_data_dropped);
+	if (!first_receive_valid || !notification_seen || later_data_dropped == 0) {
+		fprintf(stderr, "R5 precondition failed: first=%d notification=%d dropped=%d\n",
+		        first_receive_valid, notification_seen, later_data_dropped);
 		return (EXIT_FAILURE);
 	}
+
+	memset(&spa, 0, sizeof(spa));
+	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID;
+	memset(message, 0xa5, sizeof(message));
+	if (usrsctp_sendv(a.sock, message, sizeof(message), NULL, 0, &spa,
+	                  sizeof(spa), SCTP_SENDV_SPA, 0) != MESSAGE_SIZE) {
+		perror("send message B");
+		return (EXIT_FAILURE);
+	}
+	wait_for_flag(&third_receive_done, "intact message B");
+	pthread_join(receiver, NULL);
+	if (!third_receive_valid) {
+		fprintf(stderr, "R5 receive sequence failed: message B was not intact\n");
+		return (EXIT_FAILURE);
+	}
+
 	usrsctp_close(a.sock);
 	usrsctp_close(b.sock);
 	usrsctp_close(listener);
 	usrsctp_deregister_address(&a);
 	usrsctp_deregister_address(&b);
+	atomic_store(&stop_input, 1);
+	pthread_join(input_thread_id, NULL);
 	for (elapsed = 0; usrsctp_finish() != 0; elapsed += 100) {
 		if (elapsed >= 10000) {
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
@@ -354,6 +519,6 @@ main(void)
 		}
 		usleep(100000);
 	}
-	printf("Passed: blocking receive observed PR-SCTP partial-delivery abandonment\n");
+	printf("Passed: abandoned A, PD-ABORTED notification, and intact B receive sequence\n");
 	return (EXIT_SUCCESS);
 }
