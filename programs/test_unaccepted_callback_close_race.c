@@ -39,12 +39,12 @@ static int
 output(void *addr, void *buf, size_t len, uint8_t tos, uint8_t set_df)
 {
 	/* AF_CONN addr is the path handle; peer identifies the receiving endpoint. */
-	struct endpoint *to = ((struct endpoint *)addr)->peer;	struct endpoint *to = ((struct endpoint *)addr)->peer;
+	struct endpoint *to = ((struct endpoint *)addr)->peer;
 	(void)tos;
 	(void)set_df;
 	if (to == NULL)
 		return (EINVAL);
-	usrsctp_conninput(((struct endpoint *)addr)->peer, buf, len, 0);
+	usrsctp_conninput(to, buf, len, 0);
 	return (0);
 }
 
