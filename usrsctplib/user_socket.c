@@ -1828,6 +1828,20 @@ user_accept(struct socket *head,  struct sockaddr **name, socklen_t *namelen, st
 	error = soaccept(so, &sa);
 	if (error) {
 		/*
+		 * The socket reference was transferred before it was removed
+		 * from the accept queue. If protocol accept fails, return that
+		 * reference unless a concurrent callback close already did so.
+		 */
+		ACCEPT_LOCK();
+		SOCK_LOCK(so);
+		if (so->so_app_ref) {
+			so->so_app_ref = 0;
+			sorele(so);
+		} else {
+			SOCK_UNLOCK(so);
+			ACCEPT_UNLOCK();
+		}
+		/*
 		 * return a namelen of zero for older code which might
 		 * ignore the return value from accept.
 		 */
