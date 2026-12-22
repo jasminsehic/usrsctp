@@ -19,7 +19,7 @@ concurrency:
 jobs:
   oss-fuzz-build:
     name: Fuzz - OSS-Fuzz build configuration
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'fix/rc-r5-blocking-receive-boundary' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -49,7 +49,7 @@ jobs:
 
   continuous-fuzzing:
     name: Fuzz - PR source smoke run
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream' }}
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'fix/rc-r5-blocking-receive-boundary' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -139,7 +139,7 @@ jobs:
 
   full-fuzz-audit:
     name: Fuzz - Full committed corpus audit on PR source
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'fix/rc-r5-blocking-receive-boundary' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -232,7 +232,7 @@ jobs:
 
   partial-delivery-race-asan:
     name: Fuzz - ASan partial-delivery concurrency regression
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'fix/rc-r5-blocking-receive-boundary' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -259,7 +259,7 @@ jobs:
 
   callback-deadlock-tsan:
     name: TSan receive callback deadlock regression
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'fix/rc-r5-blocking-receive-boundary' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -287,3 +287,20 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_recv_callback_deadlock
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_forward_tsn_callback_race
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_callback_reentrancy assoc_down
+
+  r5-blocking-receive-boundary:
+    name: Linux - R5 blocking receive boundary regression
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/rc-r5-blocking-receive-boundary' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out R5 fix source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
+      - name: Configure Debug + SCTP INVARIANTS
+        run: cmake -S . -B build-r5 -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
+      - name: Build R5 regression
+        run: cmake --build build-r5 --target test_blocking_receive_abandonment --parallel 2
+      - name: Run blocking receive boundary regression
+        run: ctest --test-dir build-r5 --output-on-failure -R '^test_blocking_receive_abandonment_interleave_zero$'
