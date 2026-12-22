@@ -39,6 +39,7 @@ EXTRA_DIST = \
     test_forward_tsn_accounting.c \
     test_callback_reentrancy.c \
     test_close_race.c \
+    test_unaccepted_callback_close_race.c \
     test_sync_conninput_reentrancy.c \
     test_iterator_callback_dispatch.c \
     test_unaccepted_callback.c \
