@@ -130,6 +130,11 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 		stcb->recv_callback_thread = SCTP_RECV_CALLBACK_THREAD_ID();
 		stcb->recv_callback_inp = stcb->sctp_ep;
 		SCTP_INP_INCR_REF(stcb->recv_callback_inp);
+#ifdef __Userspace__
+		fprintf(stderr, "R4_TRACE callback_inp_ref_acquire inp=%p refcount=%d asoc=%p asoc_ref=%d\\n",
+		        (void *)stcb->recv_callback_inp, stcb->recv_callback_inp->refcount,
+		        (void *)stcb, stcb->asoc.refcnt);
+#endif
 		atomic_add_int(&stcb->asoc.refcnt, 1);
 		/* The pending-list lock is released before taking any TCB lock. */
 		ACCEPT_LOCK();
@@ -155,7 +160,17 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 			stcb->recv_callback_active = 0;
 			inp = stcb->recv_callback_inp;
 			stcb->recv_callback_inp = NULL;
+#ifdef __Userspace__
+			fprintf(stderr, "R4_TRACE callback_queue_drained inp=%p refcount_before=%d asoc=%p asoc_ref=%d\\n",
+			        (void *)inp, inp != NULL ? inp->refcount : -1,
+			        (void *)stcb, stcb->asoc.refcnt);
+#endif
 			SCTP_INP_DECR_REF(inp);
+#ifdef __Userspace__
+			fprintf(stderr, "R4_TRACE callback_inp_ref_release inp=%p refcount_after=%d asoc=%p asoc_ref=%d\\n",
+			        (void *)inp, inp != NULL ? inp->refcount : -1,
+			        (void *)stcb, stcb->asoc.refcnt);
+#endif
 			atomic_subtract_int(&stcb->asoc.refcnt, 1);
 			SCTP_TCB_UNLOCK(stcb);
 			return;
@@ -186,9 +201,19 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 		SCTP_TCB_UNLOCK(stcb);
 
 		/* No SCTP locks are held while application code runs. */
+#ifdef __Userspace__
+		fprintf(stderr, "R4_TRACE callback_invoke inp=%p so=%p asoc=%p asoc_ref=%d\\n",
+		        (void *)stcb->recv_callback_inp, (void *)event->so,
+		        (void *)stcb, stcb->asoc.refcnt);
+#endif
 		event->callback(event->so, event->addr, event->buffer,
 		                event->length, event->rcv, event->flags,
 		                event->ulp_info);
+#ifdef __Userspace__
+		fprintf(stderr, "R4_TRACE callback_return inp=%p so=%p asoc=%p asoc_ref=%d\\n",
+		        (void *)stcb->recv_callback_inp, (void *)event->so,
+		        (void *)stcb, stcb->asoc.refcnt);
+#endif
 
 		/*
 		 * sorele() may run sofree(), which calls sctp_close() and needs
