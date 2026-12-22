@@ -369,6 +369,8 @@ receive_worker(void *unused)
 		n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 		                  (struct sockaddr *)&from, &fromlen,
 		                  &rcvinfo, &infolen, &infotype, &flags);
+		fprintf(stderr, "R5 receive 3 fragment: n=%zd flags=0x%x total_before=%zu errno=%d\\n",
+		        n, flags, total, errno);
 		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
 		    total + (size_t)n > MESSAGE_SIZE) {
 			third_receive_valid = 0;
@@ -386,6 +388,8 @@ receive_worker(void *unused)
 	} while ((flags & MSG_EOR) == 0 && total < MESSAGE_SIZE);
 	if (total != MESSAGE_SIZE || (flags & MSG_EOR) == 0)
 		third_receive_valid = 0;
+	fprintf(stderr, "R5 receive 3 result: total=%zu valid=%d final_flags=0x%x\\n",
+	        total, third_receive_valid, flags);
 	pthread_mutex_lock(&mutex);
 	third_receive_done = 1;
 	pthread_cond_broadcast(&cond);
