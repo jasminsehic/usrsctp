@@ -1,0 +1,42 @@
+name: R5 interleave-zero baseline
+
+on:
+  push:
+    branches: [validation/r5-interleave-zero-baseline-ci]
+
+permissions:
+  contents: read
+
+jobs:
+  r5-baseline:
+    name: Linux - R5 interleave-zero candidate baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out validation harness
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: harness
+      - name: Check out frozen release candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: bef0303ceafe593e9d67b0ad6a58b50b9bd59844
+          path: source
+      - name: Overlay only the R5 test and CMake registration
+        run: |
+          cp harness/programs/test_blocking_receive_abandonment.c source/programs/
+          cp harness/programs/CMakeLists.txt source/programs/CMakeLists.txt
+      - name: Configure candidate Debug build with SCTP INVARIANTS
+        run: |
+          cmake -S source -B build-r5 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON \
+            -Dsctp_invariants=ON \
+            -Dsctp_inet=ON \
+            -Dsctp_inet6=ON \
+            -Dsctp_build_programs=ON \
+            -Dsctp_build_fuzzer=OFF
+      - name: Build R5 regression
+        run: cmake --build build-r5 --target test_blocking_receive_abandonment --parallel 2
+      - name: Run interleave-zero baseline regression
+        run: ctest --test-dir build-r5 --output-on-failure -R '^test_blocking_receive_abandonment_interleave_zero$'
