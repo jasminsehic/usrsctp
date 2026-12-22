@@ -271,26 +271,19 @@ main(void)
 		return (EXIT_FAILURE);
 	}
 	fprintf(stderr, "R5_TRACE listener_ready\n");
-	if (usrsctp_connect(a.sock, (struct sockaddr *)&peer, sizeof(peer)) < 0 &&
-	    errno != EINPROGRESS) {
+	if (usrsctp_connect(a.sock, (struct sockaddr *)&peer, sizeof(peer)) < 0) {
 		perror("usrsctp_connect");
 		return (EXIT_FAILURE);
 	}
-	fprintf(stderr, "R5_TRACE client_connect_started\n");
+	fprintf(stderr, "R5_TRACE client_connected\\n");
 	{
-		struct socket *accepted = NULL;
-		for (i = 0; i < 10000 && accepted == NULL; i++) {
-			accepted = usrsctp_accept(listener, NULL, NULL);
-			if (accepted == NULL) {
-				nanosleep(&pause, NULL);
-			}
-		}
+		struct socket *accepted = usrsctp_accept(listener, NULL, NULL);
 		if (accepted == NULL) {
-			fprintf(stderr, "R5_TRACE accept_failed errno=%d\n", errno);
+			perror("usrsctp_accept");
 			return (EXIT_FAILURE);
 		}
 		b.sock = accepted;
-		fprintf(stderr, "R5_TRACE accepted_child\n");
+		fprintf(stderr, "R5_TRACE accepted_child\\n");
 	}
 	for (i = 0; i < 10000 && (!established(a.sock) || !established(b.sock)); i++) {
 		nanosleep(&pause, NULL);
