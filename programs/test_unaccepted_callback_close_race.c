@@ -69,21 +69,18 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	callback_count++;
 	entered = 1;
 	pthread_cond_broadcast(&cond);
-	if (!close_child_in_callback) {
-		while (!release_callback)
-			pthread_cond_wait(&cond, &mutex);
-		pthread_mutex_unlock(&mutex);
-	} else {
-		pthread_mutex_unlock(&mutex);
-		/* Exercise the callback-held reference while closing its child. */
-		fprintf(stderr, "R4 close-child: callback closing child socket\\n");
+	while (!release_callback)
+		pthread_cond_wait(&cond, &mutex);
+	pthread_mutex_unlock(&mutex);
+	if (close_child_in_callback) {
+		/* The main thread accepts the child before asking this callback to close it. */
+		fprintf(stderr, "R4 close-child: callback closing accepted child socket\\n");
 		fflush(stderr);
 		usrsctp_close(sock);
 		fprintf(stderr, "R4 close-child: child close returned\\n");
 		fflush(stderr);
 		pthread_mutex_lock(&mutex);
 		callback_closed_child = 1;
-		release_callback = 1;
 		pthread_cond_broadcast(&cond);
 		pthread_mutex_unlock(&mutex);
 	}
@@ -185,15 +182,34 @@ main(int argc, char **argv)
 	}
 
 	if (close_child_in_callback) {
+		struct socket *accepted_child = NULL;
+
+		/* Accept while the callback is blocked so its close releases the app reference. */
+		for (elapsed = 0; elapsed < 10000; elapsed++) {
+			accepted_child = usrsctp_accept(b.sock, NULL, NULL);
+			if (accepted_child != NULL)
+				break;
+			if (errno != EWOULDBLOCK && errno != EAGAIN) {
+				perror("usrsctp_accept");
+				return (EXIT_FAILURE);
+			}
+			usleep(1000);
+		}
+		if (accepted_child == NULL) {
+			fprintf(stderr, "timed out accepting child before callback close\\n");
+			return (EXIT_FAILURE);
+		}
+		pthread_mutex_lock(&mutex);
+		release_callback = 1;
+		pthread_cond_broadcast(&cond);
 		clock_gettime(CLOCK_REALTIME, &deadline);
 		deadline.tv_sec += 10;
-		pthread_mutex_lock(&mutex);
 		while (!callback_closed_child &&
 		       (rc = pthread_cond_timedwait(&cond, &mutex, &deadline)) == 0)
 			;
 		pthread_mutex_unlock(&mutex);
 		if (!callback_closed_child) {
-			fprintf(stderr, "callback did not close its unaccepted child (wait=%d)\\n", rc);
+			fprintf(stderr, "callback did not close its accepted child (wait=%d)\\n", rc);
 			return (EXIT_FAILURE);
 		}
 	} else {
