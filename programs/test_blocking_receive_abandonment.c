@@ -187,7 +187,6 @@ create_socket(struct endpoint *ep)
 		perror("usrsctp_socket");
 		exit(EXIT_FAILURE);
 	}
-	usrsctp_set_non_blocking(so, 1);
 	memset(&addr, 0, sizeof(addr));
 	addr.sconn_family = AF_CONN;
 #ifdef HAVE_SCONN_LEN
