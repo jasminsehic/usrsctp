@@ -199,6 +199,7 @@ if (NOT WIN32)
 	add_test(NAME test_unaccepted_callback_close_race_threaded COMMAND test_unaccepted_callback_close_race threaded)
 	add_test(NAME test_unaccepted_callback_close_child_nothreads COMMAND test_unaccepted_callback_close_race close-child)
 	add_test(NAME test_unaccepted_callback_close_unaccepted_child_nothreads COMMAND test_unaccepted_callback_close_race close-unaccepted-child)
+	add_test(NAME test_unaccepted_callback_close_unaccepted_child_threaded COMMAND test_unaccepted_callback_close_race threaded close-unaccepted-child)
 	add_test(NAME test_blocking_receive_abandonment COMMAND test_blocking_receive_abandonment)
 
 	add_test(NAME test_partial_delivery_race_ordered
