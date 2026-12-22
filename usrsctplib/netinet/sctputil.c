@@ -6697,8 +6697,11 @@ sctp_sorecvmsg(struct socket *so,
 	}
 	if ((control->length == 0) &&
 	    (control->end_added == 1)) {
-		SCTP_PRINTF("R5 readq cleanup: len=%u end=%u pdapi=%u do_not_ref=%u spec=%u stream=%u stcb=%p\\n",
+		SCTP_PRINTF("R5 readq cleanup: len=%u end=%u aborted=%u pdapi_started=%u stream_pdapi=%u delivery_started=%u do_not_ref=%u spec=%u stream=%u stcb=%p\\n",
 		            control->length, control->end_added, control->pdapi_aborted,
+		            control->pdapi_started,
+		            control->stcb ? control->stcb->asoc.strmin[control->sinfo_stream].pd_api_started : 0,
+		            control->stcb ? control->stcb->asoc.strmin[control->sinfo_stream].delivery_started : 0,
 		            control->do_not_ref_stcb, control->spec_flags,
 		            control->sinfo_stream, control->stcb);
 		/*
