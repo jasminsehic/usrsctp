@@ -281,7 +281,7 @@ receive_worker(void *unused)
 	unsigned int infotype;
 	ssize_t n;
 	int flags;
-	size_t i;
+	size_t i, total;
 
 	(void)unused;
 	memset(&from, 0, sizeof(from));
@@ -357,27 +357,36 @@ receive_worker(void *unused)
 		return (NULL);
 	}
 
-	memset(&from, 0, sizeof(from));
-	memset(&rcvinfo, 0, sizeof(rcvinfo));
-	fromlen = sizeof(from);
-	infolen = sizeof(rcvinfo);
-	infotype = 0;
-	flags = 0;
-	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
-	                  (struct sockaddr *)&from, &fromlen,
-	                  &rcvinfo, &infolen, &infotype, &flags);
-	pthread_mutex_lock(&mutex);
-	if (n != MESSAGE_SIZE || (flags & MSG_EOR) == 0) {
-		receive_failed = 1;
-	} else {
-		third_receive_valid = 1;
+	total = 0;
+	third_receive_valid = 1;
+	do {
+		memset(&from, 0, sizeof(from));
+		memset(&rcvinfo, 0, sizeof(rcvinfo));
+		fromlen = sizeof(from);
+		infolen = sizeof(rcvinfo);
+		infotype = 0;
+		flags = 0;
+		n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
+		                  (struct sockaddr *)&from, &fromlen,
+		                  &rcvinfo, &infolen, &infotype, &flags);
+		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
+		    total + (size_t)n > MESSAGE_SIZE) {
+			third_receive_valid = 0;
+			break;
+		}
 		for (i = 0; i < (size_t)n; i++) {
 			if (buffer[i] != 0xa5) {
 				third_receive_valid = 0;
 				break;
 			}
 		}
-	}
+		if (!third_receive_valid)
+			break;
+		total += (size_t)n;
+	} while ((flags & MSG_EOR) == 0 && total < MESSAGE_SIZE);
+	if (total != MESSAGE_SIZE || (flags & MSG_EOR) == 0)
+		third_receive_valid = 0;
+	pthread_mutex_lock(&mutex);
 	third_receive_done = 1;
 	pthread_cond_broadcast(&cond);
 	pthread_mutex_unlock(&mutex);
