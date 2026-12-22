@@ -546,6 +546,7 @@ main(void)
 
 	memset(&spa, 0, sizeof(spa));
 	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID | SCTP_SEND_PRINFO_VALID;
+	spa.sendv_sndinfo.snd_flags = SCTP_EOR;
 	spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_TTL;
 	spa.sendv_prinfo.pr_value = PR_TTL_MS;
 	memset(message, 0x5a, sizeof(message));
@@ -569,6 +570,7 @@ main(void)
 
 	memset(&spa, 0, sizeof(spa));
 	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID;
+	spa.sendv_sndinfo.snd_flags = SCTP_EOR;
 	memset(message, 0xa5, sizeof(message));
 	pthread_mutex_lock(&mutex);
 	allow_message_b = 1;
