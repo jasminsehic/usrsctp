@@ -41,6 +41,13 @@ struct packet {
 	uint8_t data[MAX_PACKET_SIZE];
 };
 
+struct pdapi_event_prefix {
+	uint16_t type;
+	uint16_t flags;
+	uint32_t length;
+	uint32_t indication;
+};
+
 struct endpoint {
 	struct endpoint *peer;
 	struct socket *sock;
@@ -293,8 +300,10 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	pthread_mutex_lock(&mutex);
-	/* A blocking receive returns the first partial-delivery fragment before abandonment. */
-	if (n <= 0 || n >= MESSAGE_SIZE || (flags & (MSG_EOR | MSG_NOTIFICATION)) != 0) {
+	/* The blocked receive returns A as a truncated record when FORWARD-TSN aborts it. */
+	if (n <= 0 || n >= MESSAGE_SIZE ||
+	    (flags & MSG_NOTIFICATION) != 0 ||
+	    (flags & (MSG_EOR | MSG_TRUNC)) != (MSG_EOR | MSG_TRUNC)) {
 		receive_failed = 1;
 		receive_errno = errno;
 	} else {
@@ -323,16 +332,16 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	pthread_mutex_lock(&mutex);
-	if (n != (ssize_t)sizeof(struct sctp_pdapi_event) ||
+	if (n < (ssize_t)sizeof(struct pdapi_event_prefix) ||
 	    (flags & MSG_NOTIFICATION) == 0) {
 		receive_failed = 1;
 	} else {
-		const struct sctp_pdapi_event *event =
-		    (const struct sctp_pdapi_event *)buffer;
+		const struct pdapi_event_prefix *event =
+		    (const struct pdapi_event_prefix *)buffer;
 
-		if (event->pdapi_length == (uint32_t)n &&
-		    event->pdapi_type == SCTP_PARTIAL_DELIVERY_EVENT &&
-		    event->pdapi_indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
+		if (event->length == (uint32_t)n &&
+		    event->type == SCTP_PARTIAL_DELIVERY_EVENT &&
+		    event->indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
 			notification_seen = 1;
 		}
 		if (!notification_seen) {
@@ -472,6 +481,17 @@ main(void)
 	                       &event, sizeof(event)) < 0) {
 		perror("SCTP_EVENT");
 		return (EXIT_FAILURE);
+	}
+	{
+		int fragment_interleave = 0;
+
+		if (usrsctp_setsockopt(b.sock, IPPROTO_SCTP,
+		                       SCTP_FRAGMENT_INTERLEAVE,
+		                       &fragment_interleave,
+		                       sizeof(fragment_interleave)) < 0) {
+			perror("SCTP_FRAGMENT_INTERLEAVE=0");
+			return (EXIT_FAILURE);
+		}
 	}
 	if (usrsctp_set_non_blocking(b.sock, 0) < 0) {
 		perror("set blocking receive");

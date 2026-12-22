@@ -200,7 +200,7 @@ if (NOT WIN32)
 	add_test(NAME test_unaccepted_callback_close_child_nothreads COMMAND test_unaccepted_callback_close_race close-child)
 	add_test(NAME test_unaccepted_callback_close_unaccepted_child_nothreads COMMAND test_unaccepted_callback_close_race close-unaccepted-child)
 	add_test(NAME test_unaccepted_callback_close_unaccepted_child_threaded COMMAND test_unaccepted_callback_close_race threaded close-unaccepted-child)
-	add_test(NAME test_blocking_receive_abandonment COMMAND test_blocking_receive_abandonment)
+	add_test(NAME test_blocking_receive_abandonment_interleave_zero COMMAND test_blocking_receive_abandonment)
 
 	add_test(NAME test_partial_delivery_race_ordered
 		COMMAND test_partial_delivery_race 20000 ordered)
@@ -228,7 +228,7 @@ if (NOT WIN32)
 
 	set_tests_properties(test_iterator_callback_dispatch
 		PROPERTIES LABELS "regression" TIMEOUT 30)
-	set_tests_properties(test_blocking_receive_abandonment
+	set_tests_properties(test_blocking_receive_abandonment_interleave_zero
 		PROPERTIES LABELS "regression" TIMEOUT 30)
 
 	set_tests_properties(test_sync_conninput_reentrancy

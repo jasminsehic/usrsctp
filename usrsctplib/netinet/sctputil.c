@@ -4132,11 +4132,7 @@ sctp_notify_partial_delivery_indication(struct sctp_tcb *stcb, uint32_t error,
 	pdapi->pdapi_length = sizeof(struct sctp_pdapi_event);
 	pdapi->pdapi_indication = error;
 	pdapi->pdapi_stream = aborted_control->sinfo_stream;
-#if defined(__Userspace__)
-	pdapi->pdapi_seq = aborted_control->mid;
-#else
 	pdapi->pdapi_seq = (uint16_t)aborted_control->mid;
-#endif
 	pdapi->pdapi_assoc_id = sctp_get_associd(stcb);
 
 	SCTP_BUF_LEN(m_notify) = sizeof(struct sctp_pdapi_event);
@@ -6700,6 +6696,17 @@ sctp_sorecvmsg(struct socket *so,
 	}
 	if ((control->length == 0) &&
 	    (control->end_added == 1)) {
+		/*
+		 * With fragment interleave disabled, a blocking reader may have
+		 * copied part of this record before the FORWARD-TSN aborts it.
+		 * Return that record before consuming the queued PD-ABORTED event.
+		 */
+		if (control->pdapi_aborted && (copied_so_far > 0) &&
+		    !sctp_is_feature_on(inp, SCTP_PCB_FLAGS_FRAG_INTERLEAVE) &&
+		    ((in_flags & MSG_PEEK) == 0)) {
+			out_flags |= (MSG_EOR | MSG_TRUNC);
+			goto done_with_control;
+		}
 		/*
 		 * A PD-ABORTED read-queue entry can be removed here before the
 		 * blocked-reader path below runs. Clear delivery_started so the
