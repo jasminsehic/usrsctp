@@ -43,7 +43,7 @@ output(void *addr, void *buf, size_t len, uint8_t tos, uint8_t set_df)
 	(void)set_df;
 	if (to == NULL)
 		return (EINVAL);
-	usrsctp_conninput(to, buf, len, 0);
+	usrsctp_conninput(addr, buf, len, 0);
 	return (0);
 }
 
