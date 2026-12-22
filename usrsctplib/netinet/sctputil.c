@@ -2978,7 +2978,15 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 	 * lock, so this is necessarily a newly scheduled callout.
 	 */
 	if (tmr->ep != NULL) {
+#ifdef __Userspace__
+		fprintf(stderr, "R4_TRACE timer_ref_acquire inp=%p refcount_before=%d timer=%p type=%d stcb=%p\\n",
+		        (void *)inp, inp->refcount, (void *)tmr, t_type, (void *)tmr->tcb);
+#endif
 		SCTP_INP_INCR_REF(inp);
+#ifdef __Userspace__
+		fprintf(stderr, "R4_TRACE timer_ref_acquired inp=%p refcount_after=%d timer=%p type=%d\\n",
+		        (void *)inp, inp->refcount, (void *)tmr, t_type);
+#endif
 	}
 	if (tmr->tcb != NULL) {
 		atomic_add_int(&stcb->asoc.refcnt, 1);
@@ -3310,8 +3318,16 @@ sctp_timer_stop(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 		 * that were incremented in sctp_timer_start().
 		 */
 		if (tmr->ep != NULL) {
+#ifdef __Userspace__
+			fprintf(stderr, "R4_TRACE timer_ref_release inp=%p refcount_before=%d timer=%p type=%d stcb=%p removed=%d\\n",
+			        (void *)inp, inp->refcount, (void *)tmr, t_type, (void *)tmr->tcb, timer_stop_result);
+#endif
 			tmr->ep = NULL;
 			SCTP_INP_DECR_REF(inp);
+#ifdef __Userspace__
+			fprintf(stderr, "R4_TRACE timer_ref_released inp=%p refcount_after=%d timer=%p type=%d\\n",
+			        (void *)inp, inp->refcount, (void *)tmr, t_type);
+#endif
 		}
 		if (tmr->tcb != NULL) {
 			tmr->tcb = NULL;
