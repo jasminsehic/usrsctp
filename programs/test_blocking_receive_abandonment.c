@@ -252,13 +252,13 @@ main(void)
 	fprintf(stderr, "R5_TRACE after_init\n");
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
 	fprintf(stderr, "R5_TRACE after_sysctl\n");
-	fprintf(stderr, "R5_TRACE after_sysctl\n");
 	usrsctp_register_address(&a);
 	usrsctp_register_address(&b);
 	fprintf(stderr, "R5_TRACE after_register\n");
 	a.sock = create_socket(&a);
 	fprintf(stderr, "R5_TRACE after_socket_a\n");
 	b.sock = create_socket(&b);
+	listener = b.sock;
 	fprintf(stderr, "R5_TRACE after_socket_b\n");
 	memset(&peer, 0, sizeof(peer));
 	peer.sconn_family = AF_CONN;
@@ -339,11 +339,11 @@ main(void)
 		return (EXIT_FAILURE);
 	}
 	wait_for_flag(&first_receive_done, "first partial receive");
-	fprintf(stderr, "R5_TRACE first_partial_received\\n");
+	fprintf(stderr, "R5_TRACE first_partial_received\n");
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN after TTL expiry");
-	fprintf(stderr, "R5_TRACE forward_tsn_output_count=%d dropped_data=%d\\n", forward_tsn_delivered, later_data_dropped);
+	fprintf(stderr, "R5_TRACE forward_tsn_output_count=%d dropped_data=%d\n", forward_tsn_delivered, later_data_dropped);
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
-	fprintf(stderr, "R5_TRACE aborted_notification_seen\\n");
+	fprintf(stderr, "R5_TRACE aborted_notification_seen\n");
 	pthread_join(receiver, NULL);
 	if (!notification_seen || later_data_dropped == 0) {
 		fprintf(stderr, "Expected abandonment not observed: notification=%d dropped=%d\n",
