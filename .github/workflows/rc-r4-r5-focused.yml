@@ -1,0 +1,57 @@
+name: Temporary RC R4-R5 focused validation
+
+on:
+  push:
+    branches:
+      - fix/rc-r4-explicit-app-ref-r5-abort-state
+
+permissions:
+  contents: read
+
+jobs:
+  linux-debug:
+    name: Linux Debug - R4 and R5 regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_invariants=ON -Dsctp_debug=ON \
+            -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF \
+            -Dsctp_werror=ON
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Run R4 listener-close then child-close tests
+        run: |
+          ctest --test-dir build --output-on-failure -R 'test_unaccepted_callback_listener_close_then_child_close_'
+      - name: Run R5 blocking receive regression
+        run: |
+          ctest --test-dir build --output-on-failure -R '^test_blocking_receive_abandonment_interleave_zero$'
+      - name: Run integrated R1-R5 regression set
+        run: |
+          ctest --test-dir build --output-on-failure -R 'test_forward_tsn_accounting|test_iforward_tsn_accounting|test_iterator_callback_dispatch|test_recv_callback_deadlock|test_callback_reentrancy|test_unaccepted_callback|test_blocking_receive_abandonment_interleave_zero'
+
+  linux-tsan:
+    name: Linux TSan - R4 listener-close then child-close
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure
+        run: |
+          cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_invariants=ON -Dsctp_debug=ON \
+            -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF \
+            -Dsctp_werror=OFF \
+            -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g -O1" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread"
+      - name: Build R4 regression
+        run: cmake --build build-tsan --target test_unaccepted_callback_close_race --parallel 2
+      - name: Run R4 listener-close then child-close tests
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: |
+          ctest --test-dir build-tsan --output-on-failure -R 'test_unaccepted_callback_listener_close_then_child_close_'
