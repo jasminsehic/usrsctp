@@ -64,6 +64,8 @@ static int forward_tsn_output_count;
 static int forward_tsn_input_count;
 static int sack_output_count;
 static int sack_input_count;
+static int data_b_output_count;
+static int data_b_input_count;
 static int first_receive_done;
 static int first_receive_valid;
 static int second_receive_done;
@@ -131,6 +133,10 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 			forward_tsn_output_count++;
 			fprintf(stderr, "R5 transport: FORWARD-TSN output count=%d\\n", forward_tsn_output_count);
 		}
+		if (has_data && allow_message_b) {
+			data_b_output_count++;
+			fprintf(stderr, "R5 transport: message-B DATA output count=%d\\n", data_b_output_count);
+		}
 		if (filter_data && has_data && !allow_message_b && !has_forward_tsn) {
 			if (!first_data_delivered) {
 				first_data_delivered = 1;
@@ -192,6 +198,12 @@ deliver(struct endpoint *ep)
 	int count = 0;
 
 	while (pop_packet(ep, &packet)) {
+		if (ep == &b && packet_has_chunk(packet.data, packet.length, 0)) {
+			pthread_mutex_lock(&mutex);
+			data_b_input_count++;
+			fprintf(stderr, "R5 transport: message-B DATA input count=%d\\n", data_b_input_count);
+			pthread_mutex_unlock(&mutex);
+		}
 		if (packet_has_chunk(packet.data, packet.length, 192) ||
 		    packet_has_chunk(packet.data, packet.length, 3)) {
 			pthread_mutex_lock(&mutex);
@@ -566,6 +578,8 @@ main(void)
 		perror("send message B");
 		return (EXIT_FAILURE);
 	}
+	fprintf(stderr, "R5 sender: message B accepted; data output=%d input=%d\\n",
+	        data_b_output_count, data_b_input_count);
 	wait_for_flag(&third_receive_done, "intact message B");
 	pthread_join(receiver, NULL);
 	if (!third_receive_valid) {
