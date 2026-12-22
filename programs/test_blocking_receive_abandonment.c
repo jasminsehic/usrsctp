@@ -293,8 +293,9 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	pthread_mutex_lock(&mutex);
-	fprintf(stderr, "R5 receive 1: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
-	if (n <= 0 || (flags & (MSG_EOR | MSG_TRUNC)) != (MSG_EOR | MSG_TRUNC)) {
+	fprintf(stderr, "R5 receive 1 partial fragment: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
+	/* A blocking receive returns the first partial-delivery fragment before abandonment. */
+	if (n <= 0 || n >= MESSAGE_SIZE || (flags & (MSG_EOR | MSG_NOTIFICATION)) != 0) {
 		receive_failed = 1;
 		receive_errno = errno;
 	} else {
@@ -492,7 +493,7 @@ main(void)
 		return (EXIT_FAILURE);
 	}
 	fprintf(stderr, "R5 sender: message A accepted by stack\\n");
-	wait_for_flag(&first_receive_done, "abandoned message A");
+	wait_for_flag(&first_receive_done, "partial fragment of message A");
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN output");
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
 	if (!first_receive_valid || !notification_seen || later_data_dropped == 0) {
