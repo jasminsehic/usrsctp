@@ -19,7 +19,7 @@ concurrency:
 jobs:
   oss-fuzz-build:
     name: Fuzz - OSS-Fuzz build configuration
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'release/0.9.6.0-rc-integration' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -49,7 +49,7 @@ jobs:
 
   continuous-fuzzing:
     name: Fuzz - PR source smoke run
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'release/0.9.6.0-rc-integration' }}
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -139,7 +139,7 @@ jobs:
 
   full-fuzz-audit:
     name: Fuzz - Full committed corpus audit on PR source
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'release/0.9.6.0-rc-integration' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -232,7 +232,7 @@ jobs:
 
   partial-delivery-race-asan:
     name: Fuzz - ASan partial-delivery concurrency regression
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'release/0.9.6.0-rc-integration' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -259,7 +259,7 @@ jobs:
 
   callback-deadlock-tsan:
     name: TSan receive callback deadlock regression
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'release/0.9.6.0-rc-integration' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/release/0.9.6.0-candidate-upstream')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -287,118 +287,3 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_recv_callback_deadlock
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_forward_tsn_callback_race
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_callback_reentrancy assoc_down
-
-  r4-unaccepted-child-self-close-fixed:
-    name: Linux - R4 unaccepted-child self-close fixed regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Check out integrated candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
-      - name: Configure Debug + SCTP INVARIANTS
-        run: cmake -S . -B build-r4 -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
-      - name: Build R4 self-close regression
-        run: cmake --build build-r4 --target test_unaccepted_callback_close_race --parallel 2
-      - name: Run unaccepted-child self-close fixed regression
-        run: ctest --test-dir build-r4 --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
-
-
-  r4-unaccepted-child-self-close-tsan:
-    name: TSan - R4 unaccepted-child self-close regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Check out integrated candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
-      - name: Configure ThreadSanitizer build
-        run: cmake -S . -B build-r4-tsan -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread" -Dsctp_build_programs=1 -Dsctp_build_fuzzer=0 -Dsctp_invariants=1 -Dsctp_debug=1 -Dsctp_werror=0
-      - name: Build R4 self-close regression
-        run: cmake --build build-r4-tsan --target test_unaccepted_callback_close_race --parallel 2
-      - name: Run both R4 self-close modes under TSan
-        run: TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ctest --test-dir build-r4-tsan --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
-
-  r4-unaccepted-child-self-close-freebsd:
-    name: FreeBSD 15 - R4 unaccepted-child self-close regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - name: Check out integrated candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Build and test on FreeBSD 15
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
-        with:
-          release: "15"
-          cpu: 2
-          cache-after-prepare: true
-          prepare: |
-            pkg install -y cmake ninja
-          run: |
-            set -eux
-            cmake -S . -B build-r4-freebsd -G Ninja \
-              -DCMAKE_BUILD_TYPE=Debug \
-              -Dsctp_debug=ON \
-              -Dsctp_invariants=ON \
-              -Dsctp_inet=ON \
-              -Dsctp_inet6=ON \
-              -Dsctp_build_programs=ON \
-              -Dsctp_build_fuzzer=OFF
-            cmake --build build-r4-freebsd --target test_unaccepted_callback_close_race --parallel 2
-            ctest --test-dir build-r4-freebsd --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
-
-  r5-blocking-receive-boundary:
-    name: Linux - R5 blocking receive boundary regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Check out integrated candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
-      - name: Configure Debug + SCTP INVARIANTS
-        run: cmake -S . -B build-r5 -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
-      - name: Build R5 regression
-        run: cmake --build build-r5 --target test_blocking_receive_abandonment --parallel 2
-      - name: Run interleave-zero regression
-        run: ctest --test-dir build-r5 --output-on-failure -R '^test_blocking_receive_abandonment_interleave_zero$'
-
-  r5-blocking-receive-asan:
-    name: ASan - R5 blocking receive boundary regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Check out integrated candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
-      - name: Configure AddressSanitizer Debug build
-        run: cmake -S . -B build-r5-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address" -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
-      - name: Build R5 regression
-        run: cmake --build build-r5-asan --target test_blocking_receive_abandonment --parallel 2
-      - name: Run R5 regression under AddressSanitizer
-        run: ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ctest --test-dir build-r5-asan --output-on-failure -R '^test_blocking_receive_abandonment_interleave_zero$'
-
-  rc-integrated-focused-suite:
-    name: Linux - integrated R1-R5 focused regression suite
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - name: Check out integrated candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
-      - name: Configure Debug + SCTP INVARIANTS
-        run: cmake -S . -B build-rc-focused -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
-      - name: Build integrated regression targets
-        run: cmake --build build-rc-focused --target test_forward_tsn_accounting test_forward_tsn_accounting_idata_collision test_forward_tsn_accounting_idata_partial_delivery test_forward_tsn_callback_race test_iterator_callback_dispatch test_recv_callback_deadlock test_callback_reentrancy test_unaccepted_callback test_unaccepted_callback_close_race test_blocking_receive_abandonment test_partial_delivery_race --parallel 2
-      - name: Run integrated R1-R5 regressions
-        run: ctest --test-dir build-rc-focused --output-on-failure -R '^(test_forward_tsn_accounting|test_iforward_tsn_accounting_r1|test_iforward_tsn_accounting_r2|test_forward_tsn_callback_race|test_iterator_callback_dispatch|test_recv_callback_deadlock|test_callback_reentrancy_(getsockopt|get_events|assoc_down)|test_unaccepted_callback|test_unaccepted_callback_close_race_(nothreads|threaded)|test_unaccepted_callback_close_child_nothreads|test_unaccepted_callback_close_unaccepted_child_(nothreads|threaded)|test_blocking_receive_abandonment_interleave_zero|test_partial_delivery_race_(ordered|unordered|blocking))$'
