@@ -322,3 +322,32 @@ jobs:
         run: cmake --build build-r4-tsan --target test_unaccepted_callback_close_race --parallel 2
       - name: Run both R4 self-close modes under TSan
         run: TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ctest --test-dir build-r4-tsan --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
+
+  r4-unaccepted-child-self-close-freebsd:
+    name: FreeBSD 15 - R4 unaccepted-child self-close regression
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out integrated candidate source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build and test on FreeBSD 15
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+        with:
+          release: "15"
+          cpu: 2
+          cache-after-prepare: true
+          prepare: |
+            pkg install -y cmake ninja
+          run: |
+            set -eux
+            cmake -S . -B build-r4-freebsd -G Ninja \
+              -DCMAKE_BUILD_TYPE=Debug \
+              -Dsctp_debug=ON \
+              -Dsctp_invariants=ON \
+              -Dsctp_inet=ON \
+              -Dsctp_inet6=ON \
+              -Dsctp_build_programs=ON \
+              -Dsctp_build_fuzzer=OFF
+            cmake --build build-r4-freebsd --target test_unaccepted_callback_close_race --parallel 2
+            ctest --test-dir build-r4-freebsd --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
