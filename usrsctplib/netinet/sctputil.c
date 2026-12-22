@@ -4129,7 +4129,11 @@ sctp_notify_partial_delivery_indication(struct sctp_tcb *stcb, uint32_t error,
 	pdapi->pdapi_length = sizeof(struct sctp_pdapi_event);
 	pdapi->pdapi_indication = error;
 	pdapi->pdapi_stream = aborted_control->sinfo_stream;
+#if defined(__Userspace__)
+	pdapi->pdapi_seq = aborted_control->mid;
+#else
 	pdapi->pdapi_seq = (uint16_t)aborted_control->mid;
+#endif
 	pdapi->pdapi_assoc_id = sctp_get_associd(stcb);
 
 	SCTP_BUF_LEN(m_notify) = sizeof(struct sctp_pdapi_event);
