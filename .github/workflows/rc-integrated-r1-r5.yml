@@ -1,0 +1,31 @@
+name: Temporary integrated R1-R5 regression suite
+
+on:
+  pull_request:
+    branches:
+      - release/0.9.6.0-candidate-upstream
+
+permissions:
+  contents: read
+
+jobs:
+  linux-debug-invariants:
+    name: Linux Debug - integrated R1-R5 regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON \
+            -Dsctp_inet=ON -Dsctp_inet6=ON \
+            -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF \
+            -Dsctp_werror=OFF
+      - name: Build regression targets
+        run: cmake --build build --parallel 2
+      - name: Run combined R1-R5 regression suite
+        run: |
+          ctest --test-dir build --output-on-failure -R '^(test_forward_tsn_accounting|test_iforward_tsn_accounting_r1|test_iforward_tsn_accounting_r2|test_forward_tsn_callback_race|test_iterator_callback_dispatch|test_recv_callback_deadlock|test_callback_reentrancy_(getsockopt|get_events|assoc_down)|test_unaccepted_callback|test_unaccepted_callback_close_race_(nothreads|threaded)|test_unaccepted_callback_close_child_nothreads|test_unaccepted_callback_close_unaccepted_child_(nothreads|threaded)|test_unaccepted_callback_listener_close_then_child_close_(nothreads|threaded)|test_blocking_receive_abandonment_interleave_zero|test_partial_delivery_race_(ordered|unordered|blocking))$'
