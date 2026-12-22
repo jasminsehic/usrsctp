@@ -3780,6 +3780,11 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate, int from)
 	SCTP_INP_INFO_WLOCK();
 	SCTP_INP_WLOCK(inp);
 	so = inp->sctp_socket;
+#ifdef __Userspace__
+	fprintf(stderr, "R4_TRACE inpcb_free_enter inp=%p refcount=%u flags=0x%x socket=%p assoc_empty=%d read_empty=%d\\n",
+	        (void *)inp, inp->refcount, inp->sctp_flags, (void *)so,
+	        LIST_EMPTY(&inp->sctp_asoc_list), TAILQ_EMPTY(&inp->read_queue));
+#endif
 	KASSERT((inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE) != 0,
 	    ("%s: inp %p still has socket", __func__, inp));
 	KASSERT((inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_ALLGONE) == 0,
@@ -4015,6 +4020,12 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate, int from)
 	if ((inp->refcount) ||
 	    (being_refed) ||
 	    (inp->sctp_flags & SCTP_PCB_FLAGS_CLOSE_IP)) {
+#ifdef __Userspace__
+		fprintf(stderr, "R4_TRACE inpcb_free_defer inp=%p refcount=%u flags=0x%x lock_contended=%d read_contended=%d asoc_create_contended=%d assoc_empty=%d\\n",
+		        (void *)inp, inp->refcount, inp->sctp_flags,
+		        SCTP_INP_LOCK_CONTENDED(inp), SCTP_INP_READ_CONTENDED(inp),
+		        SCTP_ASOC_CREATE_LOCK_CONTENDED(inp), LIST_EMPTY(&inp->sctp_asoc_list));
+#endif
 #ifdef SCTP_LOG_CLOSING
 		sctp_log_closing(inp, NULL, 4);
 #endif
@@ -4154,6 +4165,10 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate, int from)
 	SCTP_INP_READ_LOCK_DESTROY(inp);
 	SCTP_ASOC_CREATE_LOCK_DESTROY(inp);
 #if !(defined(__APPLE__) && !defined(__Userspace__))
+#ifdef __Userspace__
+	fprintf(stderr, "R4_TRACE inpcb_free_complete inp=%p refcount=%u flags=0x%x\\n",
+	        (void *)inp, inp->refcount, inp->sctp_flags);
+#endif
 	SCTP_ZONE_FREE(SCTP_BASE_INFO(ipi_zone_ep), inp);
 	SCTP_DECR_EP_COUNT();
 #else
