@@ -33,7 +33,7 @@ static struct endpoint a, b;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 static int entered, release_callback, callback_count;
-static int close_child_in_callback, callback_closed_child;
+static int close_child_in_callback, close_unaccepted_child, callback_closed_child;
 
 static int
 output(void *addr, void *buf, size_t len, uint8_t tos, uint8_t set_df)
@@ -73,8 +73,9 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 		pthread_cond_wait(&cond, &mutex);
 	pthread_mutex_unlock(&mutex);
 	if (close_child_in_callback) {
-		/* The main thread accepts the child before asking this callback to close it. */
-		fprintf(stderr, "R4 close-child: callback closing accepted child socket\\n");
+		/* The unaccepted variant closes while the listener queue still owns the child. */
+		fprintf(stderr, "R4 close-child: callback closing %s child socket\\n",
+		        close_unaccepted_child ? "unaccepted" : "accepted");
 		fflush(stderr);
 		usrsctp_close(sock);
 		fprintf(stderr, "R4 close-child: child close returned\\n");
@@ -137,7 +138,11 @@ main(int argc, char **argv)
 	struct timespec deadline;
 	int rc, elapsed;
 	int timer_thread = (argc > 1 && strcmp(argv[1], "threaded") == 0);
-	close_child_in_callback = (argc > 1 && strcmp(argv[1], "close-child") == 0);
+	close_child_in_callback = (argc > 1 &&
+	                           (strcmp(argv[1], "close-child") == 0 ||
+	                            strcmp(argv[1], "close-unaccepted-child") == 0));
+	close_unaccepted_child = (argc > 1 &&
+	                          strcmp(argv[1], "close-unaccepted-child") == 0);
 
 	a.peer = &b;
 	b.peer = &a;
@@ -181,10 +186,10 @@ main(int argc, char **argv)
 		return (EXIT_FAILURE);
 	}
 
-	if (close_child_in_callback) {
+	if (close_child_in_callback && !close_unaccepted_child) {
 		struct socket *accepted_child = NULL;
 
-		/* Accept while the callback is blocked so its close releases the app reference. */
+		/* Retain coverage for closing after the child has been accepted. */
 		for (elapsed = 0; elapsed < 10000; elapsed++) {
 			accepted_child = usrsctp_accept(b.sock, NULL, NULL);
 			if (accepted_child != NULL)
@@ -199,6 +204,8 @@ main(int argc, char **argv)
 			fprintf(stderr, "timed out accepting child before callback close\\n");
 			return (EXIT_FAILURE);
 		}
+	}
+	if (close_child_in_callback) {
 		pthread_mutex_lock(&mutex);
 		release_callback = 1;
 		pthread_cond_broadcast(&cond);
@@ -209,10 +216,10 @@ main(int argc, char **argv)
 			;
 		pthread_mutex_unlock(&mutex);
 		if (!callback_closed_child) {
-			fprintf(stderr, "callback did not close its accepted child (wait=%d)\\n", rc);
+			fprintf(stderr, "callback did not close its child (wait=%d)\\n", rc);
 			return (EXIT_FAILURE);
 		}
-	} else {
+	} {
 		/* The callback is holding its child reference while the listener closes. */
 		usrsctp_close(b.sock);
 		b.sock = NULL;
