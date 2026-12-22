@@ -369,6 +369,12 @@ receive_worker(void *unused)
 		                  &rcvinfo, &infolen, &infotype, &flags);
 		fprintf(stderr, "R5 receive 3 fragment: n=%zd flags=0x%x total_before=%zu errno=%d\\n",
 		        n, flags, total, errno);
+		if ((flags & MSG_NOTIFICATION) != 0 && n >= 12) {
+			const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
+			fprintf(stderr, "R5 receive 3 notification: type=%u indication=%u length=%u bytes=%zd\\n",
+			        event->pdapi_type, event->pdapi_indication,
+			        event->pdapi_length, n);
+		}
 		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
 		    total + (size_t)n > MESSAGE_SIZE) {
 			third_receive_valid = 0;
