@@ -59,6 +59,10 @@ static int filter_data;
 static int first_data_delivered;
 static int later_data_dropped;
 static int forward_tsn_delivered;
+static int forward_tsn_output_count;
+static int forward_tsn_input_count;
+static int sack_output_count;
+static int sack_input_count;
 static int first_receive_done;
 static int first_receive_valid;
 static int second_receive_done;
@@ -119,6 +123,10 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 	}
 	if (from == &a) {
 		pthread_mutex_lock(&mutex);
+		if (packet_has_chunk(buf, length, 192)) {
+			forward_tsn_output_count++;
+			fprintf(stderr, "R5 transport: FORWARD-TSN output count=%d\\n", forward_tsn_output_count);
+		}
 		if (filter_data && packet_has_chunk(buf, length, 0)) {
 			if (!first_data_delivered) {
 				first_data_delivered = 1;
@@ -135,6 +143,11 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 			fprintf(stderr, "R5 transport: FORWARD-TSN observed\\n");
 			pthread_cond_broadcast(&cond);
 		}
+		pthread_mutex_unlock(&mutex);
+	} else if (from == &b && packet_has_chunk(buf, length, 3)) {
+		pthread_mutex_lock(&mutex);
+		sack_output_count++;
+		fprintf(stderr, "R5 transport: SACK output count=%d\\n", sack_output_count);
 		pthread_mutex_unlock(&mutex);
 	}
 	if (drop) {
@@ -176,6 +189,19 @@ deliver(struct endpoint *ep)
 	int count = 0;
 
 	while (pop_packet(ep, &packet)) {
+		if (packet_has_chunk(packet.data, packet.length, 192) ||
+		    packet_has_chunk(packet.data, packet.length, 3)) {
+			pthread_mutex_lock(&mutex);
+			if (ep == &a && packet_has_chunk(packet.data, packet.length, 3)) {
+				sack_input_count++;
+				fprintf(stderr, "R5 transport: SACK input count=%d\\n", sack_input_count);
+			}
+			if (ep == &b && packet_has_chunk(packet.data, packet.length, 192)) {
+				forward_tsn_input_count++;
+				fprintf(stderr, "R5 transport: FORWARD-TSN input count=%d\\n", forward_tsn_input_count);
+			}
+			pthread_mutex_unlock(&mutex);
+		}
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
 		count++;
 	}
