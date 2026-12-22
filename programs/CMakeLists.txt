@@ -100,11 +100,24 @@ list(APPEND check_programs
 	http_client_upcall.c
 	rtcweb.c
 	st_client.c
+	test_getaddrs.c
 	test_libmgmt.c
 	test_timer.c
 	tsctp.c
 	tsctp_upcall.c
 )
+
+if (NOT WIN32)
+	# POSIX-thread callback deadlock and concurrency regressions
+	list(APPEND check_programs test_reset_unordered.c)
+	list(APPEND check_programs test_recv_callback_deadlock.c)
+	list(APPEND check_programs test_forward_tsn_callback_race.c)
+	list(APPEND check_programs test_partial_delivery_race.c)
+	list(APPEND check_programs test_blocking_receive_abandonment.c)
+	list(APPEND check_programs test_callback_reentrancy.c)
+	list(APPEND check_programs test_close_race.c)
+	list(APPEND check_programs test_sync_conninput_reentrancy.c)
+endif ()
 
 foreach (source_file ${check_programs})
 	get_filename_component(source_file_we ${source_file} NAME_WE)
@@ -129,3 +142,74 @@ foreach (source_file ${check_programs})
 		)
 	endif()
 endforeach ()
+
+if (sctp_inet AND NOT WIN32)
+	add_test(NAME test_getaddrs COMMAND test_getaddrs)
+	set_tests_properties(test_getaddrs PROPERTIES LABELS "address" TIMEOUT 60)
+endif ()
+
+# Keep the CMake test suite as the canonical regression-test runner.
+add_test(NAME test_ekr_loop COMMAND ekr_loop)
+add_test(NAME test_ekr_loop_upcall COMMAND ekr_loop_upcall)
+set_tests_properties(test_ekr_loop test_ekr_loop_upcall
+	PROPERTIES LABELS "smoke" TIMEOUT 300)
+
+# The race and callback tests use POSIX threads and are only built on POSIX.
+if (NOT WIN32)
+
+	foreach(mode input timer listen)
+		add_test(NAME test_close_race_${mode}
+			COMMAND test_close_race 1000 ${mode})
+	endforeach ()
+
+	add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
+	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
+	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
+	add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
+
+	add_test(NAME test_partial_delivery_race_ordered
+		COMMAND test_partial_delivery_race 20000 ordered)
+	add_test(NAME test_partial_delivery_race_unordered
+		COMMAND test_partial_delivery_race 20000 unordered)
+	add_test(NAME test_partial_delivery_race_blocking
+		COMMAND test_partial_delivery_race 100 blocking)
+
+	add_test(NAME test_blocking_receive_abandonment_interleave_zero
+		COMMAND test_blocking_receive_abandonment)
+
+	foreach(mode getsockopt get_events assoc_down)
+		add_test(NAME test_callback_reentrancy_${mode}
+			COMMAND test_callback_reentrancy ${mode})
+	endforeach ()
+
+	set_tests_properties(
+		test_close_race_input
+		test_close_race_timer
+		test_close_race_listen
+		test_recv_callback_deadlock
+		test_forward_tsn_callback_race
+		PROPERTIES LABELS "regression" TIMEOUT 300)
+
+	set_tests_properties(test_sync_conninput_reentrancy
+		PROPERTIES LABELS "regression" TIMEOUT 15)
+
+	set_tests_properties(
+		test_callback_reentrancy_getsockopt
+		test_callback_reentrancy_get_events
+		test_callback_reentrancy_assoc_down
+		PROPERTIES LABELS "regression" TIMEOUT 60)
+
+	set_tests_properties(
+		test_partial_delivery_race_ordered
+		test_partial_delivery_race_unordered
+		PROPERTIES LABELS "regression" TIMEOUT 500)
+
+	set_tests_properties(
+		test_partial_delivery_race_blocking
+		test_blocking_receive_abandonment_interleave_zero
+		PROPERTIES LABELS "regression" TIMEOUT 60)
+endif ()
+
+if (NOT sctp_inet)
+    list(REMOVE_ITEM check_programs test_getaddrs.c)
+endif ()
