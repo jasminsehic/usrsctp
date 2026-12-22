@@ -305,3 +305,20 @@ jobs:
       - name: Run unaccepted-child self-close fixed regression
         run: ctest --test-dir build-r4 --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
 
+
+  r4-unaccepted-child-self-close-tsan:
+    name: TSan - R4 unaccepted-child self-close regression
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'release/0.9.6.0-rc-integration' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out integrated candidate source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
+      - name: Configure ThreadSanitizer build
+        run: cmake -S . -B build-r4-tsan -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread" -Dsctp_build_programs=1 -Dsctp_build_fuzzer=0 -Dsctp_invariants=1 -Dsctp_debug=1 -Dsctp_werror=0
+      - name: Build R4 self-close regression
+        run: cmake --build build-r4-tsan --target test_unaccepted_callback_close_race --parallel 2
+      - name: Run both R4 self-close modes under TSan
+        run: TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ctest --test-dir build-r4-tsan --output-on-failure -R test_unaccepted_callback_close_unaccepted_child
