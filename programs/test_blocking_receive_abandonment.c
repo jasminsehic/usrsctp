@@ -337,11 +337,11 @@ receive_worker(void *unused)
 		receive_failed = 1;
 	} else {
 		const struct pdapi_event_prefix *event =
-		    (const struct sctp_pdapi_event *)buffer;
+		    (const struct pdapi_event_prefix *)buffer;
 
-		if (event->pdapi_length == (uint32_t)n &&
-		    event->pdapi_type == SCTP_PARTIAL_DELIVERY_EVENT &&
-		    event->pdapi_indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
+		if (event->length == (uint32_t)n &&
+		    event->type == SCTP_PARTIAL_DELIVERY_EVENT &&
+		    event->indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
 			notification_seen = 1;
 		}
 		if (!notification_seen) {
