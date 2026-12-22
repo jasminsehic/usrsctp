@@ -41,6 +41,13 @@ struct packet {
 	uint8_t data[MAX_PACKET_SIZE];
 };
 
+struct pdapi_event_prefix {
+	uint16_t type;
+	uint16_t flags;
+	uint32_t length;
+	uint32_t indication;
+};
+
 struct endpoint {
 	struct endpoint *peer;
 	struct socket *sock;
@@ -325,11 +332,11 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	pthread_mutex_lock(&mutex);
-	if (n != (ssize_t)sizeof(struct sctp_pdapi_event) ||
+	if (n < (ssize_t)sizeof(struct pdapi_event_prefix) ||
 	    (flags & MSG_NOTIFICATION) == 0) {
 		receive_failed = 1;
 	} else {
-		const struct sctp_pdapi_event *event =
+		const struct pdapi_event_prefix *event =
 		    (const struct sctp_pdapi_event *)buffer;
 
 		if (event->pdapi_length == (uint32_t)n &&
