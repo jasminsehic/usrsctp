@@ -51,7 +51,6 @@ struct endpoint {
 
 static struct endpoint a, b;
 static pthread_t input_thread_id;
-static pthread_t receive_thread_id;
 static atomic_int stop_input;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
