@@ -323,9 +323,19 @@ main(void)
 	{
 		struct socket *listener = endpoint_b.sock;
 
-		endpoint_b.sock = usrsctp_accept(listener, NULL, NULL);
+		for (round = 0; round < 10000; round++) {
+			endpoint_b.sock = usrsctp_accept(listener, NULL, NULL);
+			if (endpoint_b.sock != NULL) {
+				break;
+			}
+			if (errno != EWOULDBLOCK && errno != EAGAIN) {
+				perror("usrsctp_accept");
+				exit(EXIT_FAILURE);
+			}
+			usleep(1000);
+		}
 		if (endpoint_b.sock == NULL) {
-			perror("usrsctp_accept");
+			fprintf(stderr, "Timed out waiting for accepted association\\n");
 			exit(EXIT_FAILURE);
 		}
 		usrsctp_close(listener);
