@@ -289,6 +289,7 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./build-callback-tsan/programs/test_callback_reentrancy assoc_down
 
 
+
   r4-unaccepted-child-self-close-baseline:
     name: Linux - R4 unaccepted-child self-close baseline
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'validation/r4-unaccepted-child-self-close-baseline' }}
@@ -300,15 +301,7 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install --yes build-essential cmake ninja-build
       - name: Configure Debug + SCTP INVARIANTS
-        run: |
-          cmake -S . -B build-r4 -G Ninja \\
-            -DCMAKE_BUILD_TYPE=Debug \\
-            -Dsctp_debug=ON \\
-            -Dsctp_invariants=ON \\
-            -Dsctp_inet=ON \\
-            -Dsctp_inet6=ON \\
-            -Dsctp_build_programs=ON \\
-            -Dsctp_build_fuzzer=OFF
+        run: cmake -S . -B build-r4 -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
       - name: Build R4 self-close regression
         run: cmake --build build-r4 --target test_unaccepted_callback_close_race --parallel 2
       - name: Run unaccepted-child self-close baseline regression
