@@ -226,6 +226,8 @@ if (NOT WIN32)
 		test_unaccepted_callback_close_race_nothreads
 		test_unaccepted_callback_close_race_threaded
 		test_unaccepted_callback_close_child_nothreads
+		test_unaccepted_callback_listener_close_then_child_close_nothreads
+		test_unaccepted_callback_listener_close_then_child_close_threaded
 		PROPERTIES LABELS "regression" TIMEOUT 300)
 
 	set_tests_properties(test_iterator_callback_dispatch
