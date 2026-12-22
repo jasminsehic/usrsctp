@@ -57,6 +57,7 @@ EXTRA_DIST = \
     ekr_server.c \
     ekr_loop.c \
     ekr_loop_upcall.c \
+    test_unaccepted_callback_close_race.c \
     ekr_peer.c \
     test_libmgmt.c \
     http_client.c \
