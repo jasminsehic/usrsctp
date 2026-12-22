@@ -17,7 +17,6 @@
 
 #include <errno.h>
 #include <pthread.h>
-#include <stddef.h>
 #include <sched.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -60,12 +59,6 @@ static int allow_message_b;
 static int first_data_delivered;
 static int later_data_dropped;
 static int forward_tsn_delivered;
-static int forward_tsn_output_count;
-static int forward_tsn_input_count;
-static int sack_output_count;
-static int sack_input_count;
-static int data_b_output_count;
-static int data_b_input_count;
 static int first_receive_done;
 static int first_receive_valid;
 static int second_receive_done;
@@ -83,34 +76,6 @@ debug_printf(const char *format, ...)
 	va_start(ap, format);
 	vfprintf(stderr, format, ap);
 	va_end(ap);
-}
-
-static void
-log_data_packet(const void *buf, size_t length, int allow_b)
-{
-	const uint8_t *packet = buf;
-	size_t offset = 12;
-
-	while (offset + 16 <= length) {
-		uint16_t chunk_length;
-
-		memcpy(&chunk_length, packet + offset + 2, sizeof(chunk_length));
-		chunk_length = ntohs(chunk_length);
-		if (packet[offset] == 0 && chunk_length >= 16) {
-			uint32_t tsn;
-			uint16_t sid, ssn;
-
-			memcpy(&tsn, packet + offset + 4, sizeof(tsn));
-			memcpy(&sid, packet + offset + 8, sizeof(sid));
-			memcpy(&ssn, packet + offset + 10, sizeof(ssn));
-			fprintf(stderr, "R5 DATA packet: tsn=%u sid=%u ssn=%u flags=0x%x chunk_len=%u allow_B=%d\\n",
-			        ntohl(tsn), ntohs(sid), ntohs(ssn), packet[offset + 1], chunk_length, allow_b);
-			return;
-		}
-		if (chunk_length < 4)
-			return;
-		offset += (chunk_length + 3U) & ~3U;
-	}
 }
 
 static int
@@ -157,35 +122,18 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 		int has_data = packet_has_chunk(buf, length, 0);
 
 		pthread_mutex_lock(&mutex);
-		if (has_forward_tsn) {
-			forward_tsn_output_count++;
-			fprintf(stderr, "R5 transport: FORWARD-TSN output count=%d\\n", forward_tsn_output_count);
-		}
-		if (has_data && allow_message_b) {
-			data_b_output_count++;
-			fprintf(stderr, "R5 transport: message-B DATA output count=%d\\n", data_b_output_count);
-			log_data_packet(buf, length, allow_message_b);
-		}
 		if (filter_data && has_data && !allow_message_b && !has_forward_tsn) {
 			if (!first_data_delivered) {
 				first_data_delivered = 1;
-				fprintf(stderr, "R5 transport: first DATA packet observed\\n");
 			} else {
 				later_data_dropped++;
 				drop = 1;
-				fprintf(stderr, "R5 transport: dropped DATA packet %d\\n", later_data_dropped);
 			}
 		}
 		if (filter_data && has_forward_tsn) {
 			forward_tsn_delivered = 1;
-			fprintf(stderr, "R5 transport: FORWARD-TSN observed\\n");
 			pthread_cond_broadcast(&cond);
 		}
-		pthread_mutex_unlock(&mutex);
-	} else if (from == &b && packet_has_chunk(buf, length, 3)) {
-		pthread_mutex_lock(&mutex);
-		sack_output_count++;
-		fprintf(stderr, "R5 transport: SACK output count=%d\\n", sack_output_count);
 		pthread_mutex_unlock(&mutex);
 	}
 	if (drop) {
@@ -227,25 +175,6 @@ deliver(struct endpoint *ep)
 	int count = 0;
 
 	while (pop_packet(ep, &packet)) {
-		if (ep == &b && packet_has_chunk(packet.data, packet.length, 0)) {
-			pthread_mutex_lock(&mutex);
-			data_b_input_count++;
-			fprintf(stderr, "R5 transport: message-B DATA input count=%d\\n", data_b_input_count);
-			pthread_mutex_unlock(&mutex);
-		}
-		if (packet_has_chunk(packet.data, packet.length, 192) ||
-		    packet_has_chunk(packet.data, packet.length, 3)) {
-			pthread_mutex_lock(&mutex);
-			if (ep == &a && packet_has_chunk(packet.data, packet.length, 3)) {
-				sack_input_count++;
-				fprintf(stderr, "R5 transport: SACK input count=%d\\n", sack_input_count);
-			}
-			if (ep == &b && packet_has_chunk(packet.data, packet.length, 192)) {
-				forward_tsn_input_count++;
-				fprintf(stderr, "R5 transport: FORWARD-TSN input count=%d\\n", forward_tsn_input_count);
-			}
-			pthread_mutex_unlock(&mutex);
-		}
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
 		count++;
 	}
@@ -364,7 +293,6 @@ receive_worker(void *unused)
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	pthread_mutex_lock(&mutex);
-	fprintf(stderr, "R5 receive 1 partial fragment: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
 	/* A blocking receive returns the first partial-delivery fragment before abandonment. */
 	if (n <= 0 || n >= MESSAGE_SIZE || (flags & (MSG_EOR | MSG_NOTIFICATION)) != 0) {
 		receive_failed = 1;
@@ -394,14 +322,6 @@ receive_worker(void *unused)
 	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
-	fprintf(stderr, "R5 receive 2: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
-	if ((flags & MSG_NOTIFICATION) != 0 && n >= 0) {
-		const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
-		fprintf(stderr, "R5 receive 2 notification: type=%u indication=%u stream=%u seq=%u assoc=%u length=%u bytes=%zd public_size=%zu\\n",
-		        event->pdapi_type, event->pdapi_indication, event->pdapi_stream,
-		        event->pdapi_seq, event->pdapi_assoc_id,
-		        event->pdapi_length, n, sizeof(*event));
-	}
 	pthread_mutex_lock(&mutex);
 	if (n != (ssize_t)sizeof(struct sctp_pdapi_event) ||
 	    (flags & MSG_NOTIFICATION) == 0) {
@@ -438,15 +358,6 @@ receive_worker(void *unused)
 		n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 		                  (struct sockaddr *)&from, &fromlen,
 		                  &rcvinfo, &infolen, &infotype, &flags);
-		fprintf(stderr, "R5 receive 3 fragment: n=%zd flags=0x%x total_before=%zu errno=%d\\n",
-		        n, flags, total, errno);
-		if ((flags & MSG_NOTIFICATION) != 0 && n >= 12) {
-			const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
-			fprintf(stderr, "R5 receive 3 notification: type=%u indication=%u stream=%u seq=%u assoc=%u length=%u bytes=%zd\\n",
-			        event->pdapi_type, event->pdapi_indication, event->pdapi_stream,
-			        event->pdapi_seq, event->pdapi_assoc_id,
-			        event->pdapi_length, n);
-		}
 		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
 		    total + (size_t)n > MESSAGE_SIZE) {
 			third_receive_valid = 0;
@@ -464,8 +375,6 @@ receive_worker(void *unused)
 	} while ((flags & MSG_EOR) == 0 && total < MESSAGE_SIZE);
 	if (total != MESSAGE_SIZE || (flags & MSG_EOR) == 0)
 		third_receive_valid = 0;
-	fprintf(stderr, "R5 receive 3 result: total=%zu valid=%d final_flags=0x%x\\n",
-	        total, third_receive_valid, flags);
 	pthread_mutex_lock(&mutex);
 	third_receive_done = 1;
 	pthread_cond_broadcast(&cond);
@@ -587,13 +496,11 @@ main(void)
 		perror("send partial message A");
 		return (EXIT_FAILURE);
 	}
-	fprintf(stderr, "R5 sender: message A accepted by stack\\n");
 	wait_for_flag(&first_receive_done, "partial fragment of message A");
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN output");
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
 	if (!first_receive_valid || !notification_seen || later_data_dropped == 0) {
-		fprintf(stderr, "R5 precondition failed: first=%d notification=%d dropped=%d\n",
-		        first_receive_valid, notification_seen, later_data_dropped);
+		fprintf(stderr, "R5 precondition failed: partial fragment, PD-ABORTED notification, or data filtering missing\\n");
 		return (EXIT_FAILURE);
 	}
 
@@ -609,8 +516,6 @@ main(void)
 		perror("send message B");
 		return (EXIT_FAILURE);
 	}
-	fprintf(stderr, "R5 sender: message B accepted; data output=%d input=%d\\n",
-	        data_b_output_count, data_b_input_count);
 	wait_for_flag(&third_receive_done, "intact message B");
 	pthread_join(receiver, NULL);
 	if (!third_receive_valid) {
