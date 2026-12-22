@@ -85,6 +85,34 @@ debug_printf(const char *format, ...)
 	va_end(ap);
 }
 
+static void
+log_data_packet(const void *buf, size_t length, int allow_b)
+{
+	const uint8_t *packet = buf;
+	size_t offset = 12;
+
+	while (offset + 16 <= length) {
+		uint16_t chunk_length;
+
+		memcpy(&chunk_length, packet + offset + 2, sizeof(chunk_length));
+		chunk_length = ntohs(chunk_length);
+		if (packet[offset] == 0 && chunk_length >= 16) {
+			uint32_t tsn;
+			uint16_t sid, ssn;
+
+			memcpy(&tsn, packet + offset + 4, sizeof(tsn));
+			memcpy(&sid, packet + offset + 8, sizeof(sid));
+			memcpy(&ssn, packet + offset + 10, sizeof(ssn));
+			fprintf(stderr, "R5 DATA packet: tsn=%u sid=%u ssn=%u allow_B=%d\\n",
+			        ntohl(tsn), ntohs(sid), ntohs(ssn), allow_b);
+			return;
+		}
+		if (chunk_length < 4)
+			return;
+		offset += (chunk_length + 3U) & ~3U;
+	}
+}
+
 static int
 packet_has_chunk(const void *buf, size_t length, uint8_t type)
 {
@@ -136,6 +164,7 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 		if (has_data && allow_message_b) {
 			data_b_output_count++;
 			fprintf(stderr, "R5 transport: message-B DATA output count=%d\\n", data_b_output_count);
+			log_data_packet(buf, length, allow_message_b);
 		}
 		if (filter_data && has_data && !allow_message_b && !has_forward_tsn) {
 			if (!first_data_delivered) {
