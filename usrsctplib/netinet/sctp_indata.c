@@ -5845,6 +5845,10 @@ sctp_handle_forward_tsn(struct sctp_tcb *stcb,
 					if (control->pdapi_aborted == 0) {
 						control->pdapi_aborted = 1;
 						control->end_added = 1;
+						if (control->pdapi_started) {
+							control->pdapi_started = 0;
+							strm->pd_api_started = 0;
+						}
 						if (control->on_strm_q == SCTP_ON_ORDERED) {
 							TAILQ_REMOVE(&strm->inqueue, control, next_instrm);
 							if (asoc->size_on_all_streams >= control->length) {
