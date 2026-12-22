@@ -1,0 +1,24 @@
+name: PDAPI layout regression
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'programs/test_pdapi_layout.c'
+      - 'programs/CMakeLists.txt'
+      - '.github/workflows/pdapi-layout.yml'
+      - 'usrsctplib/netinet/sctputil.c'
+      - 'usrsctplib/netinet/sctp_uio.h'
+      - 'usrsctplib/usrsctp.h'
+
+jobs:
+  pdapi-layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -Dsctp_invariants=ON -Dsctp_build_programs=ON
+      - name: Build regression
+        run: cmake --build build --target test_pdapi_layout --parallel 2
+      - name: Run regression
+        run: ./build/programs/test_pdapi_layout
