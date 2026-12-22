@@ -32,9 +32,7 @@
  *
  */
 
-#if defined(SCTP_SHUTDOWN_TRACE)
 #include <stdio.h>
-#endif
 #include <netinet/sctp_os.h>
 #include <limits.h>
 
@@ -343,6 +341,7 @@ sodealloc(struct socket *so)
 	SOCKBUF_LOCK_DESTROY(&so->so_snd);
 	SOCKBUF_LOCK_DESTROY(&so->so_rcv);
 
+	fprintf(stderr, "R4_TRACE sodealloc so=%p\\n", (void *)so);
 	free(so);
 }
 
@@ -387,6 +386,7 @@ sotryref_callback(struct socket *so, struct sctp_inpcb *inp)
 		soref(so);
 		referenced = 1;
 	}
+	fprintf(stderr, "R4_TRACE callback_ref so=%p count=%d state=0x%x qstate=0x%x pcb=%p closing=%d referenced=%d\\n", (void *)so, so->so_count, so->so_state, so->so_qstate, so->so_pcb, atomic_fetchadd_int(&inp->recv_callback_closing, 0), referenced);
 	SOCK_UNLOCK(so);
 	ACCEPT_UNLOCK();
 	return (referenced);
@@ -402,11 +402,13 @@ sofree(struct socket *so)
 
 	ACCEPT_LOCK_ASSERT();
 	SOCK_LOCK_ASSERT(so);
+	fprintf(stderr, "R4_TRACE sofree_enter so=%p count=%d state=0x%x qstate=0x%x pcb=%p head=%p\\n", (void *)so, so->so_count, so->so_state, so->so_qstate, so->so_pcb, (void *)so->so_head);
 	/* SS_NOFDREF unset in accept call.  this condition seems irrelevant
 	 *  for __Userspace__...
 	 */
 	if (so->so_count != 0 ||
 	    (so->so_state & SS_PROTOREF) || (so->so_qstate & SQ_COMP)) {
+		fprintf(stderr, "R4_TRACE sofree_defer so=%p count=%d state=0x%x qstate=0x%x pcb=%p head=%p\\n", (void *)so, so->so_count, so->so_state, so->so_qstate, so->so_pcb, (void *)so->so_head);
 		SOCK_UNLOCK(so);
 		ACCEPT_UNLOCK();
 		return;
@@ -433,6 +435,7 @@ sofree(struct socket *so)
 		KASSERT((TAILQ_EMPTY(&so->so_comp)), ("sofree: so_comp populated"));
 		KASSERT((TAILQ_EMPTY(&so->so_incomp)), ("sofree: so_comp populated"));
 	}
+	fprintf(stderr, "R4_TRACE sofree_teardown so=%p count=%d state=0x%x qstate=0x%x pcb=%p head=%p\\n", (void *)so, so->so_count, so->so_state, so->so_qstate, so->so_pcb, (void *)so->so_head);
 	SOCK_UNLOCK(so);
 	ACCEPT_UNLOCK();
 	sctp_close(so); /* was...    sctp_detach(so); */
