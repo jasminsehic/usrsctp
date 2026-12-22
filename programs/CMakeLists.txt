@@ -113,6 +113,7 @@ if (NOT WIN32)
 	list(APPEND check_programs test_recv_callback_deadlock.c)
 	list(APPEND check_programs test_forward_tsn_callback_race.c)
 	list(APPEND check_programs test_partial_delivery_race.c)
+	list(APPEND check_programs test_blocking_receive_abandonment.c)
 	list(APPEND check_programs test_callback_reentrancy.c)
 	list(APPEND check_programs test_close_race.c)
 	list(APPEND check_programs test_sync_conninput_reentrancy.c)
@@ -173,6 +174,9 @@ if (NOT WIN32)
 	add_test(NAME test_partial_delivery_race_blocking
 		COMMAND test_partial_delivery_race 100 blocking)
 
+	add_test(NAME test_blocking_receive_abandonment_interleave_zero
+		COMMAND test_blocking_receive_abandonment)
+
 	foreach(mode getsockopt get_events assoc_down)
 		add_test(NAME test_callback_reentrancy_${mode}
 			COMMAND test_callback_reentrancy ${mode})
@@ -202,6 +206,7 @@ if (NOT WIN32)
 
 	set_tests_properties(
 		test_partial_delivery_race_blocking
+		test_blocking_receive_abandonment_interleave_zero
 		PROPERTIES LABELS "regression" TIMEOUT 60)
 endif ()
 
