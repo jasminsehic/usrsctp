@@ -236,6 +236,7 @@ int
 main(void)
 {
 	pthread_t receiver;
+	struct socket *listener;
 	setvbuf(stderr, NULL, _IONBF, 0);
 	struct sockaddr_conn peer;
 	struct sctp_event event;
@@ -251,6 +252,7 @@ main(void)
 	fprintf(stderr, "R5_TRACE after_init\n");
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
 	fprintf(stderr, "R5_TRACE after_sysctl\n");
+	fprintf(stderr, "R5_TRACE after_sysctl\n");
 	usrsctp_register_address(&a);
 	usrsctp_register_address(&b);
 	fprintf(stderr, "R5_TRACE after_register\n");
@@ -265,7 +267,7 @@ main(void)
 #endif
 	peer.sconn_port = htons(PORT);
 	peer.sconn_addr = &b;
-	if (usrsctp_listen(b.sock, 1) < 0) {
+	if (usrsctp_listen(listener, 1) < 0) {
 		perror("usrsctp_listen");
 		return (EXIT_FAILURE);
 	}
@@ -279,17 +281,17 @@ main(void)
 	{
 		struct socket *accepted = NULL;
 		for (i = 0; i < 10000 && accepted == NULL; i++) {
-			accepted = usrsctp_accept(b.sock, NULL, NULL);
+			accepted = usrsctp_accept(listener, NULL, NULL);
 			if (accepted == NULL) {
 				nanosleep(&pause, NULL);
 			}
 		}
 		if (accepted == NULL) {
-			fprintf(stderr, "R5_TRACE accept_failed errno=%d\\n", errno);
+			fprintf(stderr, "R5_TRACE accept_failed errno=%d\n", errno);
 			return (EXIT_FAILURE);
 		}
 		b.sock = accepted;
-		fprintf(stderr, "R5_TRACE accepted_child\\n");
+		fprintf(stderr, "R5_TRACE accepted_child\n");
 	}
 	for (i = 0; i < 10000 && (!established(a.sock) || !established(b.sock)); i++) {
 		nanosleep(&pause, NULL);
@@ -350,6 +352,7 @@ main(void)
 	}
 	usrsctp_close(a.sock);
 	usrsctp_close(b.sock);
+	usrsctp_close(listener);
 	usrsctp_deregister_address(&a);
 	usrsctp_deregister_address(&b);
 	for (elapsed = 0; usrsctp_finish() != 0; elapsed += 100) {
