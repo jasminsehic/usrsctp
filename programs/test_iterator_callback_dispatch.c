@@ -71,7 +71,7 @@ static pthread_t send_thread;
 static int
 conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df)
 {
-	struct endpoint *to = (struct endpoint *)addr;
+	struct endpoint *to = ((struct endpoint *)addr)->peer;
 	struct packet *packet;
 
 	(void)tos;
@@ -263,7 +263,7 @@ main(void)
 		fail("usrsctp_listen");
 	}
 	address.sconn_port = htons(PORT);
-	address.sconn_addr = &endpoint_b;
+	address.sconn_addr = &endpoint_a;
 	if ((usrsctp_connect(endpoint_a.sock, (struct sockaddr *)&address,
 	                     sizeof(address)) < 0) && (errno != EINPROGRESS)) {
 		fail("usrsctp_connect");
