@@ -115,8 +115,8 @@ if (NOT WIN32)
 	list(APPEND check_programs test_partial_delivery_race.c)
 	list(APPEND check_programs test_callback_reentrancy.c)
 	list(APPEND check_programs test_close_race.c)
+	list(APPEND check_programs test_unaccepted_callback_close_race.c)
 	list(APPEND check_programs test_sync_conninput_reentrancy.c)
-	list(APPEND check_programs test_unaccepted_callback.c)
 endif ()
 
 foreach (source_file ${check_programs})
@@ -162,11 +162,15 @@ if (NOT WIN32)
 			COMMAND test_close_race 1000 ${mode})
 	endforeach ()
 
+	add_test(NAME test_unaccepted_callback_close_unaccepted_child_nothreads
+		COMMAND test_unaccepted_callback_close_race close-unaccepted-child)
+	set_tests_properties(test_unaccepted_callback_close_unaccepted_child_nothreads
+		PROPERTIES LABELS "regression" TIMEOUT 60)
+
 	add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
 	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
 	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
 	add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
-	add_test(NAME test_unaccepted_callback COMMAND test_unaccepted_callback)
 
 	add_test(NAME test_partial_delivery_race_ordered
 		COMMAND test_partial_delivery_race 20000 ordered)
@@ -186,7 +190,6 @@ if (NOT WIN32)
 		test_close_race_listen
 		test_recv_callback_deadlock
 		test_forward_tsn_callback_race
-		test_unaccepted_callback
 		PROPERTIES LABELS "regression" TIMEOUT 300)
 
 	set_tests_properties(test_sync_conninput_reentrancy
