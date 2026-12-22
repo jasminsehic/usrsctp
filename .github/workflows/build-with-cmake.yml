@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install --yes build-essential cmake
+      - name: Verify preinstalled build tools
+        run: cmake --version && cc --version && make --version
       - name: Configure Debug dual-stack INVARIANTS build
         run: cmake -S . -B build-r5 -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF
       - name: Build focused receive regressions
