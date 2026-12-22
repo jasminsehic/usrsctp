@@ -327,8 +327,9 @@ receive_worker(void *unused)
 	fprintf(stderr, "R5 receive 2: n=%zd flags=0x%x errno=%d\\n", n, flags, errno);
 	if ((flags & MSG_NOTIFICATION) != 0 && n >= 0) {
 		const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
-		fprintf(stderr, "R5 receive 2 notification: type=%u indication=%u length=%u bytes=%zd public_size=%zu\\n",
-		        event->pdapi_type, event->pdapi_indication,
+		fprintf(stderr, "R5 receive 2 notification: type=%u indication=%u stream=%u seq=%u assoc=%u length=%u bytes=%zd public_size=%zu\\n",
+		        event->pdapi_type, event->pdapi_indication, event->pdapi_stream,
+		        event->pdapi_seq, event->pdapi_assoc_id,
 		        event->pdapi_length, n, sizeof(*event));
 	}
 	pthread_mutex_lock(&mutex);
@@ -371,8 +372,9 @@ receive_worker(void *unused)
 		        n, flags, total, errno);
 		if ((flags & MSG_NOTIFICATION) != 0 && n >= 12) {
 			const struct sctp_pdapi_event *event = (const struct sctp_pdapi_event *)buffer;
-			fprintf(stderr, "R5 receive 3 notification: type=%u indication=%u length=%u bytes=%zd\\n",
-			        event->pdapi_type, event->pdapi_indication,
+			fprintf(stderr, "R5 receive 3 notification: type=%u indication=%u stream=%u seq=%u assoc=%u length=%u bytes=%zd\\n",
+			        event->pdapi_type, event->pdapi_indication, event->pdapi_stream,
+			        event->pdapi_seq, event->pdapi_assoc_id,
 			        event->pdapi_length, n);
 		}
 		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
