@@ -56,6 +56,7 @@ static atomic_int stop_input;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 static int filter_data;
+static int allow_message_b;
 static int first_data_delivered;
 static int later_data_dropped;
 static int forward_tsn_delivered;
@@ -122,12 +123,15 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 		return (EINVAL);
 	}
 	if (from == &a) {
+		int has_forward_tsn = packet_has_chunk(buf, length, 192);
+		int has_data = packet_has_chunk(buf, length, 0);
+
 		pthread_mutex_lock(&mutex);
-		if (packet_has_chunk(buf, length, 192)) {
+		if (has_forward_tsn) {
 			forward_tsn_output_count++;
 			fprintf(stderr, "R5 transport: FORWARD-TSN output count=%d\\n", forward_tsn_output_count);
 		}
-		if (filter_data && packet_has_chunk(buf, length, 0)) {
+		if (filter_data && has_data && !allow_message_b && !has_forward_tsn) {
 			if (!first_data_delivered) {
 				first_data_delivered = 1;
 				fprintf(stderr, "R5 transport: first DATA packet observed\\n");
@@ -137,9 +141,8 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 				fprintf(stderr, "R5 transport: dropped DATA packet %d\\n", later_data_dropped);
 			}
 		}
-		if (filter_data && packet_has_chunk(buf, length, 192)) {
-			forward_tsn_delivered++;
-			filter_data = 0;
+		if (filter_data && has_forward_tsn) {
+			forward_tsn_delivered = 1;
 			fprintf(stderr, "R5 transport: FORWARD-TSN observed\\n");
 			pthread_cond_broadcast(&cond);
 		}
@@ -555,6 +558,9 @@ main(void)
 	memset(&spa, 0, sizeof(spa));
 	spa.sendv_flags = SCTP_SEND_SNDINFO_VALID;
 	memset(message, 0xa5, sizeof(message));
+	pthread_mutex_lock(&mutex);
+	allow_message_b = 1;
+	pthread_mutex_unlock(&mutex);
 	if (usrsctp_sendv(a.sock, message, sizeof(message), NULL, 0, &spa,
 	                  sizeof(spa), SCTP_SENDV_SPA, 0) != MESSAGE_SIZE) {
 		perror("send message B");
