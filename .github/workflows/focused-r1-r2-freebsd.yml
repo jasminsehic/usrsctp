@@ -1,0 +1,40 @@
+name: Focused R1/R2 FreeBSD validation
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  focused-r1-r2-freebsd:
+    if: ${{ github.head_ref == 'fix/rc-r1-r2-forward-tsn-accounting' }}
+    name: FreeBSD - Forward-TSN accounting regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build and test Forward-TSN accounting regressions
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+        with:
+          release: "15"
+          cpu: 2
+          cache-after-prepare: true
+          prepare: |
+            pkg install -y cmake ninja
+          run: |
+            set -eux
+            cmake -S . -B build-r12 -G Ninja \
+              -DCMAKE_BUILD_TYPE=Debug \
+              -Dsctp_debug=ON \
+              -Dsctp_invariants=ON \
+              -Dsctp_inet=ON \
+              -Dsctp_inet6=ON \
+              -Dsctp_build_programs=ON \
+              -Dsctp_build_fuzzer=OFF
+            cmake --build build-r12 --parallel 2 \
+              --target test_forward_tsn_accounting \
+                       test_forward_tsn_accounting_idata_collision \
+                       test_forward_tsn_accounting_idata_partial_delivery
+            ctest --test-dir build-r12 --output-on-failure -R forward_tsn_accounting
