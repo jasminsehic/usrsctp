@@ -76,3 +76,26 @@ jobs:
           ASAN_OPTIONS: abort_on_error=1:detect_leaks=1
         run: |
           ctest --test-dir build-asan --output-on-failure -R 'test_unaccepted_callback_listener_close_then_child_close_|^test_blocking_receive_abandonment_interleave_zero$'
+
+  freebsd-15:
+    name: FreeBSD 15 - R4 and R5 regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build and test
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+        with:
+          release: "15"
+          cpu: 2
+          cache-after-prepare: true
+          prepare: |
+            pkg install -y cmake gmake
+          run: |
+            set -eux
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+              -Dsctp_invariants=ON -Dsctp_debug=ON \
+              -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF \
+              -Dsctp_werror=OFF
+            cmake --build build --parallel 2
+            ctest --test-dir build --output-on-failure -R 'test_unaccepted_callback_(close|listener_close)|^test_blocking_receive_abandonment_interleave_zero$'
