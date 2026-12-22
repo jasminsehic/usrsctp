@@ -64,6 +64,7 @@ static pthread_mutex_t callback_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t callback_cond = PTHREAD_COND_INITIALIZER;
 static unsigned int association_callbacks;
 static int callback_error;
+static int reabort_result = -1;
 static pthread_t callback_thread;
 static pthread_t send_thread;
 
@@ -189,6 +190,15 @@ receive_callback(struct socket *sock, union sctp_sockstore addr, void *data,
 		callback_error = 1;
 	}
 	callback_thread = pthread_self();
+	{
+		struct sctp_sendv_spa spa;
+
+		memset(&spa, 0, sizeof(spa));
+		spa.sendv_flags = SCTP_SEND_SNDINFO_VALID;
+		spa.sendv_sndinfo.snd_flags = SCTP_ABORT | SCTP_SENDALL;
+		reabort_result = (int)usrsctp_sendv(sock, "x", 1, NULL, 0, &spa,
+		                                    sizeof(spa), SCTP_SENDV_SPA, 0);
+	}
 	association_callbacks++;
 	pthread_cond_broadcast(&callback_cond);
 	pthread_mutex_unlock(&callback_mutex);
@@ -295,13 +305,25 @@ main(void)
 		return (EXIT_FAILURE);
 	}
 	pthread_mutex_lock(&callback_mutex);
-	if (callback_error || pthread_equal(callback_thread, send_thread)) {
+	if (callback_error || pthread_equal(callback_thread, send_thread) ||
+	    (reabort_result < 0)) {
 		fprintf(stderr,
 		        "Callback ran with unexpected notification or on the send caller thread\n");
 		pthread_mutex_unlock(&callback_mutex);
 		return (EXIT_FAILURE);
 	}
 	printf("Passed: iterator-thread association-change callback dispatched on worker thread\n");
+	pthread_mutex_unlock(&callback_mutex);
+
+	/* The callback reissued SENDALL | ABORT; it must not be delivered again. */
+	usleep(500000);
+	pthread_mutex_lock(&callback_mutex);
+	if (association_callbacks != 1) {
+		fprintf(stderr, "Repeated SENDALL | ABORT generated %u callbacks\\n",
+		        association_callbacks);
+		pthread_mutex_unlock(&callback_mutex);
+		return (EXIT_FAILURE);
+	}
 	pthread_mutex_unlock(&callback_mutex);
 
 	deliver_all(&endpoint_a);
