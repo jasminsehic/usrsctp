@@ -367,6 +367,8 @@ receive_worker(void *unused)
 		n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 		                  (struct sockaddr *)&from, &fromlen,
 		                  &rcvinfo, &infolen, &infotype, &flags);
+		fprintf(stderr, "R5 message-B recv: n=%zd flags=0x%x total=%zu first=%02x%02x%02x%02x\\n",
+		        n, flags, total, buffer[0], buffer[1], buffer[2], buffer[3]);
 		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
 		    total + (size_t)n > MESSAGE_SIZE) {
 			third_receive_valid = 0;
