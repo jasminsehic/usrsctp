@@ -117,6 +117,7 @@ if (NOT WIN32)
 	list(APPEND check_programs test_close_race.c)
 	list(APPEND check_programs test_sync_conninput_reentrancy.c)
 	list(APPEND check_programs test_unaccepted_callback.c)
+	list(APPEND check_programs test_unaccepted_callback_close_race.c)
 endif ()
 
 foreach (source_file ${check_programs})
