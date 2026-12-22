@@ -295,6 +295,12 @@ receive_worker(void *unused)
 	fprintf(stderr, "R5 first recv: n=%zd flags=0x%x errno=%d infotype=%u MSG_EOR=0x%x MSG_NOTIFICATION=0x%x bytes=%02x%02x%02x%02x\\n",
 	        n, flags, errno, infotype, MSG_EOR, MSG_NOTIFICATION,
 	        buffer[0], buffer[1], buffer[2], buffer[3]);
+	if (n >= 20) {
+		fprintf(stderr, "R5 first recv final 20 bytes:");
+		for (i = (size_t)n - 20; i < (size_t)n; i++)
+			fprintf(stderr, "%02x", buffer[i]);
+		fprintf(stderr, "\\n");
+	}
 	pthread_mutex_lock(&mutex);
 	/* A blocking receive returns the first partial-delivery fragment before abandonment. */
 	if (n <= 0 || n >= MESSAGE_SIZE || (flags & (MSG_EOR | MSG_NOTIFICATION)) != 0) {
