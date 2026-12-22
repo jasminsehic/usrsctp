@@ -164,6 +164,8 @@ if (NOT WIN32)
 
 	add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
 	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
+	add_test(NAME test_unaccepted_callback_close_race_nothreads COMMAND test_unaccepted_callback_close_race)
+	add_test(NAME test_unaccepted_callback_close_race_threaded COMMAND test_unaccepted_callback_close_race threaded)
 	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
 	add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
 	add_test(NAME test_unaccepted_callback COMMAND test_unaccepted_callback)
@@ -185,6 +187,8 @@ if (NOT WIN32)
 		test_close_race_timer
 		test_close_race_listen
 		test_recv_callback_deadlock
+		test_unaccepted_callback_close_race_nothreads
+		test_unaccepted_callback_close_race_threaded
 		test_forward_tsn_callback_race
 		test_unaccepted_callback
 		PROPERTIES LABELS "regression" TIMEOUT 300)
