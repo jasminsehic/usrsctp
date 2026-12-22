@@ -105,7 +105,8 @@ packet_has_chunk(const void *buf, size_t length, uint8_t type)
 static int
 conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 {
-	struct endpoint *from = addr;
+	/* AF_CONN addr is the path handle; peer identifies the receiving endpoint. */
+	struct endpoint *from = addr;	struct endpoint *from = addr;
 	struct endpoint *to = from->peer;
 	struct packet *packet;
 	int drop = 0;
