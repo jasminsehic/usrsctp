@@ -236,6 +236,7 @@ int
 main(void)
 {
 	pthread_t receiver;
+	setvbuf(stderr, NULL, _IONBF, 0);
 	struct sockaddr_conn peer;
 	struct sctp_event event;
 	struct sctp_sendv_spa spa;
@@ -245,6 +246,7 @@ main(void)
 
 	a.peer = &b;
 	b.peer = &a;
+	fprintf(stderr, "R5_TRACE init\\n");
 	usrsctp_init(0, output, NULL);
 	usrsctp_sysctl_set_sctp_ecn_enable(0);
 	usrsctp_register_address(&a);
@@ -315,8 +317,11 @@ main(void)
 		return (EXIT_FAILURE);
 	}
 	wait_for_flag(&first_receive_done, "first partial receive");
+	fprintf(stderr, "R5_TRACE first_partial_received\\n");
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN after TTL expiry");
+	fprintf(stderr, "R5_TRACE forward_tsn_output_count=%d dropped_data=%d\\n", forward_tsn_delivered, later_data_dropped);
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
+	fprintf(stderr, "R5_TRACE aborted_notification_seen\\n");
 	pthread_join(receiver, NULL);
 	if (!notification_seen || later_data_dropped == 0) {
 		fprintf(stderr, "Expected abandonment not observed: notification=%d dropped=%d\n",
