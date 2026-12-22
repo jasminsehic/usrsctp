@@ -161,7 +161,8 @@ is_established(struct socket *sock)
 	address.sconn_len = sizeof(address);
 #endif
 	address.sconn_port = htons(PORT);
-	address.sconn_addr = &endpoint_b;
+	/* Match the AF_CONN path handle supplied to usrsctp_connect(). */
+	address.sconn_addr = &endpoint_a;
 	assoc_id = usrsctp_getassocid(sock, (struct sockaddr *)&address);
 	if (assoc_id == 0) {
 		return (0);
