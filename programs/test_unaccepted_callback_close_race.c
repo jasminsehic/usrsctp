@@ -137,12 +137,19 @@ main(int argc, char **argv)
 	struct sctp_event event;
 	struct timespec deadline;
 	int rc, elapsed;
-	int timer_thread = (argc > 1 && strcmp(argv[1], "threaded") == 0);
-	close_child_in_callback = (argc > 1 &&
-	                           (strcmp(argv[1], "close-child") == 0 ||
-	                            strcmp(argv[1], "close-unaccepted-child") == 0));
-	close_unaccepted_child = (argc > 1 &&
-	                          strcmp(argv[1], "close-unaccepted-child") == 0);
+	int timer_thread = 0;
+	int argi;
+
+	for (argi = 1; argi < argc; argi++) {
+		if (strcmp(argv[argi], "threaded") == 0)
+			timer_thread = 1;
+		if (strcmp(argv[argi], "close-child") == 0)
+			close_child_in_callback = 1;
+		if (strcmp(argv[argi], "close-unaccepted-child") == 0) {
+			close_child_in_callback = 1;
+			close_unaccepted_child = 1;
+		}
+	}
 
 	a.peer = &b;
 	b.peer = &a;
