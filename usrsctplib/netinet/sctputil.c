@@ -6693,6 +6693,17 @@ sctp_sorecvmsg(struct socket *so,
 	}
 	if ((control->length == 0) &&
 	    (control->end_added == 1)) {
+		/*
+		 * If a blocking reader already copied part of this record, return
+		 * the aborted record before consuming the PD-ABORTED notification
+		 * queued immediately after it. Otherwise the notification can be
+		 * appended to the same userspace receive buffer.
+		 */
+		if (control->pdapi_aborted && (copied_so_far > 0) &&
+		    ((in_flags & MSG_PEEK) == 0)) {
+			out_flags |= (MSG_EOR | MSG_TRUNC);
+			goto done_with_control;
+		}
 		/* Do we also need to check for (control->pdapi_aborted == 1)? */
 		if (hold_rlock == 0) {
 			hold_rlock = 1;
