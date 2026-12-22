@@ -6697,7 +6697,16 @@ sctp_sorecvmsg(struct socket *so,
 	}
 	if ((control->length == 0) &&
 	    (control->end_added == 1)) {
-		/* Do we also need to check for (control->pdapi_aborted == 1)? */
+		/*
+		 * A PD-ABORTED read-queue entry can be removed here before the
+		 * blocked-reader path below runs. Clear delivery_started so the
+		 * next message on this stream can be delivered.
+		 */
+		if (control->pdapi_aborted &&
+		    (control->do_not_ref_stcb == 0) &&
+		    ((control->spec_flags & M_NOTIFICATION) == 0)) {
+			control->stcb->asoc.strmin[control->sinfo_stream].delivery_started = 0;
+		}
 		if (hold_rlock == 0) {
 			hold_rlock = 1;
 		SCTP_INP_READ_LOCK(inp);
