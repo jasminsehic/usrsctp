@@ -29,3 +29,5 @@ jobs:
 # Re-run with reset packet diagnostics enabled.
 
 # Re-run after fixing final-parameter chunk padding.
+
+# Re-run after aligning the appended parameter on a 32-bit boundary.
