@@ -259,6 +259,7 @@ static struct socket *open_socket(int i)
 	struct sctp_assoc_value av;
 	struct sctp_initmsg init;
 	struct sctp_event ev;
+	struct sctp_paddrparams pp;
 	uint16_t event_types[] = {SCTP_ASSOC_CHANGE, SCTP_STREAM_RESET_EVENT};
 	size_t event_index;
 	struct linger lg;
@@ -273,7 +274,8 @@ static struct socket *open_socket(int i)
 	lg.l_onoff = 1;
 	lg.l_linger = 0;
 	if (usrsctp_setsockopt(s, SOL_SOCKET, SO_LINGER, &lg, sizeof(lg)) < 0 ||
-	    usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_NODELAY, &on, sizeof(on)) < 0) {
+	    usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_NODELAY, &on, sizeof(on)) < 0 ||
+	    usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_RECVRCVINFO, &on, sizeof(on)) < 0) {
 		fail("socket options");
 	}
 	memset(&av, 0, sizeof(av));
@@ -308,6 +310,13 @@ static struct socket *open_socket(int i)
 	if (usrsctp_bind(s, (struct sockaddr *)&sconn, sizeof(sconn)) < 0 ||
 	    (usrsctp_connect(s, (struct sockaddr *)&sconn, sizeof(sconn)) < 0 && errno != EINPROGRESS)) {
 		fail("bind/connect");
+	}
+	memset(&pp, 0, sizeof(pp));
+	memcpy(&pp.spp_address, &sconn, sizeof(sconn));
+	pp.spp_flags = SPP_PMTUD_DISABLE;
+	pp.spp_pathmtu = 1148;
+	if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS, &pp, sizeof(pp)) < 0) {
+		fail("SCTP_PEER_ADDR_PARAMS");
 	}
 	return s;
 }
@@ -353,6 +362,7 @@ int main(void)
 	ep[1].sock = open_socket(1);
 	run(500);
 	if (ep[0].up != 1 || ep[1].up != 1) {
+		fprintf(stderr, "association state: A up=%d lost=%d; B up=%d lost=%d\\n", ep[0].up, ep[0].lost, ep[1].up, ep[1].lost);
 		fail("association did not come up");
 	}
 
