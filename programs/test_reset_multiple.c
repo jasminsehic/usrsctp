@@ -128,12 +128,14 @@ static int append_second_reset(uint8_t *p, size_t *len)
 		}
 		if (p[chunk_off] == SCTP_CHUNK_RE_CONFIG) {
 			if (injected || chunk_len < 4 + 16 || *len + padded_len > PACKET_SIZE) {
+				fprintf(stderr, "reset chunk shape: injected=%d chunk_len=%u packet_len=%zu\\n", injected, chunk_len, *len);
 				return 0;
 			}
 			param = p + chunk_off + 4;
 			param_len = get16(param + 2);
 			if (get16(param) != SCTP_PARAM_RESET_OUT_REQUEST || param_len < 16 ||
 			    4U + ((param_len + 3U) & ~3U) != chunk_len) {
+				fprintf(stderr, "reset parameter shape: type=%u param_len=%u chunk_len=%u\\n", get16(param), param_len, chunk_len);
 				return 0;
 			}
 			request_seq = get32(param + 4);
