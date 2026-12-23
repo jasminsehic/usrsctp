@@ -1,4 +1,5 @@
 name: R7 multiple reset diagnostic
+# Diagnostic-only workflow for the isolated R7 test branch.
 
 on:
   push:
