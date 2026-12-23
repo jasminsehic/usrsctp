@@ -259,6 +259,8 @@ static struct socket *open_socket(int i)
 	struct sctp_assoc_value av;
 	struct sctp_initmsg init;
 	struct sctp_event ev;
+	uint16_t event_types[] = {SCTP_ASSOC_CHANGE, SCTP_STREAM_RESET_EVENT};
+	size_t event_index;
 	struct linger lg;
 	int on = 1;
 
@@ -288,10 +290,12 @@ static struct socket *open_socket(int i)
 	}
 	memset(&ev, 0, sizeof(ev));
 	ev.se_assoc_id = SCTP_ALL_ASSOC;
-	ev.se_type = SCTP_STREAM_RESET_EVENT;
 	ev.se_on = 1;
-	if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &ev, sizeof(ev)) < 0) {
-		fail("SCTP_EVENT");
+	for (event_index = 0; event_index < sizeof(event_types) / sizeof(event_types[0]); event_index++) {
+		ev.se_type = event_types[event_index];
+		if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &ev, sizeof(ev)) < 0) {
+			fail("SCTP_EVENT");
+		}
 	}
 	memset(&sconn, 0, sizeof(sconn));
 	sconn.sconn_family = AF_CONN;
