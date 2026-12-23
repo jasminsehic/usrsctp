@@ -16,7 +16,6 @@ concurrency:
 
 jobs:
   ubuntu:
-    if: ${{ false }}
     name: Linux - Ubuntu 24.04 and Debian 14 (Forky)
     runs-on: ubuntu-24.04
     strategy:
@@ -64,7 +63,6 @@ jobs:
           meson setup build-meson
           meson compile -C build-meson
   macos:
-    if: ${{ false }}
     name: macOS - Autotools and CMake feature matrix
     runs-on: macos-latest
     timeout-minutes: 180
@@ -78,7 +76,6 @@ jobs:
         run: sh .github/scripts/build-unix.sh gmake
 
   apple-sdk:
-    if: ${{ false }}
     name: Apple SDK - iOS, tvOS and watchOS
     runs-on: macos-latest
     timeout-minutes: 90
@@ -110,7 +107,6 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
-    if: ${{ false }}
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -154,7 +150,6 @@ jobs:
           echo "Skipping QNX 8.0 validation: set the repository/organization variable ACCEPT_QNX_LICENSE=true and configure the MYQNX_USER and MYQNX_PASSWORD secrets to enable it."
 
   freebsd:
-    if: ${{ false }}
     name: FreeBSD - Autotools and CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -173,7 +168,6 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
 
   netbsd:
-    if: ${{ false }}
     name: NetBSD - Autotools and CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -198,7 +192,6 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   openbsd:
-    if: ${{ false }}
     name: OpenBSD - Autotools and CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -221,7 +214,6 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   dragonflybsd:
-    if: ${{ false }}
     name: DragonFlyBSD - Autotools and CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -257,7 +249,6 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
 
   raspbian-arm:
-    if: ${{ false }}
     name: Raspberry Pi OS - ARMv7 (QEMU)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
@@ -277,7 +268,6 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/build-unix.sh make
 
   openindiana:
-    if: ${{ false }}
     name: OpenIndiana - Autotools and CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -296,7 +286,6 @@ jobs:
             sh .github/scripts/build-unix.sh gmake
 
   gnu-hurd:
-    if: ${{ false }}
     name: GNU Hurd - Autotools and CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -343,7 +332,6 @@ jobs:
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
 
   windows:
-    if: ${{ false }}
     name: Windows - MSVC, NMake and MinGW (x86/x64)
     runs-on: windows-2022
     timeout-minutes: 240
@@ -496,7 +484,6 @@ jobs:
             done
 
   build:
-    if: ${{ false }}
     strategy:
       fail-fast: false
       max-parallel: 4
