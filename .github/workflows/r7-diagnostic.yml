@@ -27,3 +27,5 @@ jobs:
 # Re-run after aligning the AF_CONN endpoint setup with the existing test.
 
 # Re-run with reset packet diagnostics enabled.
+
+# Re-run after fixing final-parameter chunk padding.
