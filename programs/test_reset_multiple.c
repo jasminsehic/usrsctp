@@ -362,9 +362,7 @@ int main(void)
 		fail("second reset request was not injected");
 	}
 
-	/* TSN N+1 reaches both equal reset thresholds when released. */
-	send_data(1, 'B');
-	run(50);
+	/* Releasing TSN N makes both equal reset thresholds eligible at once. */
 	hold_data = 0;
 	for (i = 0; i < nheld; i++) {
 		deliver(&held[i]);
