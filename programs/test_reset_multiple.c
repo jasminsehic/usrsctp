@@ -119,7 +119,7 @@ static int append_second_reset(uint8_t *p, size_t *len)
 	uint16_t chunk_len, param_len;
 	uint8_t *param, *second;
 	uint32_t request_seq, response_seq, reset_tsn;
-	size_t parameter_size = 18;
+	size_t parameter_size = 20;
 
 	while (chunk_off + 4 <= *len) {
 		chunk_len = get16(p + chunk_off + 2);
@@ -141,8 +141,8 @@ static int append_second_reset(uint8_t *p, size_t *len)
 			request_seq = get32(param + 4);
 			response_seq = get32(param + 8);
 			reset_tsn = get32(param + 12);
-			second = p + *len;
-			memset(second, 0, parameter_size);
+			second = p + *len + 2;
+			memset(p + *len, 0, parameter_size);
 			put16(second, SCTP_PARAM_RESET_OUT_REQUEST);
 			put16(second + 2, 18);
 			put32(second + 4, request_seq + 1);
