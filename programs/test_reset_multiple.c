@@ -141,7 +141,7 @@ static int append_second_reset(uint8_t *p, size_t *len)
 			request_seq = get32(param + 4);
 			response_seq = get32(param + 8);
 			reset_tsn = get32(param + 12);
-			second = p + *len + 2;
+			second = p + *len;
 			memset(p + *len, 0, parameter_size);
 			put16(second, SCTP_PARAM_RESET_OUT_REQUEST);
 			put16(second + 2, 18);
