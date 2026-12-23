@@ -23,3 +23,5 @@ jobs:
         run: cmake --build build --target test_reset_multiple --parallel 2
       - name: Run focused regression test
         run: ctest --test-dir build --output-on-failure -R '^test_reset_multiple$'
+
+# Re-run after aligning the AF_CONN endpoint setup with the existing test.
