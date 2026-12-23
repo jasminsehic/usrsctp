@@ -4,7 +4,7 @@ on:
   push:
     branches: [ master, github-actions ]
   pull_request:
-    branches: [ master ]
+    branches: [ master, release/0.9.6.0-candidate-upstream ]
 
 jobs:
   build:
