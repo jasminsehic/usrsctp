@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: usrsctp-ci-${{ github.ref }}
+  group: usrsctp-ci-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -689,9 +689,8 @@ jobs:
               -C ${{ matrix.config.cmake_build_type }} \
               --output-on-failure
 
-  switch-build:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feature/nintendo-switch-ci') || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'release/0.9.6.0-candidate-upstream') || github.event_name == 'workflow_dispatch' }}
-    name: Switch - build standard regression tests
+  switch2pc:
+    name: Switch2PC - build and run regression tests
     runs-on: ubuntu-24.04-arm
     container:
       image: devkitpro/devkita64:latest
@@ -831,7 +830,7 @@ jobs:
             "$CC" "${CFLAGS[@]}" -Dmain=usrsctp_test_main -c "$source" -o "$dir/test.o"
 
             if [ "$name" = test_getaddrs ] || { [ "$#" -eq 0 ] && [ "$socket_init" != 1 ]; }; then
-              printf '#include <stdio.h>\nextern int usrsctp_test_main(void);\nextern void switch_test_report_result(const char *, int);\nint main(void) { printf("USRSCTP_STDOUT_PROBE:%s\n"); fprintf(stderr, "USRSCTP_STDERR_PROBE:%s\n"); int result = usrsctp_test_main(); switch_test_report_result("%s", result); return result; }\n' \
+              printf '#include <stdio.h>\nextern int usrsctp_test_main(void);\nextern void switch_test_report_result(const char *, int);\nint main(void) { printf("USRSCTP_STDOUT_PROBE:%s\\n"); fprintf(stderr, "USRSCTP_STDERR_PROBE:%s\\n"); int result = usrsctp_test_main(); switch_test_report_result("%s", result); return result; }\n' \
                 "$name" "$name" "$name" > "$dir/entry.c"
             else
               {
@@ -840,14 +839,14 @@ jobs:
                 printf 'extern void switch_test_report_result(const char *, int);\n'
                 if [ "$socket_init" = 1 ]; then
                   printf '#include <stdlib.h>\n#include <switch.h>\n'
-                  printf 'int main(void) { Result rc = socketInitializeDefault(); if (R_FAILED(rc)) return EXIT_FAILURE; char *argv[] = {"%s", NULL}; printf("USRSCTP_STDOUT_PROBE:%s\n"); fprintf(stderr, "USRSCTP_STDERR_PROBE:%s\n"); int result = usrsctp_test_main(1, argv); switch_test_report_result("%s", result); socketExit(); return result; }\n' \
+                  printf 'int main(void) { Result rc = socketInitializeDefault(); if (R_FAILED(rc)) return EXIT_FAILURE; char *argv[] = {"%s", NULL}; printf("USRSCTP_STDOUT_PROBE:%s\\n"); fprintf(stderr, "USRSCTP_STDERR_PROBE:%s\\n"); int result = usrsctp_test_main(1, argv); switch_test_report_result("%s", result); socketExit(); return result; }\n' \
                     "$name" "$name" "$name" "$name"
                 else
                   printf 'int main(void) { char *argv[] = {"%s"' "$name"
                   for arg in "$@"; do
                     printf ', "%s"' "$arg"
                   done
-                  printf ', NULL}; printf("USRSCTP_STDOUT_PROBE:%s\n"); fprintf(stderr, "USRSCTP_STDERR_PROBE:%s\n"); int result = usrsctp_test_main(%s, argv); switch_test_report_result("%s", result); return result; }\n' \
+                  printf ', NULL}; printf("USRSCTP_STDOUT_PROBE:%s\\n"); fprintf(stderr, "USRSCTP_STDERR_PROBE:%s\\n"); int result = usrsctp_test_main(%s, argv); switch_test_report_result("%s", result); return result; }\n' \
                     "$name" "$name" "$(($# + 1))" "$name"
                 fi
               } > "$dir/entry.c"
@@ -959,200 +958,10 @@ jobs:
             "$((total_ms / 1000))" "$(((total_ms % 1000) / 10))"
           [ "$failed" -eq 0 ]
 
-  ryujinx:
-    name: Ryubing - run Switch regression NROs
-    needs: switch-build
-    if: ${{ always() && needs.switch-build.result != 'cancelled' && needs.switch-build.result != 'skipped' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Download Switch test applications
-        uses: actions/download-artifact@v4
-        with:
-          name: switch-test-nros
-          path: build-switch-tests
-
-      - name: Install Linux runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 jq curl unzip
-
-      - name: Set up .NET runtime
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Download latest Ryubing Linux release
-        shell: bash
-        run: |
-          set -euo pipefail
-          api_url="https://git.ryujinx.app/api/v1/repos/projects/Ryubing/releases?limit=1"
-          curl -fsSL -H "Accept: application/json" -H "User-Agent: usrsctp-switch-ci" \
-            "$api_url" -o "$RUNNER_TEMP/ryubing-release.json"
-
-          release="$(jq -c '.[0] // empty' "$RUNNER_TEMP/ryubing-release.json")"
-          if [ -z "$release" ]; then
-            echo "::error::Ryubing Forgejo API did not return a release"
-            cat "$RUNNER_TEMP/ryubing-release.json"
-            exit 1
-          fi
-
-          tag="$(jq -r '.tag_name // .name // empty' <<<"$release")"
-          asset_json="$(jq -c '[.assets[]? | select(.name | test("^ryujinx-[0-9][0-9A-Za-z.+_-]*-linux_x64\\.tar\\.gz$"))] | .[0] // empty' <<<"$release")"
-          if [ -z "$asset_json" ]; then
-            echo "::error::No Linux x64 tar.gz asset found in Ryubing release $tag"
-            jq -r '.assets[]?.name' <<<"$release"
-            exit 1
-          fi
-
-          asset_name="$(jq -r '.name' <<<"$asset_json")"
-          asset_url="$(jq -r '.browser_download_url // empty' <<<"$asset_json")"
-          case "$asset_url" in
-            https://git.ryujinx.app/*) ;;
-            *)
-              echo "::error::Unexpected Ryubing release asset URL: $asset_url"
-              exit 1
-              ;;
-          esac
-
-          echo "Downloading official Ryubing release $tag ($asset_name)"
-          curl -fL --retry 3 --retry-delay 2 "$asset_url" -o "$RUNNER_TEMP/ryubing-release"
-          mkdir -p "$RUNNER_TEMP/ryubing"
-          tar -xzf "$RUNNER_TEMP/ryubing-release" -C "$RUNNER_TEMP/ryubing"
-          launcher="$(find -L "$RUNNER_TEMP/ryubing" -type f -perm -u+x \( -name Ryujinx -o -name Ryujinx.sh \) -print -quit)"
-          assembly="$(find "$RUNNER_TEMP/ryubing" -type f -name Ryujinx.dll -print -quit)"
-          if [ -n "$launcher" ]; then
-            printf 'RYUJINX_LAUNCHER=%s\n' "$launcher" >> "$GITHUB_ENV"
-          elif [ -n "$assembly" ]; then
-            printf 'RYUJINX_ASSEMBLY=%s\n' "$assembly" >> "$GITHUB_ENV"
-          else
-            echo "::error::Ryubing archive contains neither a Linux launcher nor Ryujinx.dll"
-            find "$RUNNER_TEMP/ryubing" -maxdepth 3 -type f | head -100
-            exit 1
-          fi
-      - name: Run NROs and collect guest results
-        shell: bash
-        run: |
-          set -uo pipefail
-          data_root="$RUNNER_TEMP/ryujinx-data"
-          mkdir -p "$data_root/sdcard/usrsctp-results" "$data_root/Logs"
-          ln -sfn "$data_root/sdcard" "$data_root/sdmc"
-          if [ -n "${RYUJINX_LAUNCHER:-}" ]; then
-            emulator=("$RYUJINX_LAUNCHER")
-          else
-            emulator=(dotnet "$RYUJINX_ASSEMBLY")
-          fi
-
-          emulator_manifest="$RUNNER_TEMP/ryujinx-manifest.tsv"
-          awk -F '\t' '$1 == "test_getaddrs" { print }' build-switch-tests/manifest.tsv > "$emulator_manifest"
-          awk -F '\t' '$1 != "test_getaddrs" && $1 != "ekr_loop" && $1 != "ekr_loop_upcall" { print }' \
-            build-switch-tests/manifest.tsv >> "$emulator_manifest"
-
-          total=0
-          passed=0
-          failed=0
-          while IFS=$'\t' read -r name duration; do
-            [ -n "$name" ] || continue
-            total=$((total + 1))
-            nro="$GITHUB_WORKSPACE/build-switch-tests/apps/$name.nro"
-            result_file="$data_root/sdcard/usrsctp-results/$name.result"
-            headless_log="$RUNNER_TEMP/ryujinx-$name.log"
-            gui_log="$RUNNER_TEMP/ryujinx-gui-$name.log"
-            rm -f "$result_file" "$headless_log" "$gui_log"
-            limit=$((duration / 1000 + 60))
-            echo "::group::Ryubing $name"
-
-            timeout --signal=TERM --kill-after=10s "${limit}s" xvfb-run -a env \
-              LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
-              "${emulator[@]}" --no-gui --root-data-dir "$data_root" \
-              --graphics-backend OpenGl --disable-ptc --disable-shader-cache \
-              --enable-keyboard --skip-user-profiles-manager "$nro" >"$headless_log" 2>&1
-            headless_status=$?
-
-            if [ ! -s "$result_file" ] && ! grep -R -q -F "USRSCTP_TEST_RESULT $name " "$data_root" "$headless_log" 2>/dev/null; then
-              echo "Headless launch produced no guest result; trying the GUI frontend"
-              timeout --signal=TERM --kill-after=10s "${limit}s" xvfb-run -a env \
-                LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
-                "${emulator[@]}" --root-data-dir "$data_root" \
-                --graphics-backend OpenGl --disable-ptc --disable-shader-cache \
-                --enable-keyboard --skip-user-profiles-manager "$nro" >"$gui_log" 2>&1 &
-              gui_pid=$!
-              for ((elapsed=0; elapsed<limit; elapsed++)); do
-                if [ -s "$result_file" ] || grep -R -q -F "USRSCTP_TEST_RESULT $name " "$data_root" "$headless_log" "$gui_log" 2>/dev/null; then
-                  break
-                fi
-                if ! kill -0 "$gui_pid" 2>/dev/null; then
-                  break
-                fi
-                sleep 1
-              done
-              if kill -0 "$gui_pid" 2>/dev/null; then
-                kill "$gui_pid" 2>/dev/null || true
-              fi
-              wait "$gui_pid" 2>/dev/null || true
-            fi
-
-            marker=""
-            if [ -s "$result_file" ]; then
-              marker="$(cat "$result_file")"
-            else
-              marker="$(grep -R -h -F "USRSCTP_TEST_RESULT $name " "$data_root" "$headless_log" "$gui_log" 2>/dev/null | tail -1 || true)"
-            fi
-            stdout_seen=no
-            stderr_seen=no
-            grep -R -q -F "USRSCTP_STDOUT_PROBE:$name" "$data_root" "$headless_log" "$gui_log" 2>/dev/null && stdout_seen=yes
-            grep -R -q -F "USRSCTP_STDERR_PROBE:$name" "$data_root" "$headless_log" "$gui_log" 2>/dev/null && stderr_seen=yes
-
-            case "$marker" in
-              *$'\tPASS\t0'*|*"USRSCTP_TEST_RESULT $name PASS 0"*)
-                passed=$((passed + 1))
-                echo "PASS: guest result marker received (headless exit $headless_status)"
-                ;;
-              *$'\tFAIL\t'*|*"USRSCTP_TEST_RESULT $name FAIL "*)
-                failed=$((failed + 1))
-                echo "::error::Guest test reported failure: $marker"
-                ;;
-              *)
-                failed=$((failed + 1))
-                echo "::error::No guest result marker received (headless exit $headless_status)"
-                echo "--- headless log ---"
-                tail -100 "$headless_log" || true
-                echo "--- GUI log ---"
-                tail -100 "$gui_log" || true
-                echo "--- emulator log files ---"
-                find "$data_root/Logs" -maxdepth 2 -type f -print 2>/dev/null || true
-                break
-                ;;
-            esac
-            echo "Guest stdout marker forwarded: $stdout_seen"
-            echo "Guest stderr marker forwarded: $stderr_seen"
-            echo "SD-card result file: $([ -s "$result_file" ] && echo present || echo absent)"
-            echo "::endgroup::"
-          done < "$emulator_manifest"
-
-          printf '\nRyubing: %d/%d guest tests passed; %d failed\n' "$passed" "$total" "$failed"
-          [ "$total" -gt 0 ] && [ "$failed" -eq 0 ]
-
-      - name: Upload Ryubing diagnostics
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ryubing-diagnostics
-          path: |
-            ${{ runner.temp }}/ryujinx-*.log
-            ${{ runner.temp }}/ryujinx-gui-*.log
-            ${{ runner.temp }}/ryujinx-data/Logs
-            ${{ runner.temp }}/ryujinx-data/sdcard/usrsctp-results
-          if-no-files-found: warn
-          retention-days: 1
-
   eden:
     name: Eden - run Switch regression NROs
-    needs: switch-build
-    if: ${{ always() && needs.switch-build.result != 'cancelled' && needs.switch-build.result != 'skipped' }}
+    needs: switch2pc
+    if: ${{ always() && needs.switch2pc.result != 'cancelled' && needs.switch2pc.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -1168,20 +977,20 @@ jobs:
       - name: Install Linux runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 jq curl squashfs-tools
+          sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers vulkan-tools libegl1 libxkbcommon-x11-0 jq curl squashfs-tools
 
       - name: Download latest Eden master AppImage
         shell: bash
         run: |
           set -euo pipefail
-          release_url="https://master.eden-emu.dev/latest/release.json"
+          release_url="https://nightly.eden-emu.dev/latest/release.json"
           curl -fsSL -H "Accept: application/json" -H "User-Agent: usrsctp-switch-ci" \
             "$release_url" -o "$RUNNER_TEMP/eden-release.json"
 
           tag="$(jq -r '.tag_name // empty' "$RUNNER_TEMP/eden-release.json")"
-          asset_url="$(jq -r '[.assets[]? | select(test("Eden-Linux-[^/]+-amd64-clang-pgo\\.AppImage$"))][0] // empty' "$RUNNER_TEMP/eden-release.json")"
+          asset_url="$(jq -r '[.assets[]? | select((.name // "") | test("Eden-Linux-[^/]+-amd64-clang-pgo\\.AppImage$"))][0].browser_download_url // empty' "$RUNNER_TEMP/eden-release.json")"
           if [ -z "$asset_url" ]; then
-            asset_url="$(jq -r '[.assets[]? | select(test("Eden-Linux-[^/]+-amd64-clang\\.AppImage$"))][0] // empty' "$RUNNER_TEMP/eden-release.json")"
+            asset_url="$(jq -r '[.assets[]? | select((.name // "") | test("Eden-Linux-[^/]+-amd64-clang\\.AppImage$"))][0].browser_download_url // empty' "$RUNNER_TEMP/eden-release.json")"
           fi
           if [ -z "$asset_url" ]; then
             echo "::error::No official Linux amd64 Eden AppImage found in the master release feed ($tag)"
@@ -1190,7 +999,7 @@ jobs:
           fi
 
           case "$asset_url" in
-            https://master.eden-emu.dev/*) ;;
+            https://nightly.eden-emu.dev/*) ;;
             *)
               echo "::error::Unexpected Eden release asset URL: $asset_url"
               exit 1
@@ -1221,13 +1030,84 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+
+          active_process_group=""
+          debug_stream_pid=""
+
+          # GNU timeout creates a process group for its command by default.
+          # Track that group directly (without an extra setsid layer) so the
+          # runner can still see the emulator in the step's process tree.
+          stop_process_group() {
+            local pgid="${1:-}"
+            [ -n "$pgid" ] || return 0
+            echo "Stopping Eden process group $pgid"
+            kill -TERM -- "-$pgid" 2>/dev/null || true
+            for _ in {1..10}; do
+              kill -0 -- "-$pgid" 2>/dev/null || break
+              sleep 0.5
+            done
+            kill -KILL -- "-$pgid" 2>/dev/null || true
+          }
+
+          cleanup_eden_processes() {
+            local status=$?
+            trap - EXIT INT TERM HUP
+            if [ -n "$active_process_group" ]; then
+              stop_process_group "$active_process_group"
+              active_process_group=""
+            fi
+            if [ -n "$debug_stream_pid" ]; then
+              kill "$debug_stream_pid" 2>/dev/null || true
+              wait "$debug_stream_pid" 2>/dev/null || true
+              debug_stream_pid=""
+            fi
+            exit "$status"
+          }
+
+          trap cleanup_eden_processes EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          trap 'exit 129' HUP
+
           export XDG_DATA_HOME="$RUNNER_TEMP/eden-data"
           export XDG_CONFIG_HOME="$RUNNER_TEMP/eden-config"
+          mkdir -p "$XDG_CONFIG_HOME/eden"
           export APPDIR="$EDEN_APPDIR"
           export LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export QT_QPA_PLATFORMTHEME=generic
           eden_root="$XDG_DATA_HOME/eden"
-          mkdir -p "$eden_root/sdmc/usrsctp-results" "$eden_root/logs"
+          mkdir -p "$eden_root/sdmc/usrsctp-results" "$eden_root/log" "$eden_root/logs" \
+            "$eden_root/load" "$eden_root/tas" "$eden_root/play_time"
+
+          host_iface="$(ip -o route show default | awk 'NR == 1 { for (i = 1; i <= NF; ++i) if ($i == "dev") { print $(i + 1); exit } }')"
+          if [ -z "$host_iface" ]; then
+            host_iface="$(ip -o link show | awk -F': ' '$2 != "lo" { sub(/@.*/, "", $2); print $2; exit }')"
+          fi
+          if [ -n "$host_iface" ]; then
+            cat > "$XDG_CONFIG_HOME/eden/qt-config.ini" <<EOF
+          [Network]
+          network_interface=$host_iface
+          airplane_mode=false
+          EOF
+            echo "Eden network interface: $host_iface"
+          else
+            echo "::warning::No non-loopback host network interface found for Eden"
+          fi
+          echo "--- Eden host networking ---"
+          ip -brief address || true
+          ip route || true
+          echo "--- Eden configuration ---"
+          cat "$XDG_CONFIG_HOME/eden/qt-config.ini" 2>/dev/null || true
+          lvp_icd="$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name '*lvp*.json' -print -quit)"
+          if [ -n "$lvp_icd" ]; then
+            export VK_ICD_FILENAMES="$lvp_icd"
+            export VK_DRIVER_FILES="$lvp_icd"
+            echo "Using Mesa lavapipe Vulkan ICD: $lvp_icd"
+          else
+            echo "::warning::Mesa lavapipe ICD was not found"
+          fi
+          vulkaninfo --summary > "$RUNNER_TEMP/eden-vulkan-summary.log" 2>&1 || true
+          cat "$RUNNER_TEMP/eden-vulkan-summary.log"
           ln -sfn "$eden_root/sdmc" "$eden_root/sdcard"
 
           emulator_manifest="$RUNNER_TEMP/eden-manifest.tsv"
@@ -1249,12 +1129,21 @@ jobs:
             limit=$((duration / 1000 + 60))
             echo "::group::Eden $name"
 
+            # Eden writes guest OutputDebugString calls to its persistent log,
+            # not to eden-cli's redirected stdout/stderr. Follow that file
+            # while each NRO runs so guest diagnostics appear in Actions live.
+            eden_debug_log="$eden_root/log/eden_log.txt"
+            tail -n0 -F "$eden_debug_log" 2>/dev/null > >(perl -ne '$|=1; s/\0//g; print if /OutputDebugString:/') &
+            debug_stream_pid=$!
+            echo "Streaming Eden guest OutputDebugString output from $eden_debug_log"
+
             cli_status=not-available
             if [ -n "${EDEN_CLI:-}" ]; then
               timeout --signal=TERM --kill-after=10s "${limit}s" xvfb-run -a env \
                 LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy QT_QPA_PLATFORM=xcb \
                 "$EDEN_CLI" --game "$nro" >"$cli_log" 2>&1 &
               cli_pid=$!
+              active_process_group=$cli_pid
               for ((elapsed=0; elapsed<limit; elapsed++)); do
                 if [ -s "$result_file" ] || grep -R -q -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" 2>/dev/null; then
                   break
@@ -1264,10 +1153,17 @@ jobs:
                 fi
                 sleep 1
               done
-              if kill -0 "$cli_pid" 2>/dev/null; then
-                kill "$cli_pid" 2>/dev/null || true
-              fi
+              stop_process_group "$cli_pid"
+              active_process_group=""
               wait "$cli_pid" 2>/dev/null || cli_status=$?
+              # Eden may flush debug-string output asynchronously after the
+              # frontend exits. Wait up to 30 seconds before declaring no result.
+              for ((grace=0; grace<30; grace++)); do
+                if [ -s "$result_file" ] || grep -R -q -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" 2>/dev/null; then
+                  break
+                fi
+                sleep 1
+              done
             fi
 
             if [ ! -s "$result_file" ] && ! grep -R -q -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" 2>/dev/null; then
@@ -1277,6 +1173,7 @@ jobs:
                   LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=generic \
                   "$EDEN_GUI" "$nro" >"$gui_log" 2>&1 &
                 gui_pid=$!
+                active_process_group=$gui_pid
                 for ((elapsed=0; elapsed<limit; elapsed++)); do
                   if [ -s "$result_file" ] || grep -R -q -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" "$gui_log" 2>/dev/null; then
                     break
@@ -1286,19 +1183,38 @@ jobs:
                   fi
                   sleep 1
                 done
-                if kill -0 "$gui_pid" 2>/dev/null; then
-                  kill "$gui_pid" 2>/dev/null || true
-                fi
+                stop_process_group "$gui_pid"
+                active_process_group=""
                 wait "$gui_pid" 2>/dev/null || true
+                for ((grace=0; grace<30; grace++)); do
+                  if [ -s "$result_file" ] || grep -R -q -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" "$gui_log" 2>/dev/null; then
+                    break
+                  fi
+                  sleep 1
+                done
               fi
             fi
 
+            # Stop the live guest-debug stream after both frontends have
+            # finished; the final diagnostics below still collect full logs.
+            kill "$debug_stream_pid" 2>/dev/null || true
+            wait "$debug_stream_pid" 2>/dev/null || true
+            debug_stream_pid=""
+
+            # Re-scan after all frontend/log-writer waits; the marker can
+            # arrive between the grace-loop check and result classification.
             marker=""
-            if [ -s "$result_file" ]; then
-              marker="$(cat "$result_file")"
-            else
-              marker="$(grep -R -h -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" "$gui_log" 2>/dev/null | tail -1 || true)"
-            fi
+            first_marker=""
+            for ((scan=0; scan<3; scan++)); do
+              if [ -s "$result_file" ]; then
+                marker="$(cat "$result_file")"
+              else
+                marker="$(grep -R -h -F "USRSCTP_TEST_RESULT $name " "$eden_root" "$cli_log" "$gui_log" 2>/dev/null | tail -1 || true)"
+              fi
+              [ -n "$marker" ] && break
+              sleep 1
+            done
+
             stdout_seen=no
             stderr_seen=no
             grep -R -q -F "USRSCTP_STDOUT_PROBE:$name" "$eden_root" "$cli_log" "$gui_log" 2>/dev/null && stdout_seen=yes
@@ -1321,8 +1237,7 @@ jobs:
                 echo "--- Eden GUI log ---"
                 tail -100 "$gui_log" || true
                 echo "--- Eden data files ---"
-                find "$eden_root" -maxdepth 3 -type f -print 2>/dev/null | head -100 || true
-                break
+                find "$eden_root" -maxdepth 4 -type f -print 2>/dev/null | head -100 || true
                 ;;
             esac
             echo "Guest stdout marker forwarded: $stdout_seen"
@@ -1341,7 +1256,9 @@ jobs:
           name: eden-diagnostics
           path: |
             ${{ runner.temp }}/eden-*.log
+            ${{ runner.temp }}/eden-vulkan-summary.log
             ${{ runner.temp }}/eden-data/eden/eden_log.txt
+            ${{ runner.temp }}/eden-data/eden/log/eden_log.txt
             ${{ runner.temp }}/eden-data/eden/logs
             ${{ runner.temp }}/eden-data/eden/sdmc/usrsctp-results
           if-no-files-found: warn
