@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - diagnostic/r7-multiple-reset-queue
+      - diagnostic/r7-multiple-reset-baseline
 
 permissions:
   contents: read
