@@ -1,5 +1,4 @@
 name: R7 multiple reset diagnostic
-# Diagnostic-only workflow for the isolated R7 test branch.
 
 on:
   push:
@@ -15,21 +14,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake
       - name: Configure
         run: cmake -S . -B build -Dsctp_build_programs=ON -Dsctp_inet=ON
       - name: Build focused regression test
         run: cmake --build build --target test_reset_multiple --parallel 2
       - name: Run focused regression test
         run: ctest --test-dir build --output-on-failure -R '^test_reset_multiple$'
-
-# Re-run after aligning the AF_CONN endpoint setup with the existing test.
-
-# Re-run with reset packet diagnostics enabled.
-
-# Re-run after fixing final-parameter chunk padding.
-
-# Re-run after aligning the appended parameter on a 32-bit boundary.
-
-# Re-run after correcting the second parameter offset.
