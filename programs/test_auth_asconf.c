@@ -324,9 +324,11 @@ main(void)
 	usrsctp_register_address((void *)(intptr_t)2);
 	usrsctp_register_address((void *)(intptr_t)3);
 
+	fprintf(stderr, "stage: opening sockets\n");
 	listener = open_listener();
 	client = open_client();
 
+	fprintf(stderr, "stage: waiting for accept\n");
 	for (elapsed = 0; elapsed < 5000 && server == NULL; elapsed += 10) {
 		run_for(10);
 		server = usrsctp_accept(listener, NULL, NULL);
@@ -335,6 +337,7 @@ main(void)
 		fail("accepting association");
 	usrsctp_set_non_blocking(server, 1);
 
+	fprintf(stderr, "stage: waiting for established\n");
 	for (elapsed = 0; elapsed < 5000; elapsed += 10) {
 		run_for(10);
 		if (is_established(client) && is_established(server))
@@ -345,22 +348,26 @@ main(void)
 	if (server_vtag == 0)
 		fail("did not capture server verification tag");
 
+	fprintf(stderr, "stage: sending authenticated DATA\n");
 	send_data(client);
 	run_for(500);
 	if (auth_data_packets == 0 || server_data_received == 0)
 		fail("did not deliver an AUTH-protected DATA packet");
 
+	fprintf(stderr, "stage: crafting and injecting ASCONF\n");
 	usrsctp_get_stat(&before);
 	packet_length = make_unauthenticated_asconf(packet);
 	usrsctp_conninput((void *)(intptr_t)3, packet, packet_length, 0);
 	run_for(100);
 	usrsctp_get_stat(&after);
 
+	fprintf(stderr, "stage: ASCONF processed, authmissing %u -> %u\n", before.sctps_recvauthmissing, after.sctps_recvauthmissing);
 	if (after.sctps_recvauthmissing != before.sctps_recvauthmissing + 1)
 		fail("ASCONF did not reach the late-lookup AUTH rejection path");
 	if (asconf_acks != 0)
 		fail("unauthenticated ASCONF was acknowledged");
 
+	fprintf(stderr, "stage: closing sockets\n");
 	usrsctp_close(client);
 	usrsctp_close(server);
 	usrsctp_close(listener);
@@ -368,8 +375,11 @@ main(void)
 	usrsctp_deregister_address((void *)(intptr_t)1);
 	usrsctp_deregister_address((void *)(intptr_t)2);
 	usrsctp_deregister_address((void *)(intptr_t)3);
-	while (usrsctp_finish() != 0)
+	fprintf(stderr, "stage: finishing usrsctp\n");
+	for (elapsed = 0; elapsed < 5000 && usrsctp_finish() != 0; elapsed += 10)
 		usrsctp_handle_timers(10);
+	if (elapsed >= 5000)
+		fail("usrsctp_finish did not complete");
 
 	printf("PASS: late-lookup ASCONF rejected after authenticated DATA\n");
 	return (EXIT_SUCCESS);
