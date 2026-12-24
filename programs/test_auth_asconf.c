@@ -85,15 +85,16 @@ conn_output(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df
 	if (length < 12 || length > PACKET_SIZE)
 		fail("invalid outgoing packet length");
 
+	if (packet_has_chunk(data, length, TEST_SCTP_ASCONF_ACK))
+		asconf_acks++;
+
 	if (address == 2) {
 		from = 1;
-		if (data[12] == TEST_SCTP_INIT_ACK && length >= 20) {
+		if (length >= 20 && data[12] == TEST_SCTP_INIT_ACK) {
 			uint32_t tag;
 			memcpy(&tag, data + 16, sizeof(tag));
 			server_vtag = ntohl(tag);
 		}
-		if (packet_has_chunk(data, length, TEST_SCTP_ASCONF_ACK))
-			asconf_acks++;
 	} else if (address == 1) {
 		from = 0;
 		if (packet_has_chunk(data, length, TEST_SCTP_AUTH) &&
