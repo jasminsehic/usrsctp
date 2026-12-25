@@ -186,6 +186,9 @@ list(APPEND usrsctp_sources
 
 add_library(usrsctp ${usrsctp_sources} ${usrsctp_headers})
 
+# Temporary diagnostics for the ASCONF regression test teardown investigation.
+target_compile_definitions(usrsctp PRIVATE SCTP_SHUTDOWN_TRACE)
+
 target_include_directories(usrsctp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(SCTP_USE_MBEDTLS_SHA1)
