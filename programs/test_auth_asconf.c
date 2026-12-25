@@ -155,6 +155,18 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 }
 
 static void
+configure_abortive_close(struct socket *sock)
+{
+	struct linger linger;
+
+	linger.l_onoff = 1;
+	linger.l_linger = 0;
+	if (usrsctp_setsockopt(sock, SOL_SOCKET, SO_LINGER,
+	                       &linger, sizeof(linger)) < 0)
+		fail("setting SO_LINGER");
+}
+
+static void
 configure_auth(struct socket *sock)
 {
 	static const uint8_t secret[] = AUTH_KEY;
@@ -196,6 +208,7 @@ open_listener(void)
 	if (sock == NULL)
 		fail("creating listener");
 	usrsctp_set_non_blocking(sock, 1);
+	configure_abortive_close(sock);
 	configure_auth(sock);
 
 	memset(&address, 0, sizeof(address));
@@ -221,6 +234,7 @@ open_client(void)
 	if (sock == NULL)
 		fail("creating client");
 	usrsctp_set_non_blocking(sock, 1);
+	configure_abortive_close(sock);
 	configure_auth(sock);
 
 	memset(&local, 0, sizeof(local));
@@ -336,6 +350,7 @@ main(void)
 	if (server == NULL)
 		fail("accepting association");
 	usrsctp_set_non_blocking(server, 1);
+	configure_abortive_close(server);
 
 	fprintf(stderr, "stage: waiting for established\n");
 	for (elapsed = 0; elapsed < 5000; elapsed += 10) {
