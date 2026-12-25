@@ -154,17 +154,6 @@ receive_cb(struct socket *sock, union sctp_sockstore addr, void *data,
 	return (1);
 }
 
-static void
-configure_abortive_close(struct socket *sock)
-{
-	struct linger linger;
-
-	linger.l_onoff = 1;
-	linger.l_linger = 0;
-	if (usrsctp_setsockopt(sock, SOL_SOCKET, SO_LINGER,
-	                       &linger, sizeof(linger)) < 0)
-		fail("setting SO_LINGER");
-}
 
 static void
 configure_auth(struct socket *sock)
@@ -208,7 +197,6 @@ open_listener(void)
 	if (sock == NULL)
 		fail("creating listener");
 	usrsctp_set_non_blocking(sock, 1);
-	configure_abortive_close(sock);
 	configure_auth(sock);
 
 	memset(&address, 0, sizeof(address));
@@ -350,7 +338,6 @@ main(void)
 	if (server == NULL)
 		fail("accepting association");
 	usrsctp_set_non_blocking(server, 1);
-	configure_abortive_close(server);
 
 	fprintf(stderr, "stage: waiting for established\n");
 	for (elapsed = 0; elapsed < 5000; elapsed += 10) {
@@ -391,9 +378,7 @@ main(void)
 	usrsctp_deregister_address((void *)(intptr_t)2);
 	usrsctp_deregister_address((void *)(intptr_t)3);
 	fprintf(stderr, "stage: finishing usrsctp\n");
-	for (elapsed = 0; elapsed < 5000 && usrsctp_finish() != 0; elapsed += 10)
-		usrsctp_handle_timers(10);
-	if (elapsed >= 5000)
+	if (usrsctp_finish() != 0)
 		fail("usrsctp_finish did not complete");
 
 	printf("PASS: late-lookup ASCONF rejected after authenticated DATA\n");
