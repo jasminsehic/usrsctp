@@ -43,7 +43,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <arpa/inet.h>
+#endif
 #include <usrsctp.h>
 
 #define PORT 5002
@@ -199,8 +203,8 @@ main(void)
 			fprintf(stderr,
 			        "accepted child=%p state=%u in_streams=%u "
 			        "out_streams=%u\n",
-			        (void *)accepted, status.sstat_state,
-			        status.sstat_instrms, status.sstat_outstrms);
+			        (void *)accepted, (unsigned int)status.sstat_state,
+			        (unsigned int)status.sstat_instrms, (unsigned int)status.sstat_outstrms);
 		} else {
 			fprintf(stderr, "SCTP_STATUS failed on accepted child: %d\n",
 			        errno);

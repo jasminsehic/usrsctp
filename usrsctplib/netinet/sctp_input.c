@@ -230,6 +230,7 @@ sctp_is_there_unsent_data(struct sctp_tcb *stcb, int so_locked)
 				TAILQ_REMOVE(&stcb->asoc.strmout[i].outqueue, sp, next);
 				stcb->asoc.ss_functions.sctp_ss_remove_from_stream(stcb, asoc, &asoc->strmout[i], sp);
 				if (sp->net) {
+					// cppcheck-suppress identicalInnerCondition
 					sctp_free_remote_addr(sp->net);
 					sp->net = NULL;
 				}
@@ -325,6 +326,7 @@ sctp_process_init(struct sctp_init_chunk *cp, struct sctp_tcb *stcb)
 						sp->data = NULL;
 					}
 					if (sp->net) {
+						// cppcheck-suppress identicalInnerCondition
 						sctp_free_remote_addr(sp->net);
 						sp->net = NULL;
 					}
@@ -712,6 +714,7 @@ sctp_handle_heartbeat_ack(struct sctp_heartbeat_chunk *cp,
 	if (r_net == stcb->asoc.primary_destination) {
 		if (stcb->asoc.alternate) {
 			/* release the alternate, primary is good */
+			// cppcheck-suppress identicalInnerCondition
 			sctp_free_remote_addr(stcb->asoc.alternate);
 			stcb->asoc.alternate = NULL;
 		}

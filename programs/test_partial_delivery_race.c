@@ -53,17 +53,15 @@
  * Usage: test_partial_delivery_race [messages] [ordered|unordered]
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
-#include <sched.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 #include "programs_helper.h"
 
@@ -147,7 +145,7 @@ input_thread(void *arg)
 	(void)arg;
 	while (!atomic_load(&stop)) {
 		if (deliver(&endpoint_a) + deliver(&endpoint_b) == 0) {
-			sched_yield();
+			sctp_test_sched_yield();
 		}
 	}
 	return (NULL);
@@ -301,7 +299,7 @@ send_messages(int unordered)
 				perror("usrsctp_sendv");
 				exit(EXIT_FAILURE);
 			}
-			sched_yield();
+			sctp_test_sched_yield();
 		}
 	}
 }
@@ -370,7 +368,7 @@ main(int argc, char *argv[])
 			break;
 		}
 		if (deliver(&endpoint_a) + deliver(&endpoint_b) == 0) {
-			usleep(1000);
+			sctp_test_usleep(1000);
 		}
 	}
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
@@ -403,7 +401,7 @@ main(int argc, char *argv[])
 			fprintf(stderr, "usrsctp_finish() did not complete, something was leaked\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	return (EXIT_SUCCESS);
 }

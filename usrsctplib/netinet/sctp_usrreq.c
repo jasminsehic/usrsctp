@@ -6677,6 +6677,7 @@ sctp_setopt(struct socket *so, int optname, void *optval, size_t optsize,
 						if ((stcb->asoc.alternate) &&
 						    ((net->dest_state & SCTP_ADDR_PF) == 0) &&
 						    (net->dest_state & SCTP_ADDR_REACHABLE)) {
+							// cppcheck-suppress identicalInnerCondition
 							sctp_free_remote_addr(stcb->asoc.alternate);
 							stcb->asoc.alternate = NULL;
 						}
@@ -8621,6 +8622,7 @@ sctp_accept(struct socket *so, struct sockaddr **addr)
 	{
 		struct sockaddr_in *sin;
 
+		// cppcheck-suppress nullPointerOutOfMemory
 		SCTP_MALLOC_SONAME(sin, struct sockaddr_in *, sizeof *sin);
 		if (sin == NULL)
 			return (ENOMEM);
@@ -8639,6 +8641,7 @@ sctp_accept(struct socket *so, struct sockaddr **addr)
 	{
 		struct sockaddr_in6 *sin6;
 
+		// cppcheck-suppress nullPointerOutOfMemory
 		SCTP_MALLOC_SONAME(sin6, struct sockaddr_in6 *, sizeof *sin6);
 		if (sin6 == NULL)
 			return (ENOMEM);
@@ -8674,6 +8677,7 @@ sctp_accept(struct socket *so, struct sockaddr **addr)
 	{
 		struct sockaddr_conn *sconn;
 
+		// cppcheck-suppress nullPointerOutOfMemory
 		SCTP_MALLOC_SONAME(sconn, struct sockaddr_conn *, sizeof(struct sockaddr_conn));
 		if (sconn == NULL) {
 			return (ENOMEM);

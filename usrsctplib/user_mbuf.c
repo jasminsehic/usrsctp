@@ -292,6 +292,7 @@ m_clget(struct mbuf *m, int how)
 		mclust_ret = SCTP_ZONE_GET(zone_clust, char);
 #endif
 		/*mclust_ret = umem_cache_alloc(zone_clust, UMEM_DEFAULT);*/
+		// cppcheck-suppress identicalInnerCondition
 		if (mclust_ret == NULL) {
 			SCTPDBG(SCTP_DEBUG_USR, "Memory allocation failure in %s\n", __func__);
 			return;

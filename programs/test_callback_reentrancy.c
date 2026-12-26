@@ -42,8 +42,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <windows.h>
+static void sleep_us(unsigned int usec) { Sleep((usec + 999) / 1000); }
+#else
 #include <unistd.h>
 #include <arpa/inet.h>
+static void sleep_us(unsigned int usec) { usleep(usec); }
+#endif
 #include <usrsctp.h>
 
 #define PORT 5001
@@ -289,7 +296,7 @@ main(int argc, char **argv)
 		if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
 			break;
 		}
-		usleep(1000);
+		sleep_us(1000);
 	}
 	if (i == 10000) {
 		fprintf(stderr, "Association was not established\n");
@@ -329,7 +336,7 @@ main(int argc, char **argv)
 		for (i = 0; (i < 10000) && (assoc_down_callbacks == 0); i++) {
 			deliver(&endpoint_a);
 			deliver(&endpoint_b);
-			usleep(1000);
+			sleep_us(1000);
 		}
 		if (callback_error || (assoc_notifications != 1) ||
 		    (assoc_down_callbacks != 1) || !socket_closed_in_callback) {
@@ -362,7 +369,7 @@ main(int argc, char **argv)
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sleep_us(100000);
 	}
 	return (EXIT_SUCCESS);
 }

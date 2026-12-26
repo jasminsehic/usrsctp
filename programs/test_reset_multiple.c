@@ -7,7 +7,11 @@
  * threshold. Releasing that DATA makes both requests eligible in one pass
  * through the receive path.
  */
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <arpa/inet.h>
+#endif
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>

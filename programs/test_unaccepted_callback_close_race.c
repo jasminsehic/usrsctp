@@ -14,6 +14,7 @@
  * listener. The callback reference must outlive removal/abort from so_comp.
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -21,8 +22,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 
 #define PORT 5003
@@ -183,7 +182,7 @@ main(int argc, char **argv)
 		return (EXIT_FAILURE);
 	}
 
-	clock_gettime(CLOCK_REALTIME, &deadline);
+	sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 	deadline.tv_sec += 10;
 	pthread_mutex_lock(&mutex);
 	while (!entered && (rc = pthread_cond_timedwait(&cond, &mutex, &deadline)) == 0)
@@ -217,7 +216,7 @@ main(int argc, char **argv)
 					perror("usrsctp_accept");
 					return (EXIT_FAILURE);
 				}
-				usleep(1000);
+				sctp_test_usleep(1000);
 			}
 			if (accepted_child == NULL) {
 				fprintf(stderr, "timed out accepting child before callback close\\n");
@@ -227,7 +226,7 @@ main(int argc, char **argv)
 		pthread_mutex_lock(&mutex);
 		release_callback = 1;
 		pthread_cond_broadcast(&cond);
-		clock_gettime(CLOCK_REALTIME, &deadline);
+		sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 		deadline.tv_sec += 10;
 		while (!callback_closed_child &&
 		       (rc = pthread_cond_timedwait(&cond, &mutex, &deadline)) == 0)
@@ -271,7 +270,7 @@ main(int argc, char **argv)
 			fprintf(stderr, "usrsctp_finish() did not complete; reference leaked\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	printf("Passed: callback child-close lifetime scenario\n");
 	return (EXIT_SUCCESS);

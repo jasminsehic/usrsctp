@@ -23,17 +23,15 @@
  * successfully.
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
-#include <sched.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 #include "programs_helper.h"
 
@@ -181,7 +179,7 @@ input_thread(void *arg)
 	(void)arg;
 	while (!atomic_load(&stop_input)) {
 		if (deliver(&endpoint_a) + deliver(&endpoint_b) == 0) {
-			sched_yield();
+			sctp_test_sched_yield();
 		}
 	}
 	(void)deliver(&endpoint_a);
@@ -286,7 +284,7 @@ send_message(struct socket *sock, uint16_t sid, int unordered, size_t length)
 		result = usrsctp_sendv(sock, data, length, NULL, 0,
 		                       &spa, sizeof(spa), SCTP_SENDV_SPA, 0);
 		if (result < 0 && (errno == EWOULDBLOCK || errno == EAGAIN)) {
-			sched_yield();
+			sctp_test_sched_yield();
 		}
 	} while (result < 0 && (errno == EWOULDBLOCK || errno == EAGAIN));
 	if (result != (ssize_t)length) {
@@ -333,7 +331,7 @@ main(void)
 				perror("usrsctp_accept");
 				exit(EXIT_FAILURE);
 			}
-			usleep(1000);
+			sctp_test_usleep(1000);
 		}
 		if (endpoint_b.sock == NULL) {
 			fprintf(stderr, "Timed out waiting for accepted association\\n");
@@ -352,7 +350,7 @@ main(void)
 		if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
 			break;
 		}
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
 		fprintf(stderr, "Association not established\n");
@@ -368,7 +366,7 @@ main(void)
 	 */
 	send_message(endpoint_a.sock, 0, 0, 64);
 	for (round = 0; round < 5000 && atomic_load(&data_packets_seen) == 0; round++) {
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (atomic_load(&data_packets_seen) == 0) {
 		fprintf(stderr, "The initial TSN was not emitted\\n");
@@ -380,7 +378,7 @@ main(void)
 		if (atomic_load(&forward_packets_delivered) != 0) {
 			break;
 		}
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	atomic_store(&stop_input, 1);
 	pthread_join(input, NULL);
@@ -409,7 +407,7 @@ main(void)
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	return (EXIT_SUCCESS);
 }

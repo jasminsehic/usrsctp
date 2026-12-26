@@ -840,6 +840,8 @@ getsockaddr(struct sockaddr **namp, caddr_t uaddr, size_t len)
 	if (len < offsetof(struct sockaddr, sa_data))
 		return (EINVAL);
 	MALLOC(sa, struct sockaddr *, len, M_SONAME, M_WAITOK);
+	if (sa == NULL)
+		return (ENOMEM);
 	error = copyin(uaddr, sa, len);
 	if (error) {
 		FREE(sa, M_SONAME);
