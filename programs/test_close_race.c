@@ -59,6 +59,7 @@
  * Usage: test_close_race [iterations] [input|timer|listen]
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -66,9 +67,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <time.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 #include "programs_helper.h"
 
@@ -110,7 +109,7 @@ close_race_trace(const char *event, unsigned int iteration, const struct socket 
 	if (!close_race_trace_enabled) {
 		return;
 	}
-	(void)clock_gettime(CLOCK_MONOTONIC, &ts);
+	(void)sctp_test_clock_gettime(CLOCK_MONOTONIC, &ts);
 	fprintf(stderr,
 	    "CLOSE_RACE event=%s iteration=%u time=%lld.%09ld thread=%lu socket=%p detail=%d\n",
 	    event, iteration, (long long)ts.tv_sec, ts.tv_nsec,
@@ -292,7 +291,7 @@ run_pair(unsigned int i, enum mode mode)
 			if (established(endpoint_a.sock) && established(endpoint_b.sock)) {
 				break;
 			}
-			usleep(1000);
+			sctp_test_usleep(1000);
 		}
 	}
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
@@ -309,7 +308,7 @@ run_pair(unsigned int i, enum mode mode)
 			return (-1);
 		}
 		/* Timer ticks are 10 ms: close at an offset that cycles through 15 to 35 ms */
-		usleep(15000 + (i * 317) % 20000);
+		sctp_test_usleep(15000 + (i * 317) % 20000);
 		usrsctp_close(endpoint_b.sock);
 		usrsctp_close(endpoint_a.sock);
 		return (0);
@@ -375,7 +374,7 @@ run_listen(unsigned int i)
 		if (k == LISTEN_CLIENTS) {
 			break;
 		}
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (k < LISTEN_CLIENTS) {
 		fprintf(stderr, "Iteration %u: association %d not established\n", i, k);
@@ -391,7 +390,7 @@ run_listen(unsigned int i)
 	 */
 	delay_us = 15000 + (i * 317) % 20000;
 	close_race_trace("before-listener-close-delay", i, endpoint_b.sock, delay_us);
-	usleep((useconds_t)delay_us);
+	sctp_test_usleep((unsigned int)delay_us);
 	close_race_trace("before-listener-close", i, endpoint_b.sock, k);
 	usrsctp_close(endpoint_b.sock);
 	close_race_trace("after-listener-close", i, endpoint_b.sock, k);
@@ -485,7 +484,7 @@ main(int argc, char *argv[])
 			fprintf(stderr, "usrsctp_finish() did not complete, something was leaked\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	return (EXIT_SUCCESS);
 }

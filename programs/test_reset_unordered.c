@@ -17,7 +17,11 @@
 // with its length as received.
 //
 //   cc -o reset_unordered reset_unordered.c -I<prefix>/include -L<prefix>/lib -lusrsctp
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <arpa/inet.h>
+#endif
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -241,6 +245,9 @@ static void send_msg(int i, uint16_t sid, int unordered, uint8_t tag, size_t len
 static void reset_stream(int i, uint16_t sid) {
 	size_t len = sizeof(struct sctp_reset_streams) + sizeof(uint16_t);
 	struct sctp_reset_streams* srs = calloc(1, len);
+	if (srs == NULL) {
+		fail("calloc");
+	}
 	srs->srs_assoc_id = SCTP_ALL_ASSOC;
 	srs->srs_flags = SCTP_STREAM_RESET_OUTGOING;
 	srs->srs_number_streams = 1;

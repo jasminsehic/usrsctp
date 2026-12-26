@@ -15,9 +15,9 @@
  * a dedicated thread; conn_output never calls usrsctp_conninput recursively.
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
-#include <sched.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -25,8 +25,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 
 #define PORT 5017
@@ -208,7 +206,7 @@ input_worker(void *unused)
 	(void)unused;
 	while (!atomic_load(&stop_input) || !queues_empty()) {
 		if (deliver(&a) + deliver(&b) == 0) {
-			sched_yield();
+			sctp_test_sched_yield();
 		}
 	}
 	return (NULL);
@@ -262,7 +260,7 @@ wait_for_flag(int *flag, const char *what)
 	struct timespec deadline;
 	int rc = 0;
 
-	clock_gettime(CLOCK_REALTIME, &deadline);
+	sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 	deadline.tv_sec += TEST_TIMEOUT_SECONDS;
 	pthread_mutex_lock(&mutex);
 	while (!*flag && !receive_failed && rc == 0) {
@@ -445,7 +443,7 @@ main(void)
 			perror("usrsctp_accept");
 			return (EXIT_FAILURE);
 		}
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (accepted == NULL) {
 		fprintf(stderr, "Association setup failed: accept timed out\n");
@@ -456,7 +454,7 @@ main(void)
 		if (established(a.sock) && established(b.sock)) {
 			break;
 		}
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (!established(a.sock) || !established(b.sock)) {
 		fprintf(stderr, "Association setup failed: status not established\n");
@@ -520,7 +518,7 @@ main(void)
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN output");
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
 	if (!first_receive_valid || !notification_seen || later_data_dropped == 0) {
-		fprintf(stderr, "R5 precondition failed: partial fragment, PD-ABORTED notification, or data filtering missing\\n");
+		fprintf(stderr, "R5 precondition failed: partial fragment, PD-ABORTED notification, or data filtering missing\n");
 		return (EXIT_FAILURE);
 	}
 
@@ -555,7 +553,7 @@ main(void)
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	printf("Passed: abandoned A, PD-ABORTED notification, and intact B receive sequence\n");
 	return (EXIT_SUCCESS);

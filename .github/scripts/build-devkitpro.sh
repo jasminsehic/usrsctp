@@ -5,6 +5,10 @@ CROSS_BUILD_DIR=${CMAKE_CROSS_BUILD_DIR:-build-switch}
 CROSS_INSTALL_PREFIX=${CMAKE_CROSS_INSTALL_PREFIX:-"$CROSS_BUILD_DIR/install"}
 CROSS_BUILD_TYPE=${CMAKE_CROSS_BUILD_TYPE:-Release}
 CMAKE_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-2}
+SWITCH_INET=${SWITCH_INET:-ON}
+SWITCH_INET6=${SWITCH_INET6:-OFF}
+SWITCH_INVARIANTS=${SWITCH_INVARIANTS:-OFF}
+SWITCH_TEST_LABEL=${SWITCH_TEST_LABEL:-all}
 TEST_BUILD_DIR=${SWITCH_TEST_BUILD_DIR:-build-switch-tests}
 
 run_with_timeout() {
@@ -41,8 +45,9 @@ run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake configure $CROSS_BUILD_DIR" cma
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE="$CROSS_BUILD_TYPE" \
   -DCMAKE_INSTALL_PREFIX="$CROSS_INSTALL_PREFIX" \
   -Dsctp_build_shared_lib=OFF -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF \
-  -Dsctp_werror=OFF -Dsctp_pedantic=OFF -Dsctp_debug=OFF -Dsctp_inet=ON -Dsctp_inet6=OFF \
-  -DSCTP_USE_MBEDTLS_SHA1=OFF
+  -Dsctp_werror=OFF -Dsctp_pedantic=OFF -Dsctp_debug=OFF \
+  -Dsctp_inet="$SWITCH_INET" -Dsctp_inet6="$SWITCH_INET6" \
+  -Dsctp_invariants="$SWITCH_INVARIANTS" -DSCTP_USE_MBEDTLS_SHA1=OFF
 
 run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake build $CROSS_BUILD_DIR" cmake --build "$CROSS_BUILD_DIR" --target usrsctp --parallel "$CMAKE_PARALLEL_LEVEL" --verbose
 run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake install $CROSS_BUILD_DIR" cmake --install "$CROSS_BUILD_DIR"
@@ -57,6 +62,7 @@ from pathlib import Path
 
 build_dir, test_dir = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 compiler, devkitpro, install = sys.argv[3], Path(sys.argv[4]).resolve(), Path(sys.argv[5]).resolve()
+SWITCH_TEST_LABEL = __import__("os").environ.get("SWITCH_TEST_LABEL", "all")
 source_root, libnx = Path.cwd().resolve(), Path(sys.argv[4]).resolve() / "libnx"
 
 def fail(message):
@@ -132,6 +138,14 @@ apps.mkdir(parents=True, exist_ok=True)
 with (test_dir / "manifest.tsv").open("w") as manifest:
     for test in tests:
         name = test["name"]
+        properties = {item["name"]: item.get("value") for item in test.get("properties", [])}
+        labels = properties.get("LABELS", [])
+        if isinstance(labels, str):
+            labels = [labels]
+        if SWITCH_TEST_LABEL == "smoke" and "smoke" not in labels:
+            continue
+        if SWITCH_TEST_LABEL not in ("all", "smoke"):
+            fail(f"Unsupported SWITCH_TEST_LABEL: {SWITCH_TEST_LABEL}")
         command = test.get("command") or registered_commands.get(name, [])
         if not command:
             fail(f"Could not resolve the generated CTest command for {name}")
@@ -200,7 +214,7 @@ with (test_dir / "manifest.tsv").open("w") as manifest:
             duration = 120000
         manifest.write(f"{name}\t{duration}\n")
         print(f"Built {name} from {source.relative_to(source_root)} ({duration} ms)")
-print(f"== Built {len(tests)} registered CTest applications ==")
+print(f"== Built {sum(1 for _ in (test_dir / 'manifest.tsv').open())} {SWITCH_TEST_LABEL} CTest applications ==")
 PYTHON
 
 echo "== Switch test manifest =="

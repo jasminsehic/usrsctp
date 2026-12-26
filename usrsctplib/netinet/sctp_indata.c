@@ -4276,6 +4276,7 @@ sctp_express_handle_sack(struct sctp_tcb *stcb, uint32_t cumack,
 				if (net == stcb->asoc.primary_destination) {
 					if (stcb->asoc.alternate) {
 						/* release the alternate, primary is good */
+						// cppcheck-suppress identicalInnerCondition
 						sctp_free_remote_addr(stcb->asoc.alternate);
 						stcb->asoc.alternate = NULL;
 					}
@@ -5057,6 +5058,7 @@ sctp_handle_sack(struct mbuf *m, int offset_seg, int offset_dup,
 				if (net == stcb->asoc.primary_destination) {
 					if (stcb->asoc.alternate) {
 						/* release the alternate, primary is good */
+						// cppcheck-suppress identicalInnerCondition
 						sctp_free_remote_addr(stcb->asoc.alternate);
 						stcb->asoc.alternate = NULL;
 					}

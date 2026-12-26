@@ -26,6 +26,7 @@
  * and the second input thread must be able to return while the callback waits.
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -33,8 +34,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 #include "programs_helper.h"
 
@@ -74,7 +73,7 @@ wait_for(int *flag)
 {
 	struct timespec deadline;
 
-	clock_gettime(CLOCK_REALTIME, &deadline);
+	sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 	deadline.tv_sec += TIMEOUT_SECONDS;
 	while (!*flag) {
 		if (pthread_cond_timedwait(&state_cond, &state_mutex, &deadline) == ETIMEDOUT) {
@@ -379,7 +378,7 @@ deliver_forward_tsn(void *arg)
 			pthread_mutex_unlock(&state_mutex);
 			return (NULL);
 		}
-		usleep(10000);
+		sctp_test_usleep(10000);
 	}
 	pthread_mutex_lock(&state_mutex);
 	failed = 1;
@@ -429,7 +428,7 @@ main(void)
 			break;
 		}
 		usrsctp_handle_timers(10);
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (!established(endpoint_a.sock) || !established(endpoint_b.sock)) {
 		fprintf(stderr, "Association not established\n");
@@ -475,7 +474,7 @@ main(void)
 			return (EXIT_FAILURE);
 		}
 		usrsctp_handle_timers(100);
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	return (rc ? EXIT_SUCCESS : EXIT_FAILURE);
 }

@@ -4056,6 +4056,7 @@ sctp_handle_no_route(struct sctp_tcb *stcb,
 				alt = sctp_find_alternate_net(stcb, net, 0);
 				if (alt != net) {
 					if (stcb->asoc.alternate) {
+						// cppcheck-suppress identicalInnerCondition
 						sctp_free_remote_addr(stcb->asoc.alternate);
 					}
 					stcb->asoc.alternate = alt;
@@ -7890,6 +7891,7 @@ one_more_time:
 				stcb->asoc.trigger_reset = 1;
 			}
 			if (sp->net) {
+				// cppcheck-suppress identicalInnerCondition
 				sctp_free_remote_addr(sp->net);
 				sp->net = NULL;
 			}
@@ -8276,6 +8278,7 @@ one_more_time:
 			stcb->asoc.trigger_reset = 1;
 		}
 		if (sp->net) {
+			// cppcheck-suppress identicalInnerCondition
 			sctp_free_remote_addr(sp->net);
 			sp->net = NULL;
 		}
@@ -9867,6 +9870,7 @@ sctp_send_shutdown(struct sctp_tcb *stcb, struct sctp_nets *net)
 		if (chk->rec.chunk_id.id == SCTP_SHUTDOWN) {
 			/* We already have a SHUTDOWN queued. Reuse it. */
 			if (chk->whoTo) {
+				// cppcheck-suppress identicalInnerCondition
 				sctp_free_remote_addr(chk->whoTo);
 				chk->whoTo = NULL;
 			}
@@ -10984,6 +10988,7 @@ send_forward_tsn(struct sctp_tcb *stcb,
 			chk->snd_count = 0;
 			/* Do we correct its output location? */
 			if (chk->whoTo) {
+				// cppcheck-suppress identicalInnerCondition
 				sctp_free_remote_addr(chk->whoTo);
 				chk->whoTo = NULL;
 			}
@@ -11233,6 +11238,7 @@ sctp_send_sack(struct sctp_tcb *stcb, int so_locked)
 				a_chk->data = NULL;
 			}
 			if (a_chk->whoTo) {
+				// cppcheck-suppress identicalInnerCondition
 				sctp_free_remote_addr(a_chk->whoTo);
 				a_chk->whoTo = NULL;
 			}

@@ -233,6 +233,8 @@ if get_option('sctp_build_programs')
             include_directories: include_dirs)
         if name == 'test_getaddrs'
             test('test_getaddrs', program)
+        elif name in ['ekr_loop', 'ekr_loop_upcall']
+            test(name, program, suite: 'smoke', is_parallel: false)
         endif
     endforeach
 endif

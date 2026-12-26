@@ -28,15 +28,14 @@
  * happens to dispatch callbacks on the worker's behalf.
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <time.h>
-#include <arpa/inet.h>
 #include <usrsctp.h>
 
 #define PORT 5001
@@ -215,7 +214,7 @@ wait_for_callback(void)
 	unsigned int delivered;
 	int rc = 0;
 
-	clock_gettime(CLOCK_REALTIME, &deadline);
+	sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 	deadline.tv_sec += CALLBACK_TIMEOUT_MS / 1000;
 	deadline.tv_nsec += (CALLBACK_TIMEOUT_MS % 1000) * 1000000L;
 	if (deadline.tv_nsec >= 1000000000L) {
@@ -277,7 +276,7 @@ main(void)
 		if (is_established(endpoint_a.sock)) {
 			break;
 		}
-		usleep(1000);
+		sctp_test_usleep(1000);
 	}
 	if (elapsed == ASSOCIATION_TIMEOUT_MS) {
 		fprintf(stderr, "Association was not established\\n");
@@ -318,7 +317,7 @@ main(void)
 	pthread_mutex_unlock(&callback_mutex);
 
 	/* The callback reissued SENDALL | ABORT; it must not be delivered again. */
-	usleep(500000);
+	sctp_test_usleep(500000);
 	pthread_mutex_lock(&callback_mutex);
 	if (association_callbacks != 1) {
 		fprintf(stderr, "Repeated SENDALL | ABORT generated %u callbacks\\n",
@@ -339,7 +338,7 @@ main(void)
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
 			return (EXIT_FAILURE);
 		}
-		usleep(100000);
+		sctp_test_usleep(100000);
 	}
 	return (EXIT_SUCCESS);
 }

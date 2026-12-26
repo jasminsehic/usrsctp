@@ -87,6 +87,10 @@ typedef int ssize_t;
 #endif
 
 #define MSG_EOR   0x8
+#ifndef MSG_TRUNC
+/* Match the Windows MSG_TRUNC value from mswsock.h. */
+#define MSG_TRUNC 0x100
+#endif
 #ifndef EWOULDBLOCK
 #define EWOULDBLOCK  WSAEWOULDBLOCK
 #endif

@@ -5355,6 +5355,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		return (1);
 	}
 	if (stcb->asoc.alternate) {
+		// cppcheck-suppress identicalInnerCondition
 		sctp_free_remote_addr(stcb->asoc.alternate);
 		stcb->asoc.alternate = NULL;
 	}
@@ -5593,6 +5594,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 				}
 			}
 			if (sp->net) {
+				// cppcheck-suppress identicalInnerCondition
 				sctp_free_remote_addr(sp->net);
 				sp->net = NULL;
 			}
@@ -5655,6 +5657,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		if (chk->holds_key_ref)
 			sctp_auth_key_release(stcb, chk->auth_keyid, SCTP_SO_LOCKED);
 		if (chk->whoTo) {
+			// cppcheck-suppress identicalInnerCondition
 			sctp_free_remote_addr(chk->whoTo);
 			chk->whoTo = NULL;
 		}

@@ -3837,7 +3837,7 @@ sctp_notify_send_failed(struct sctp_tcb *stcb, uint8_t sent, uint32_t error,
 
 	// cppcheck-suppress nullPointerRedundantCheck ; stcb is asserted non-NULL at function entry.
 	if (sctp_stcb_is_feature_off(stcb->sctp_ep, stcb, SCTP_PCB_FLAGS_RECVSENDFAILEVNT) &&
-	// cppcheck-suppress nullPointerRedundantCheck ; stcb is asserted non-NULL at function entry.
+	    // cppcheck-suppress nullPointerRedundantCheck ; stcb is asserted non-NULL at function entry.
 	    sctp_stcb_is_feature_off(stcb->sctp_ep, stcb, SCTP_PCB_FLAGS_RECVNSENDFAILEVNT)) {
 		/* event not enabled */
 		return;
@@ -3973,7 +3973,7 @@ sctp_notify_send_failed2(struct sctp_tcb *stcb, uint32_t error,
 
 	// cppcheck-suppress nullPointerRedundantCheck ; stcb is asserted non-NULL at function entry.
 	if (sctp_stcb_is_feature_off(stcb->sctp_ep, stcb, SCTP_PCB_FLAGS_RECVSENDFAILEVNT) &&
-	// cppcheck-suppress nullPointerRedundantCheck ; stcb is asserted non-NULL at function entry.
+	    // cppcheck-suppress nullPointerRedundantCheck ; stcb is asserted non-NULL at function entry.
 	    sctp_stcb_is_feature_off(stcb->sctp_ep, stcb, SCTP_PCB_FLAGS_RECVNSENDFAILEVNT)) {
 		/* event not enabled */
 		return;
@@ -4883,6 +4883,7 @@ sctp_report_all_outbound(struct sctp_tcb *stcb, uint16_t error, int so_locked)
 				}
 			}
 			if (sp->net) {
+				// cppcheck-suppress identicalInnerCondition
 				sctp_free_remote_addr(sp->net);
 				sp->net = NULL;
 			}
@@ -5601,6 +5602,8 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 {
 	uint32_t pd_point, length;
 
+	if (inp == NULL)
+		return;
 	if ((inp->recv_callback == NULL) ||
 	    (stcb == NULL) ||
 	    (stcb->sctp_socket == NULL)) {

@@ -35,6 +35,7 @@
  * thread A then waited for the TCB lock held by thread B (#719).
  */
 
+#include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -118,7 +119,7 @@ wait_for(int *flag, int seconds)
 {
 	struct timespec deadline;
 
-	clock_gettime(CLOCK_REALTIME, &deadline);
+	sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 	deadline.tv_sec += seconds;
 	while (!*flag && (pthread_cond_timedwait(&cond, &mutex, &deadline) != ETIMEDOUT));
 }
