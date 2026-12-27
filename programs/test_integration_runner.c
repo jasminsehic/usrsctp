@@ -296,7 +296,7 @@ run_expected_failure(const char *description,
         return (-1);
     }
 
-    status = wait_child(&client, CLIENT_TIMEOUT_MS);
+    status = wait_child(&client, NEGATIVE_CLIENT_TIMEOUT_MS);
     if (status != 0) {
         fprintf(stderr, "Negative client timed out or could not be waited on (status %d)\n",
                 status);
