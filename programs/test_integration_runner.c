@@ -24,7 +24,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CLIENT_TIMEOUT_MS 90000
+#define POSITIVE_CLIENT_TIMEOUT_MS 30000
+#define NEGATIVE_CLIENT_TIMEOUT_MS 90000
 #define SERVER_TIMEOUT_MS 10000
 #define SERVER_STARTUP_MS 500
 
@@ -239,7 +240,7 @@ run_scenario(const char *description,
         return (-1);
     }
 
-    status = wait_child(&client, CLIENT_TIMEOUT_MS);
+    status = wait_child(&client, POSITIVE_CLIENT_TIMEOUT_MS);
     if (status != 0) {
         fprintf(stderr, "Client timed out or could not be waited on (status %d)\n", status);
         terminate_child(&client);
