@@ -403,7 +403,7 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
     {
         WSADATA winsock_data;
         if (WSAStartup(MAKEWORD(2, 2), &winsock_data) != 0) {
-            fprintf(stderr, "WSAStartup failed\\n");
+            fprintf(stderr, "WSAStartup failed\n");
             return (1);
         }
     }
