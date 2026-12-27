@@ -65,11 +65,9 @@ jobs:
           cppcheck --enable=warning,performance,portability --inline-suppr \
             --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
-            --include=.github/cppcheck/compat.h \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
             -Iusrsctplib/user_include -Iprograms \
             ${{ matrix.defines }} \
-            --suppressions-list=.cppcheck-suppressions \
             --project=build-cppcheck/compile_commands.json \
             --output-file=cppcheck-${{ matrix.platform }}.txt || cppcheck_status=$?
           set -e
