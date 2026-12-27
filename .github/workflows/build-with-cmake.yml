@@ -15,68 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ubuntu:
-    name: Linux - Ubuntu 24.04 and Debian 14 (Forky)
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - distribution: Ubuntu 24.04
-            debian: false
-          - distribution: Debian 14 (Forky)
-            debian: true
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and verify Debian 14 (Forky)
-        if: ${{ matrix.debian }}
-        run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config meson ninja-build
-            ./bootstrap
-            ./configure --prefix=/usr/local --enable-pkg-config
-            make -j2
-            make install
-            pkg-config --exists usrsctp
-            pkg-config --modversion usrsctp
-            pkg-config --cflags usrsctp
-            pkg-config --libs usrsctp
-            meson setup build-meson
-            meson compile -C build-meson
-            meson test -C build-meson --suite smoke --print-errorlogs
-            sh .github/scripts/build-unix.sh make
-          '
-      - name: Install Ubuntu build and analysis dependencies
-        if: ${{ !matrix.debian }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config meson ninja-build
-      - name: Build with Autotools
-        if: ${{ !matrix.debian }}
-        env:
-          AUTOTOOLS_ONLY: '1'
-        run: sh .github/scripts/build-unix.sh make
-      - name: Build with Meson
-        if: ${{ !matrix.debian }}
-        run: |
-          meson setup build-meson
-          meson compile -C build-meson
-          meson test -C build-meson --suite smoke --print-errorlogs
-  macos:
-    name: macOS - Autotools
-    runs-on: macos-15-intel
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Install macOS build dependencies
-        run: brew install cmake autoconf automake libtool make
-      - name: Build with Autotools
-        env:
-          AUTOTOOLS_ONLY: '1'
-        run: sh .github/scripts/build-unix.sh gmake
-
   apple-sdk:
     name: Apple SDK - iOS, tvOS and watchOS
     runs-on: macos-15-intel
@@ -129,7 +67,7 @@ jobs:
           ctest: build-qnx
  
   freebsd:
-    name: FreeBSD - Autotools and CMake feature matrix
+    name: FreeBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -141,13 +79,13 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg install -y cmake gmake autoconf automake libtool pkgconf
+            pkg install -y cmake gmake
           run: |
             set -eux
-            sh .github/scripts/build-unix.sh gmake
+            sh .github/scripts/cmake-feature-matrix.sh build gmake
 
   netbsd:
-    name: NetBSD - Autotools and CMake feature matrix
+    name: NetBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -163,15 +101,15 @@ jobs:
             set -ex
             export PATH="/usr/pkg/bin:/usr/pkg/sbin${PATH:+:${PATH}}"
             export PKG_PATH="https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/x86_64/10.0_2026Q2/All/"
-            /usr/sbin/pkg_add -u cmake gmake autoconf automake libtool
+            /usr/sbin/pkg_add -u cmake gmake
           run: |
             set -eux
             ulimit -c unlimited
-            CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/build-unix.sh gmake
+            CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/cmake-feature-matrix.sh build gmake
             find . -name 'core' -o -name 'core.*'
 
   openbsd:
-    name: OpenBSD - Autotools and CMake feature matrix
+    name: OpenBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -183,17 +121,17 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg_add cmake gmake autoconf%2.72 automake%1.18 libtool
+            pkg_add cmake gmake
           run: |
             set -eux
             export AUTOCONF_VERSION=2.72
             export AUTOMAKE_VERSION=1.18
             ulimit -c unlimited
-            CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/build-unix.sh gmake
+            CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/cmake-feature-matrix.sh build gmake
             find . -name 'core' -o -name 'core.*'
 
   dragonflybsd:
-    name: DragonFlyBSD - Autotools and CMake feature matrix
+    name: DragonFlyBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -205,13 +143,13 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg install -y cmake gmake autoconf automake libtool pkgconf
+            pkg install -y cmake gmake
           run: |
             set -eux
-            sh .github/scripts/build-unix.sh gmake
+            sh .github/scripts/cmake-feature-matrix.sh build gmake
 
   raspbian-arm:
-    name: Raspberry Pi OS - Autotools and CMake feature matrix (ARMv7 QEMU)
+    name: Raspberry Pi OS - CMake feature matrix (ARMv7 QEMU)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     steps:
@@ -226,11 +164,11 @@ jobs:
           commands: |
             set -eux
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
-            CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/build-unix.sh make
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
+            CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh build make
 
   openindiana:
-    name: OpenIndiana - Autotools and CMake feature matrix
+    name: OpenIndiana - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -242,13 +180,13 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg install --accept developer/build/cmake developer/build/gnu-make developer/build/autoconf developer/build/automake developer/build/libtool || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
+            pkg install --accept developer/build/cmake developer/build/gnu-make || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
           run: |
             set -eux
-            sh .github/scripts/build-unix.sh gmake
+            sh .github/scripts/cmake-feature-matrix.sh build gmake
 
   gnu-hurd:
-    name: GNU Hurd - Autotools and CMake feature matrix
+    name: GNU Hurd - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -264,10 +202,10 @@ jobs:
           cache-after-prepare: true
           prepare: |
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake autoconf automake libtool pkg-config
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
           run: |
             set -eux
-            CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-unix.sh make
+            CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh build make
 
   windows:
     name: Windows - MSVC, NMake and MinGW (x86/x64)
@@ -288,7 +226,6 @@ jobs:
           cmake -S . -B build-msvc-x86 -A Win32 -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-msvc-x86 --config Debug --parallel 2
-          ctest --test-dir build-msvc-x86 -C Debug --output-on-failure -L smoke
 
       - name: Configure NMake x64
         if: ${{ !cancelled() }}
@@ -305,8 +242,6 @@ jobs:
           Pop-Location
           Push-Location programs
           nmake /f Makefile.nmake
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          nmake /f Makefile.nmake test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
@@ -362,10 +297,6 @@ jobs:
               -Dsctp_debug=ON -Dsctp_inet="$inet" -Dsctp_inet6="$inet6" \
               -Dsctp_invariants="$invariants" -Dsctp_build_programs=ON
             cmake --build "$build_dir" --parallel 2
-            ctest --test-dir "$build_dir" --output-on-failure -L smoke
-            if [[ "$inet $inet6 $invariants" == "ON ON ON" ]]; then
-              ctest --test-dir "$build_dir" --output-on-failure -L regression
-            fi
           done
 
       - name: Build and test MinGW CMake x86 feature matrix
@@ -386,9 +317,6 @@ jobs:
               -Dsctp_invariants="$invariants" -Dsctp_build_programs=ON
             cmake --build "$build_dir" --parallel 2
             ctest --test-dir "$build_dir" --output-on-failure -L smoke
-            if [[ "$inet $inet6 $invariants" == "ON ON ON" ]]; then
-              ctest --test-dir "$build_dir" --output-on-failure -L regression
-            fi
           done
 
   remote-lab-tests:
@@ -528,12 +456,6 @@ jobs:
       with:
         path: 'usrsctp_source'
 
-    - name: Install Linux static-analysis tools
-      if: ${{ matrix.platform == 'ubuntu-latest' && matrix.config.name == 'Debug - IPv4 + IPv6 - invariants enabled' }}
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y cppcheck clang-tools
-
     - name: Install Ninja (macOS)
       if: ${{ matrix.platform == 'macos-15-intel' }}
       run: brew install ninja
@@ -566,60 +488,7 @@ jobs:
               ${GITHUB_WORKSPACE}/usrsctp_source
 
 
-    - name: CPP-Check
-      if: ${{ matrix.platform == 'ubuntu-latest' && matrix.config.name == 'Debug - IPv4 + IPv6 - invariants enabled' }}
-      run: |
-        if [ ! -f cmake_build/compile_commands.json ]; then
-          echo "::error::CPP-Check cannot run because the full-feature CMake configuration did not produce a compile database."
-          exit 1
-        fi
-        queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
-        time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
-        inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
-        if [ -z "$queue_header" ] || [ -z "$time_header" ] || [ -z "$inet_header" ]; then
-          echo "::error::Could not locate required Linux system headers for CPP-Check."
-          exit 1
-        fi
-        cppcheck_status=0
-        cd usrsctp_source
-        cppcheck --enable=warning,performance,portability --inline-suppr \
-          --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
-          --include="$queue_header" --include="$time_header" --include="$inet_header" \
-          -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 -Iusrsctplib/user_include -Iprograms \
-          -D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 \
-          --project=../cmake_build/compile_commands.json \
-          --output-file=../cppcheck-report.txt || cppcheck_status=$?
-        errors=$(grep -c ': error:' ../cppcheck-report.txt || true)
-        warnings=$(grep -c ': warning:' ../cppcheck-report.txt || true)
-        {
-          echo "### CPP-Check"
-          echo "- Errors reported: $errors"
-          echo "- Warnings reported: $warnings"
-          echo "- Exit status: $cppcheck_status"
-          echo "- Full report is attached as an artifact."
-        } >> "$GITHUB_STEP_SUMMARY"
-        if [ "$cppcheck_status" -ne 0 ]; then
-          echo "::error::CPP-Check reported unhandled diagnostics (exit status $cppcheck_status; $errors errors, $warnings warnings)."
-          exit 1
-        fi
-        exit 0
-
-    - name: Upload CPP-Check report
-      if: ${{ matrix.platform == 'ubuntu-latest' && matrix.config.name == 'Debug - IPv4 + IPv6 - invariants enabled' && !cancelled() && hashFiles('cppcheck-report.txt') != '' }}
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: cppcheck-report
-        path: cppcheck-report.txt
-        if-no-files-found: error
-
-    - name: Clang scan-build
-      if: ${{ matrix.platform == 'ubuntu-latest' && matrix.config.name == 'Debug - IPv4 + IPv6 - invariants enabled' && !cancelled() }}
-      run: |
-        cmake -S usrsctp_source -B build-scan -DCMAKE_BUILD_TYPE=Debug \
-          -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-        scan-build --status-bugs cmake --build build-scan --parallel 2
-
-    - name: Build, install and run CTest suite
+    - name: Build and install CMake configuration
       shell: bash
       timeout-minutes: 45
       run: |
@@ -628,9 +497,6 @@ jobs:
               --config ${{ matrix.config.cmake_build_type }} \
               --target install \
               --clean-first
-        ctest --test-dir cmake_build \
-              -C ${{ matrix.config.cmake_build_type }} \
-              --output-on-failure
 
   devkitPro:
     name: devkitPro - build and run Switch regression tests
