@@ -250,7 +250,6 @@ jobs:
             cmake -S . -B build-remote-lab -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
             cmake --build build-remote-lab --parallel 2
             cd build-remote-lab
-            cd build-cmake-ON-ON-ON
             timeout 600 ./programs/st_client 0.0.0.0 9901 "$SCTP_TEST_IPV4" "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_SCTP_PORT"
             run_http() {
               client="$1"
