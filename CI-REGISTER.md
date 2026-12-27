@@ -809,6 +809,8 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 
 | 2026-12-28 | Verified local integration suite on FreeBSD and NetBSD; Switch baseline remains green | [integration run 52146414738](https://github.com/jasminsehic/usrsctp/actions/runs/52146414738); [CMake build/Switch run 52146414647](https://github.com/jasminsehic/usrsctp/actions/runs/52146414647) | The expanded 13-scenario local integration CTest passed on FreeBSD 15 and NetBSD 10. The external SCTP lab remained skipped by its opt-in gate. The standard Switch suite passed all 35 invocations. More integration platforms are still running/queued; Switch-specific integration adapter is pending. |
 
+| 2026-12-28 | Restored RelWithDebInfo CTest coverage on Ubuntu and macOS | [test-cmake workflow change 4e3fe0f](https://github.com/jasminsehic/usrsctp/commit/4e3fe0f743227c0cd65d3d867eefe4377f8b4e5f) | The old 36-job matrix executed CTest for both Debug and RelWithDebInfo. The separated test workflow now repeats the six feature configurations in RelWithDebInfo on Ubuntu and macOS, preserving same-job build/test and avoiding a coverage reduction. New run required. |
+
 ## 8. Open questions that require evidence before final decisions
 
 1. **Branch-head workflow verification:** CMake build/test, Autotools, Meson, Cppcheck, scan-build, ABI, CIFuzz and integration workflows must be checked after the latest implementation-branch commit. Cancelled/queued/skipped jobs are not passing evidence.
