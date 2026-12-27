@@ -811,6 +811,8 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 
 | 2026-12-28 | Restored RelWithDebInfo CTest coverage on Ubuntu and macOS | [test-cmake workflow change 4e3fe0f](https://github.com/jasminsehic/usrsctp/commit/4e3fe0f743227c0cd65d3d867eefe4377f8b4e5f) | The old 36-job matrix executed CTest for both Debug and RelWithDebInfo. The separated test workflow now repeats the six feature configurations in RelWithDebInfo on Ubuntu and macOS, preserving same-job build/test and avoiding a coverage reduction. New run required. |
 
+| 2026-12-28 | Restored unfiltered CTest execution across the original 36 build-matrix configurations | [matrix test mode c7d4e2b](https://github.com/jasminsehic/usrsctp/commit/c7d4e2b8f411c9b2d40736b3aaab4288e0cb9753); [test workflow 6dd219d](https://github.com/jasminsehic/usrsctp/commit/6dd219da30f89832e7e09797999b1bcf5e85cba4) | Added `matrix-test` mode to run every registered non-integration CTest in each of the six feature configurations. Ubuntu and macOS run Debug and RelWithDebInfo; Windows MSVC x64 uses unfiltered CTest (Windows registrations remain smoke-only). The dedicated integration suite remains separate. New run required. |
+
 ## 8. Open questions that require evidence before final decisions
 
 1. **Branch-head workflow verification:** CMake build/test, Autotools, Meson, Cppcheck, scan-build, ABI, CIFuzz and integration workflows must be checked after the latest implementation-branch commit. Cancelled/queued/skipped jobs are not passing evidence.
