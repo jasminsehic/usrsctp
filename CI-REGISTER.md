@@ -61,7 +61,7 @@ The important current responsibilities and overlaps are:
 | `build-unix.sh` | Runs bootstrap/configure/make/distclean and then a CMake feature matrix with CTest. | It owns too many layers. Narrow it to the Autotools operation (including any platform-required install/metadata validation), or retain a clearly named platform entry point that delegates to distinct build/test steps. |
 | CMake | Builds the library and the expanded regression test executables. | Preserve the broad build-compatibility matrix separately from selected runtime regression configurations. |
 | CTest | Executes CMake-registered tests; current shared Unix path runs smoke tests for feature configurations and the expanded suite on the full IPv4+IPv6+invariants configuration. | Make CTest labels and test selection the common runtime-test policy where supported. |
-| Meson | Separate build-system path with a small test set: `test_getaddrs`, `ekr_loop`, `ekr_loop_upcall`. The latter two are in the `smoke` suite. | Keep Meson as build-system compatibility. Its smoke invocation does not imply it runs `test_getaddrs` or the expanded CTest suite. |
+| Meson | Separate build-system path; the live definition registers `test_getaddrs` only. The current workflow configures and compiles Meson but does not invoke `meson test`. | Keep Meson as build-system compatibility. Do not claim loop smoke or API test execution unless a Meson test command is added. |
 | NMake | Native Windows build; its `test` target runs `ekr_loop` and `ekr_loop_upcall`. | Preserve as a distinct Windows build/test path; state clearly that this is smoke coverage. |
 | MSVC CMake | Currently limited to two smoke tests by design. | Keep the limitation explicit; do not describe it as full regression coverage. |
 | MinGW CMake | Has expanded test coverage/matrix work underway. | Audit and document actual runnable tests and platform limitations; target broad CTest coverage where supported. |
@@ -73,11 +73,11 @@ The important current responsibilities and overlaps are:
 
 The shared Unix script is not merely a build wrapper: it currently runs both Autotools and CMake/CTest. This creates ambiguity about which workflow owns CMake compatibility and which owns runtime testing.
 
-Debian Forky was observed to perform a direct Autotools bootstrap/configure/build/install and pkg-config validation, then Meson configure/build/smoke, and later invoke `build-unix.sh`, which repeats Autotools before the CMake/CTest path. That duplicates Autotools work.
+Debian Forky currently performs a direct Autotools bootstrap/configure/build/install and pkg-config validation, then Meson configure/build, and later invokes `build-unix.sh`, which repeats Autotools before the CMake/CTest path. That duplicates Autotools work. Neither the Debian nor Ubuntu path invokes `meson test`.
 
 Ubuntu 24.04 and macOS use the shared script in Autotools-only mode; macOS uses `gmake`. Other Unix platforms use its full mode. This means the same script has materially different roles depending on environment variables and caller.
 
-A recent concurrency issue also showed that Meson smoke tests using shared UDP ports must not run in parallel. The two Meson loop tests were therefore made serial in the RC work branch.
+An earlier design discussion treated the two loop programs as Meson smoke tests and recorded a serialization change. The live candidate branch does not register those programs as Meson tests and does not invoke `meson test`; that earlier serialization note is not evidence of current Meson test execution. If Meson smoke tests are added later, shared UDP-port use will need to be considered.
 
 ### 3.3 Upstream master comparison
 
@@ -392,7 +392,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 
 **Outcome:** Meson configure/build and its own registered smoke tests run consistently without port collisions or misleading coverage claims.
 
-**Why:** Meson is a portability/cross-compilation build-system option, not the project's expanded regression framework. Its current smoke suite includes the two loop tests, while `test_getaddrs` is registered separately.
+**Why:** Meson is a portability/cross-compilation build-system option, not the project's expanded regression framework. The current candidate registers `test_getaddrs` only; the workflow compiles Meson targets but does not invoke `meson test`.
 
 **Definition of done**
 - [ ] Meson configure/build coverage is explicit for each selected platform.
@@ -635,9 +635,10 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 | D-06 | Preserve historical Buildbot communication coverage in the migration. | Detailed FreeBSD builder ran loop and client/server communication examples; Buildbot was not build-only. | Agreed |
 | D-07 | Keep Switch/devkitPro as a platform-specific path. | Its cross-toolchain and runtime constraints differ from native desktop platforms. | Agreed |
 | D-08 | Pause QNX while the CTest and IPv4/IPv6 path is resolved; retain its configuration. | Existing job needed clarification and should not report partial/unclear coverage as complete. | Implemented on RC work branch; revalidation required |
-| D-09 | Serialise the two Meson loop smoke tests. | They share UDP resources and can collide when run concurrently. | Implemented on RC work branch; Actions validation required |
+| D-09 | Treat Meson as a separate build-system compatibility path; do not imply it runs loop smoke tests unless they are registered and invoked. | Live candidate meson.build registers test_getaddrs only, and the workflow does not run meson test. Earlier loop-test serialization notes belong to an earlier working branch. | Current candidate state verified |
 | D-10 | Use libtorrent CI as a source of patterns, not a template to copy. | Independent ABI/static/fuzz workflows and reusable actions are useful; its build/test ownership differs. | Agreed |
-| D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |\n| D-12 | Use the live PR #782 source and Actions logs as the authoritative Task 1 baseline; correct the earlier 33-test/MinGW/Meson/Switch assumptions. | Candidate head de062d2 and run 51777187909 show 31 CTest registrations with IPv4, 25 regression labels, three unlabelled tests, Windows smoke-only registration, Meson build-only execution and a 31/31 Switch run. | Recorded |
+| D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |
+| D-12 | Use the live PR #782 source and Actions logs as the authoritative Task 1 baseline; correct the earlier 33-test/MinGW/Meson/Switch assumptions. | Candidate head de062d2 and run 51777187909 show 31 CTest registrations with IPv4, 25 regression labels, three unlabelled tests, Windows smoke-only registration, Meson build-only execution and a 31/31 Switch run. | Recorded |
 
 ## 7. Progress and evidence ledger
 
@@ -649,12 +650,13 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 | 2026-12-26 | QNX job paused and Meson loop tests serialised on RC work branch | Commit [ad9fe3f](https://github.com/jasminsehic/usrsctp/commit/ad9fe3f9b109e38e04fe98729a6a88efe013525f); [Actions run 51945468990](https://github.com/jasminsehic/usrsctp/actions/runs/51945468990) | Run was pending at last check; confirm final status. Changes are not part of this register branch unless separately merged/cherry-picked. |
 | 2026-12-26 | Register branch created from fork master | `ci-register` | This document is the first register entry. |
 | 2026-12-26 | PR #63 consolidated to one commit | [`54fd29d`](https://github.com/jasminsehic/usrsctp/commit/54fd29d13a39db1f2dc850c191be898d74b3ae75) | Replaced the 41-commit PR head with one commit containing the identical final tree and the original PR base as its parent. PR remains open; new CI development can proceed as additional commits. |
-| 2026-12-26 | Added source-derived program/test inventory | [PR #63 branch](https://github.com/jasminsehic/usrsctp/tree/feature/windows-ctest-coverage); Section 3.7 | Initial inventory recorded; later live reconciliation corrected the test count and platform execution claims. |\n| 2026-12-27 | Completed Task 1 live inventory and evidence reconciliation | [PR #782](https://github.com/sctplab/usrsctp/pull/782), head de062d2; [Cross-platform CI run 51777187909](https://github.com/sctplab/usrsctp/actions/runs/51777187909); [ABI run 51777187847](https://github.com/sctplab/usrsctp/actions/runs/51777187847); [CIFuzz run 51777187865](https://github.com/sctplab/usrsctp/actions/runs/51777187865) | Corrected CTest count/labels, Windows and Meson execution claims, Switch result, QNX/remote-lab gates, static analysis/ABI/fuzz evidence and historical Buildbot mapping. Task 1 marked Done; Task 2 remains Not started. |
+| 2026-12-26 | Added source-derived program/test inventory | [PR #63 branch](https://github.com/jasminsehic/usrsctp/tree/feature/windows-ctest-coverage); Section 3.7 | Initial inventory recorded; later live reconciliation corrected the test count and platform execution claims. |
+| 2026-12-27 | Completed Task 1 live inventory and evidence reconciliation | [PR #782](https://github.com/sctplab/usrsctp/pull/782), head de062d2; [Cross-platform CI run 51777187909](https://github.com/sctplab/usrsctp/actions/runs/51777187909); [ABI run 51777187847](https://github.com/sctplab/usrsctp/actions/runs/51777187847); [CIFuzz run 51777187865](https://github.com/sctplab/usrsctp/actions/runs/51777187865) | Corrected CTest count/labels, Windows and Meson execution claims, Switch result, QNX/remote-lab gates, static analysis/ABI/fuzz evidence and historical Buildbot mapping. Task 1 marked Done; Task 2 remains Not started. |
 
 ## 8. Open questions that require evidence before final decisions
 
-1. **Per-run regression evidence:** The live CMake source currently registers 33 CTest cases in the IPv4-enabled full configuration (2 smoke, 31 regression); native MSVC excludes 20 pthread-dependent cases, and `test_getaddrs` is conditional on IPv4. The remaining question is the exact discovered/executed/skipped result on each platform and configuration. Do not carry forward the earlier approximate target of 43 without evidence.
-2. **Meson smoke scope:** Should `test_getaddrs` join the Meson smoke suite, or remain a separately invoked test? Decide based on the intended taxonomy and actual behaviour.
+1. **Per-run regression evidence:** The live CMake source registers 31 CTest cases in the IPv4-enabled POSIX configuration (2 smoke, 25 regression-labelled, 1 address-labelled and 3 unlabelled); 30 when IPv4 is disabled. The current matrix run provides representative evidence, but future changes must continue recording discovered/executed/skipped results per platform and configuration. Do not carry forward the earlier approximate target of 43 without evidence.
+2. **Meson test execution:** Should the registered `test_getaddrs` be invoked through `meson test`, or should Meson remain build-only in CI? The two loop programs are not currently registered as Meson tests.
 3. **Historical Buildbot detail:** Can more worker logs or factory definitions be recovered for NetBSD, OpenBSD, macOS, Raspberry Pi ARM, Ubuntu and Windows? Until then, only the known builder list and detailed FreeBSD run are confirmed.
 4. **Regression platform set:** Which platforms can reliably execute the full CTest suite, and which should run a defined subset?
 5. **Windows compatibility helper ownership:** Which declarations belong in the existing `platform_helpers.h`, and which are specific compatibility shims? Decide based on semantic ownership, not line-count consolidation.
