@@ -64,6 +64,7 @@ jobs:
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
           echo "Cppcheck exit status: $cppcheck_status"
           tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
+          exit "$cppcheck_status"
           {
             echo "### Cppcheck (${{ matrix.platform }})"
             echo "- Errors reported: $errors"
