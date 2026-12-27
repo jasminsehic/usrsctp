@@ -46,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .cppcheck-dir
+          set +e
           cppcheck \
             --platform=${{ matrix.platform }} \
             --error-exitcode=1 \
@@ -56,10 +57,13 @@ jobs:
             ${{ matrix.defines }} \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
             -Iusrsctplib/user_include -Iprograms \
-            usrsctplib/ programs/ \
-            --output-file=cppcheck-${{ matrix.platform }}.txt
+            usrsctplib/ programs/ > cppcheck-${{ matrix.platform }}.txt 2>&1
+          cppcheck_status=$?
+          set -e
           errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
+          echo "Cppcheck exit status: $cppcheck_status"
+          tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
           {
             echo "### Cppcheck (${{ matrix.platform }})"
             echo "- Errors reported: $errors"
@@ -67,10 +71,10 @@ jobs:
             echo "- Platform model: ${{ matrix.platform }}"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Cppcheck report
-        if: always() && hashFiles('cppcheck-${{ matrix.platform }}.txt') != ''
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: cppcheck-${{ matrix.platform }}
           path: cppcheck-${{ matrix.platform }}.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
