@@ -1,0 +1,72 @@
+name: Cppcheck
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cppcheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cppcheck:
+    name: Ubuntu 24.04 - Cppcheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Cppcheck and CMake dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake cppcheck
+      - name: Configure full-feature CMake compile database
+        run: |
+          cmake -S . -B build-cppcheck -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -Dsctp_debug=ON -Dsctp_invariants=ON \
+            -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+      - name: Run Cppcheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
+          time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
+          inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
+          if [ -z "$queue_header" ] || [ -z "$time_header" ] || [ -z "$inet_header" ]; then
+            echo "::error::Could not locate required Linux system headers for Cppcheck."
+            exit 1
+          fi
+          cppcheck_status=0
+          cppcheck --enable=warning,performance,portability --inline-suppr \
+            --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
+            --include="$queue_header" --include="$time_header" --include="$inet_header" \
+            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 -Iusrsctplib/user_include -Iprograms \
+            -D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 \
+            --project=build-cppcheck/compile_commands.json \
+            --output-file=cppcheck-report.txt || cppcheck_status=$?
+          errors=$(grep -c ': error:' cppcheck-report.txt || true)
+          warnings=$(grep -c ': warning:' cppcheck-report.txt || true)
+          {
+            echo "### Cppcheck"
+            echo "- Errors reported: $errors"
+            echo "- Warnings reported: $warnings"
+            echo "- Exit status: $cppcheck_status"
+            echo "- Full report is attached as an artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$cppcheck_status" -ne 0 ]; then
+            echo "::error::Cppcheck reported unhandled diagnostics (exit status $cppcheck_status; $errors errors, $warnings warnings)."
+            exit "$cppcheck_status"
+          fi
+      - name: Upload Cppcheck report
+        if: always() && hashFiles('cppcheck-report.txt') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cppcheck-report
+          path: cppcheck-report.txt
+          if-no-files-found: error
