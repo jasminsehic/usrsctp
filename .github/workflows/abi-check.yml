@@ -53,6 +53,7 @@ jobs:
             echo "- Baseline: ${BASELINE_REF} (${old_sha})"
             echo "- Candidate: ${new_sha}"
             echo "- Comparison: libabigail abidiff"
+            echo "- Public symbols: usrsctp_ namespace"
             echo "- Platform: Ubuntu 24.04, x86_64, GCC"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -95,40 +96,10 @@ jobs:
           test -n "$new_lib"
 
           set +e
-          # The installed public API in usrsctp.h uses the usrsctp_ prefix.
-          # Internal SCTP/socket/mbuf helpers are ELF-visible but are not public ABI.
+          # Public API declarations in usrsctp.h use the usrsctp_ prefix.
+          # Drop other ELF-visible internal SCTP/socket/mbuf helper symbols.
           abidiff \
-            --keep '^usrsctp_.*            "$old_lib" "$new_lib" 2>&1 | tee abi-results/abidiff.txt
-          code=${PIPESTATUS[0]}
-          set -e
-
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          # libabigail: bit 1 is an error, bit 2 is a usage error, and bit 8
-          # indicates an incompatible ABI change. Bit 4 alone represents
-          # compatible additions and is informational.
-          if (( (code & 1) || (code & 2) || (code & 8) )); then
-            echo "incompatible=true" >> "$GITHUB_OUTPUT"
-            echo "ABI incompatibility detected (abidiff exit code $code)." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "incompatible=false" >> "$GITHUB_OUTPUT"
-            echo "No incompatible ABI change detected (abidiff exit code $code)." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload ABI comparison report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: usrsctp-abidiff-report
-          path: abi-results/abidiff.txt
-          if-no-files-found: warn
-          retention-days: 90
-
-      - name: Fail on incompatible ABI change
-        if: steps.abidiff.outputs.incompatible == 'true'
-        run: |
-          echo "abidiff reported an incompatible ABI change against ${BASELINE_REF}."
-          exit 1
- \
+            --keep '^usrsctp_.*' \
             --headers-dir1 install-old/include \
             --headers-dir2 install-new/include \
             "$old_lib" "$new_lib" 2>&1 | tee abi-results/abidiff.txt
