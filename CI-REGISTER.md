@@ -66,7 +66,7 @@ The important current responsibilities and overlaps are:
 | MSVC CMake | Currently limited to two smoke tests by design. | Keep the limitation explicit; do not describe it as full regression coverage. |
 | MinGW CMake | Has expanded test coverage/matrix work underway. | Audit and document actual runnable tests and platform limitations; target broad CTest coverage where supported. |
 | Switch/devkitPro | `build-devkitpro.sh` handles the platform-specific cross-compilation/test preparation. | Retain as a platform-specific helper; call it from the platform-test workflow rather than making it a general build orchestrator. |
-| QNX | Dedicated native build/test job. It has been paused temporarily in the current RC work while the CI architecture is being clarified. | Keep its configuration available while paused; resume only after its test discovery, execution and IPv4/IPv6 coverage are verified. |
+| QNX | Dedicated QNX 8.0 build/test job, gated by ACCEPT_QNX_LICENSE. It builds with CMake and manually invokes selected test binaries. | It is not CTest-driven and was absent from the sampled run. Record as gated/not verified, not as an unconditional paused or passing job. |
 | Apple SDK | Build-only library validation; no runtime tests in the observed path. | Report as build-only unless a viable test host/runtime is added. |
 
 ### 3.2 Existing orchestration overlap
@@ -518,7 +518,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] The QNX job is stable across repeated runs and does not rely on accidental test ordering.
 - [ ] The job is green on the intended release-candidate commit.
 
-**Initial status:** Blocked / paused (job intentionally disabled in the RC work branch pending completion of this design and validation).
+**Current status:** Blocked / gated (the job requires ACCEPT_QNX_LICENSE, was absent from run 51777187909, and still uses manual test invocations rather than CTest).
 
 ### 13. Verify remaining platform coverage and close gaps
 
