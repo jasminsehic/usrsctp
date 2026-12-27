@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: sudo apt-get update && sudo apt-get install -y build-essential autoconf automake libtool pkg-config
+      - run: sudo apt-get update && sudo apt-get install -y build-essential autoconf automake libtool pkg-config pkg-config
       - name: Bootstrap, configure and build
         run: sh .github/scripts/build-autotools.sh make
 
@@ -35,7 +35,7 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config pkg-config
             ./bootstrap
             ./configure --prefix=/usr/local --enable-pkg-config
             make -j2
@@ -138,7 +138,7 @@ jobs:
           commands: |
             set -eux
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
             sh .github/scripts/build-autotools.sh make
 
   openindiana:
@@ -172,5 +172,5 @@ jobs:
           cache-after-prepare: true
           prepare: |
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
           run: CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/build-autotools.sh make
