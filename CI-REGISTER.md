@@ -280,21 +280,19 @@ The current `remote-lab-tests` job is guarded by `vars.SCTP_LAB_ENABLED == 'true
 
 ### 3.9 Integration-test investigation and sequencing
 
-The integration-test work is intentionally **not part of the initial Task 2 implementation**. It is the final workflow to design and implement, after the build-system, smoke and regression workflows are working and their coverage is verified.
+Integration implementation was initially deferred until after the core build, smoke and regression workflow split. The user subsequently explicitly asked to proceed with integration while core platform verification continued. The current source analysis and implementation are recorded in Sections 3.11-3.12.
 
 Current evidence and conclusions:
 
 - Historical Buildbot FreeBSD build 63 invoked `st_client`, `http_client` and `http_client_upcall`, in addition to `ekr_loop` and `ekr_loop_upcall`. The recovered evidence establishes these invocations, not a complete successful test history or the full remote server implementation.
-- `st_client` uses AF_CONN over a UDP socket. In-tree `ekr_server` is its transport-side counterpart, but their current association shutdown behaviour does not match: the client waits for peer disconnect/error, while the server does not close on receipt of application data. Historical Buildbot logs also show st_client timeouts.
-- `http_client` and `http_client_upcall` use ordinary IPv4/IPv6 SCTP stream sockets with UDP encapsulation, send PPID 63 and wait for the server to close the association. In-tree `daytime_server` and `daytime_server_upcall` are closer lifecycle matches: they accept, send one response and close, but are IPv4-only and use a different PPID/service. The clients do not validate response content or PPID. `echo_server` and `echo_server_upcall` support IPv4/IPv6 and UDP encapsulation but do not perform the same one-response-and-close lifecycle.
-- No evidence currently proves that an external server source file is missing from the repository. The exact historical HTTP/SCTP responder and its relationship to the in-tree examples remain unconfirmed. Do not assume the examples are drop-in equivalents; reproduce and compare behaviour before adapting them.
-- The current fork/RC `remote-lab-tests` job is an opt-in addition, guarded by `SCTP_LAB_ENABLED`; it is not present in the inspected upstream master workflow. Its exact introducing commit, original owner, server implementation and purpose remain untraced.
-- The historical IPv4 endpoint `10.0.11.80` is RFC 1918 private space. `2003:a:e03:d411::80` is IPv6 global-unicast space, not ULA. These defaults do not establish the lab's physical/network location or prove that the historical Buildbot and current opt-in workflow use the same host.
-- A local reproduction likely needs at least two deliberately specified peer scenarios: AF_CONN-over-UDP with deterministic association shutdown, and IP-SCTP-over-UDP-encapsulation for IPv4 and IPv6 with deterministic response and shutdown. The local server lifecycle, client exit conditions, port configuration, readiness, cleanup and expected output must be verified.
-- The historical Buildbot communication coverage is not considered replaced by the current opt-in job, which was skipped in the sampled run. Keep the remote lab unchanged as optional additional interoperability coverage while investigating; do not remove it or claim parity.
+- `st_client` uses AF_CONN over UDP. In-tree `ekr_server` is a transport-side listener, but it does not reply or close on receipt of application data. It is not a drop-in peer for the client's expected shutdown.
+- `http_client` and `http_client_upcall` use IP SCTP with UDP encapsulation and wait for response data followed by peer closure. The daytime servers are closer lifecycle matches, but are IPv4-only and use daytime PPID/data; the echo servers keep the association open. None is an exact HTTP/SCTP server.
+- The opt-in `remote-lab-tests` job was present in the fork implementation base and not in the inspected upstream master workflow. It runs clients against external endpoints and does not start a local server or configure a VPN.
+- `10.0.11.80` is private IPv4; `2003:a:e03:d411::80` is global-unicast IPv6. The workflow contains no private-network route setup, so the private endpoint is not inherently reachable from a standard GitHub-hosted runner.
+- A local loopback peer has now been implemented for AF_CONN/UDP and IP UDP-encapsulated SCTP over IPv4/IPv6. The new CTest integration test runs the existing clients against it; the opt-in remote lab remains a separate external interoperability check.
+- The local integration test initially passed on Ubuntu 24.04 and Debian Forky. Cross-platform validation is ongoing; Switch is excluded from the process-based harness, while QNX should execute it through its CTest action when QNX is enabled and provisioned.
 
-**Agreed sequencing:** defer the integration-test workflow and local peer implementation until last. First complete and verify the core Task 2 separation and the ordinary smoke/regression test paths. Then return to the historical Buildbot evidence, determine exact client/server behaviour, prototype local peers from existing examples or minimal dedicated responders, compare scenarios, and only then decide CTest labels and platform expansion. The eventual target is to run applicable integration scenarios across the same broad platform set used for smoke/regression testing, subject to demonstrated OS/network capability. Do not promise universal platform support before testing.
-
+**Current sequencing:** integration implementation is now in progress at the user's direction. Continue validating the core workflows in parallel; do not claim Buildbot parity until the remote server-side details are recovered or the local scenarios are shown to cover the relevant behaviour. The target is broad platform execution subject to demonstrated OS/runtime capability.
 
 
 ### 3.10 Task 2 implementation baseline: Windows CTest branch
@@ -641,7 +639,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] The QNX job is stable across repeated runs and does not rely on accidental test ordering.
 - [ ] The job is green on the intended release-candidate commit.
 
-**Current status:** Blocked / gated (the job requires ACCEPT_QNX_LICENSE, was absent from run 51777187909, and still uses manual test invocations rather than CTest).
+**Current status:** In progress. The hard disable is removed and the job now uses the QNX action's CTest plan; actual execution still depends on QNX secrets and `ACCEPT_QNX_LICENSE=true`.
 
 ### 13. Verify remaining platform coverage and close gaps
 
@@ -723,7 +721,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] Fuzzing configuration does not create unnecessary diagnostic or CI machinery.
 - [ ] The release candidate has a recorded result for the agreed fuzzing gate.
 
-**Initial status:** Not started (independent workflow identified as an architectural requirement; live integration needs verification).
+**Current status:** In progress. Cppcheck and scan-build are separate workflows; the six-model matrix and corrected compiler-interception path require final report review.
 
 ### 18. Define and enforce the 0.9.6.0 CI release gate
 
@@ -757,7 +755,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 | D-05 | Run broad smoke tests and selective full regression tests. | Avoid duplicate suite execution across every feature combination while retaining broad runtime coverage. | Agreed |
 | D-06 | Preserve historical Buildbot communication coverage in the migration. | Detailed FreeBSD builder ran loop and client/server communication examples; Buildbot was not build-only. | Agreed |
 | D-07 | Keep Switch/devkitPro as a platform-specific path. | Its cross-toolchain and runtime constraints differ from native desktop platforms. | Agreed |
-| D-08 | Pause QNX while the CTest and IPv4/IPv6 path is resolved; retain its configuration. | Existing job needed clarification and should not report partial/unclear coverage as complete. | Implemented on RC work branch; revalidation required |
+| D-08 | Initially pause QNX while the CTest and IPv4/IPv6 path is resolved; re-enable it for a controlled validation run once the workflow is corrected. | The job is no longer hard-disabled and now passes its CTest plan through the QNX action. Actual execution still requires credentials and explicit license acceptance. | Superseded by D-20 |
 | D-09 | Preserve Meson's registered smoke suite on Ubuntu and Debian while keeping the full regression suite in CTest. | The implementation base registers `ekr_loop` and `ekr_loop_upcall` in the Meson `smoke` suite; the workflow now invokes that suite. `test_getaddrs` is not part of the Meson smoke suite and remains in CTest regression. | Implemented; branch-head verification pending |
 | D-10 | Use libtorrent CI as a source of patterns, not a template to copy. | Independent ABI/static/fuzz workflows and reusable actions are useful; its build/test ownership differs. | Agreed |
 | D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |
@@ -768,11 +766,11 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 | D-16 | Build CTest binaries in the same job that executes them; consolidate repeated regression runs to the canonical full-feature configuration while retaining feature-matrix smoke coverage. | Avoid artifact coupling and unnecessary full-suite repetition. The 36-job CMake build/install matrix remains intact; runtime tests are separated into test-cmake.yml. | Implemented in workflow design; execution verification pending |
 | D-17 | Recreate the historical SCTP client communication paths with a local loopback server/client harness and a distinct integration label. | In-tree examples do not exactly match the clients' response/close behaviour. The new test peer supplies AF_CONN/UDP and IP UDP-encapsulation peers; the external lab remains a separate opt-in path. | Implemented; cross-platform verification pending |
 | D-18 | Use the libtorrent-style six-model Cppcheck matrix, adapted to usrsctp. | unix64, unix32, win32A, win32W, win64 and mips32 cover distinct data models and OS preprocessor paths; they are not actual cross-builds. | Implemented; matrix verification pending |
-| D-19 | Keep the CI register only on ci-register, not on implementation branches. | The register is the canonical design/progress record. A working copy was mistakenly introduced on the implementation branch and is being consolidated into ci-register before deletion. | Corrective action in progress |
+| D-19 | Keep the CI register only on ci-register, not on implementation branches. | The working copy was consolidated into this branch and deleted from the implementation branch. | Done |
 | D-20 | Re-enable the QNX CMake/CTest job for a real validation attempt, without silently accepting the QNX licence. | The hard `if: false` guard is removed. The setup action still requires the configured QNX credentials and `ACCEPT_QNX_LICENSE=true`. | Enabled; run pending |
 | D-21 | Require evidence that scan-build actually intercepted compilation before reporting a clean analysis. | The previous successful job produced no reports and did not establish compiler interception. The new workflow wraps CMake configure and build together, captures verbose output and uploads its report. | Corrected; run pending |
 | D-22 | Preserve base-branch NMake and Meson smoke execution. | NMake x86/x64 run `ekr_loop` and `ekr_loop_upcall`; Meson runs its two-test smoke suite on Ubuntu and Debian. | Implemented; branch-head verification pending |
-| D-23 | Keep the register canonical on ci-register. | Implementation branches should contain code/workflow changes only; progress and design history belongs in this register branch. | Corrective action in progress |
+| D-23 | Keep the register canonical on ci-register. | Implementation branches should contain code/workflow changes only; progress and design history belongs in this register branch. | Done |
 
 ## 7. Progress and evidence ledger
 
@@ -801,6 +799,8 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 | 2026-12-28 | Added local SCTP integration peer, process runner and multi-platform workflow | [Integration workflow run 52142661637](https://github.com/jasminsehic/usrsctp/actions/runs/52142661637) | Ubuntu and Debian local integration tests passed (1/1 CTest each, five scenarios per test). Other platform jobs were in progress; opt-in external lab skipped. |
 | 2026-12-28 | Enabled QNX CTest job and marked Switch builds explicitly | [CMake workflow run 52142661596](https://github.com/jasminsehic/usrsctp/actions/runs/52142661596) | QNX is no longer guarded by `if: false`; actual execution still depends on QNX secrets and `ACCEPT_QNX_LICENSE=true`. Switch helper passes `SCTP_SWITCH=ON` so process-based integration targets are excluded. |
 | 2026-12-28 | Recorded prior completed workflow evidence and current verification gaps | [CMake build run 52127703846](https://github.com/jasminsehic/usrsctp/actions/runs/52127703846); [CTest run 52127703821](https://github.com/jasminsehic/usrsctp/actions/runs/52127703821); [Autotools run 52127703520](https://github.com/jasminsehic/usrsctp/actions/runs/52127703520); [Meson run 52127703513](https://github.com/jasminsehic/usrsctp/actions/runs/52127703513); [ABI run 52127703579](https://github.com/jasminsehic/usrsctp/actions/runs/52127703579); [CIFuzz run 52127703498](https://github.com/jasminsehic/usrsctp/actions/runs/52127703498) | CMake build/test and Autotools runs had cancellations (not build failures) and are not green; Meson 2/2 jobs and ABI passed; CIFuzz 5/5 passed. |
+
+| 2026-12-28 | Consolidated the implementation-branch register into the canonical register branch | [canonical register update](https://github.com/jasminsehic/usrsctp/commit/de1ccabcbe8be6148c218d6c36fb0f2bbb49a4ba); [implementation-branch register removal](https://github.com/jasminsehic/usrsctp/commit/329b11fa171702cbb92ffdaba70f669981516aae) | The duplicate `CI-REGISTER.md` was removed from `ci/separate-build-test-workflows`; this `ci-register` branch is the sole register location. |
 
 ## 8. Open questions that require evidence before final decisions
 
