@@ -37,9 +37,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: sudo apt-get update && sudo apt-get install -y build-essential cmake
       - name: Build and test Debug feature matrix
-        run: sh .github/scripts/cmake-feature-matrix.sh test make
-      - name: Build and test RelWithDebInfo feature matrix
-        run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo sh .github/scripts/cmake-feature-matrix.sh test make
+        run: TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test make
+      - name: Build and test RelWithDebInfo CTest matrix
+        run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test make
 
   macos:
     name: macOS 15 Intel - CTest smoke and regression matrix
@@ -49,9 +49,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: brew install cmake make
       - name: Build and test Debug feature matrix
-        run: sh .github/scripts/cmake-feature-matrix.sh test gmake
-      - name: Build and test RelWithDebInfo feature matrix
-        run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo sh .github/scripts/cmake-feature-matrix.sh test gmake
+        run: TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test gmake
+      - name: Build and test RelWithDebInfo CTest matrix
+        run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test gmake
 
   freebsd:
     name: FreeBSD 15 - CTest smoke and regression matrix
@@ -199,7 +199,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
               cmake --build $dir --config $buildType --parallel 2
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-              ctest --test-dir $dir -C $buildType --output-on-failure -L smoke
+              ctest --test-dir $dir -C $buildType --output-on-failure -LE integration
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
           }
@@ -212,7 +212,7 @@ jobs:
         run: |
           cmake -S . -B build-msvc-x86 -A Win32 -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
           cmake --build build-msvc-x86 --config Debug --parallel 2
-          ctest --test-dir build-msvc-x86 -C Debug --output-on-failure -L smoke
+          ctest --test-dir build-msvc-x86 -C Debug --output-on-failure -LE integration
 
   windows-nmake:
     name: Windows - NMake x86/x64 smoke tests
