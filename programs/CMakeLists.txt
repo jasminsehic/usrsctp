@@ -129,7 +129,7 @@ endif ()
 
 
 # Local integration helpers use process creation and are not runnable on Switch.
-if (NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+if (NOT SCTP_SWITCH)
 	list(APPEND check_programs
 		test_integration_server.c
 		test_integration_runner.c
@@ -286,7 +286,7 @@ endif ()
 
 # Reproduce the historical SCTP client/server paths locally on loopback.
 # Switch (CMAKE_SYSTEM_NAME=Generic) cannot spawn peer processes from an NRO.
-if (sctp_inet AND sctp_inet6 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+if (sctp_inet AND sctp_inet6 AND NOT SCTP_SWITCH)
 	add_test(NAME test_integration_clients
 		COMMAND test_integration_runner
 			$<TARGET_FILE:test_integration_server>
