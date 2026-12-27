@@ -329,7 +329,7 @@ The first implementation pass separates the build/test responsibilities while re
 | `.github/workflows/test-cmake.yml` | Builds test binaries in the same job that executes them. Uses the six feature configurations for smoke tests and the full IPv4+IPv6+invariants configuration for the regression label on Ubuntu, Debian, macOS, FreeBSD, NetBSD, OpenBSD, DragonFlyBSD, Raspberry Pi OS ARMv7, OpenIndiana and GNU Hurd. Windows retains MSVC x64 smoke across the 12 build-type/feature combinations, MSVC x86 smoke, NMake x86/x64 test targets and MinGW x86/x64 six-configuration smoke plus full-feature regression. The Windows paths are separate MSVC, NMake and MinGW jobs to keep failures and timeouts independently diagnosable. |
 | `.github/workflows/abi-check.yml` | Renamed ABI gate; uses libabigail `abidiff` against the fixed 0.9.5.0 baseline, with matching shared-library CMake builds and an uploaded report. Triggered on feature-branch pushes/PRs as well as master. It does not post PR comments. |
 | `.github/workflows/cppcheck.yml`, `.github/workflows/scan-build.yml` | Independent Cppcheck and Clang scan-build gates extracted from the Ubuntu CMake matrix. Their analysis configuration and report/failure behaviour are retained. |
-| `.github/workflows/cifuzz.yml` | Existing fuzz jobs retained and branch triggers broadened so this feature branch can exercise the same gates. The TSan job's former master-only condition was also removed so all five jobs are eligible on this branch. The ABI workflow was aligned with libtorrent's libabigail `abidiff` approach: fixed baseline tag, baseline/candidate shared-library builds, compatibility exit-bit handling and a report artifact. No automated PR comment is posted. |
+| `.github/workflows/cifuzz.yml` | Existing fuzz jobs retained and branch triggers broadened so this feature branch can exercise the same gates. The TSan job's former master-only condition was also removed so all five jobs are eligible on this branch. The ABI workflow was aligned with libtorrent's libabigail `abidiff` approach: fixed baseline tag, baseline/candidate shared-library builds, compatibility exit-bit handling and a report artifact. The first comparison exposed many ELF-visible internal `sctp_*`, `m_*`, socket and `uiomove` helpers, so the command now filters to the `usrsctp_` symbol namespace declared by the installed public header while retaining header-based type analysis. The first run's incompatible result is diagnostic only; the filtered rerun must establish the public ABI result. No automated PR comment is posted. |
 | `.github/scripts/build-autotools.sh` | Extracted Autotools-only bootstrap/configure/build helper. Retains timeout handling and optional process diagnostics. |
 | `.github/scripts/cmake-feature-matrix.sh` | Shared explicit `build` and `test` modes. Both build all six feature configurations; `test` additionally runs smoke in each and regression once in the full-feature configuration. |
 | `.github/scripts/build-unix.sh` | Retained temporarily because the existing remote-lab job still calls it. It is no longer used by the ordinary Autotools, CMake build or CMake test jobs. Remove or replace it only when the deferred integration job is redesigned. |
@@ -349,6 +349,438 @@ The first implementation pass separates the build/test responsibilities while re
 
 
 The first CIFuzz run revealed that the TSan job still retained its previous master-only job condition and was skipped on the feature branch. That condition has been removed; the subsequent run must show the TSan job queued/executed rather than skipped. The Autotools helper workflow was also corrected to retain pkg-config on Raspberry Pi OS and GNU Hurd as in the former combined workflow.
+
+
+
+The first ABI execution (run 52125640347) built both libraries successfully but returned an incompatible result because internal implementation functions were exported from both shared libraries and included in the raw ELF symbol comparison. Inspection of the installed `usrsctp.h` found 39 public API functions, all using the `usrsctp_` prefix. The workflow now uses libabigail's `--keep '^usrsctp_.* `sh -n` syntax validation in the local execution environment. This is only shell parsing evidence, not an execution of the CMake/Autotools builds. No GitHub Actions run records have yet been returned for the implementation branch head, so YAML acceptance and runtime workflow behaviour remain unverified. Do not mark Task 2 Done on the basis of source inspection or shell syntax alone.
+ Do not mark the workflows or Task 2 verified until the branch has actual workflow runs and their jobs/logs have been checked. In particular, confirm YAML/workflow acceptance, CTest discovered/executed counts, the NMake test targets, Switch manifest count, Debian install/pkg-config checks, static-analysis reports, ABI report, and all CIFuzz jobs.
+
+
+## 4. Target architecture
+
+The proposed separation is by responsibility, not by operating system alone. Platform-specific jobs remain where necessary, but the test policy and reporting should be consistent.
+
+### 4.1 Proposed workflow ownership
+
+| Workflow | Primary responsibility | Expected contents | Must not become |
+|---|---|---|---|
+| `.github/workflows/build-with-cmake.yml` | Upstream-style CMake build compatibility | CMake configure/build/install matrix across supported OS/build types/feature combinations. Keep the broad matrix (currently 96 upstream combinations) where practical. | The place where every configuration runs the full regression suite. |
+| `.github/workflows/build-autotools.yml` | Autotools compatibility | Bootstrap/configure/build and Debian install/pkg-config validation. Build-only; preserve platform-specific environments. | A second copy of CTest regression execution. |
+| `.github/workflows/build-meson.yml` | Meson build compatibility | Meson setup and compile only. Keep the Meson test declarations, but run the common smoke/regression suite through CMake/CTest. | A separate test-selection policy or duplicate regression execution. |
+| `.github/workflows/test-cmake.yml` | CMake runtime tests | Build test binaries in the same job; run the existing six-configuration smoke policy and full-feature regression suite through CTest on supported platforms. | A broad build-only compatibility matrix. |
+| `.github/workflows/abi-check.yml` | ABI compatibility | Preserve the existing 0.9.5.0 baseline comparison, report and artifact. | A baseline that silently changes. |
+| `.github/workflows/cppcheck.yml` and `scan-build.yml` | Independent static analysis | Preserve current Cppcheck and Clang scan-build configuration and report behaviour as separate gates. | Analysis coupled to an unrelated CMake matrix job. |
+
+Names are proposals, not a requirement to split files if the actual workflow boundaries prove clearer another way. The important requirement is explicit ownership and independent failure reporting.
+
+### 4.2 Proposed scripts and reusable actions
+
+- Use `.github/scripts/build-autotools.sh` for Autotools bootstrap/configure/build and `.github/scripts/cmake-feature-matrix.sh` for explicit CMake build/test modes. The legacy `build-unix.sh` remains only for the existing remote-lab job until the deferred integration work.
+- Integrate Debian Forky's pkg-config/install validation into the single Autotools execution so it does not build Autotools twice.
+- Keep `.github/scripts/build-devkitpro.sh` as the Switch-specific helper. Invoke it from the platform runtime workflow.
+- Add a CTest helper only if it genuinely centralises repeated test selection, timeout, output and reporting behaviour. Do not add a wrapper that merely renames a one-line command.
+- Use `.github/actions/` composite actions only for setup or execution sequences that are genuinely repeated and stable. Avoid premature generic abstractions.
+
+### 4.3 Test taxonomy
+
+Use consistent names, labels and reporting to distinguish:
+
+1. **Build-only:** configure/build/install succeeds. No runtime claim.
+2. **Smoke:** quick runtime check of basic operation, suitable for broad platform coverage. Existing examples include `ekr_loop` and `ekr_loop_upcall`; address/API checks may be included where they are genuinely smoke-level.
+3. **Regression:** expanded CTest suite covering deeper API and protocol behaviours, including recently added regression cases such as `test_reset_unordered`, `test_reset_multiple`, `test_sync_conninput_reentrancy`, `test_unaccepted_callback` and `test_callback_reentrancy`.
+4. **Platform-specific:** tests requiring a platform SDK, OS behaviour, cross-toolchain, network setup or hardware/runtime peculiarities.
+5. **Historical communication coverage:** SCTP communication examples and endpoint scenarios inherited from Buildbot, including the client/server examples where they remain applicable.
+
+The exact labels should be standardised in CMake/CTest and used consistently in workflow invocations. A test should not be called “full” unless the run actually discovers and executes the complete intended set. Test discovery count, executed count, skipped count and failures should be visible.
+
+### 4.4 Coverage strategy
+
+- Keep broad build-only feature compatibility in the CMake matrix.
+- Run smoke checks across the broadest practical native platform matrix.
+- Run the expanded regression suite on a deliberate set of platforms/configurations where the tests are supported.
+- Select a canonical full-feature regression configuration (the current Unix path uses IPv4 + IPv6 + SCTP invariants) and make the selection explicit.
+- Do not repeat the full regression suite in every CMake feature/build-type combination; retain smoke coverage across the six feature configurations and run the full regression label in the canonical full-feature configuration.
+- Do not claim that MSVC, Apple SDK, Switch or QNX has full coverage merely because its library builds.
+- Where a platform cannot run a test, record the reason and the alternative coverage. Unsupported is not the same as passed.
+
+### 4.5 Relationship to libtorrent CI
+
+The inspected libtorrent RC_2_1 workflows provide useful structural examples: separate ABI, Cppcheck, CIFuzz and OS-specific workflows, plus selective reusable composite actions. The ABI workflow's fixed released baseline → candidate build → `abidiff` sequence is a useful pattern.
+
+Do not copy libtorrent's structure literally. Its Linux/macOS workflows combine build and test execution, and its primary build-system mix (Boost.Build plus CMake) differs from usrsctp's Autotools/CMake/Meson/CTest and historical Buildbot requirements. The design here should avoid platform-specific drift in test selection by centralising the test taxonomy and CTest policy.
+
+---
+
+## 5. Numbered delivery tasks and definitions of done
+
+Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task is Done only when every DoD item is satisfied and evidence is recorded below. Subtasks can be tracked in the task's evidence section or in follow-up commits/PRs.
+
+### 1. Establish and maintain the authoritative CI inventory
+
+**Outcome:** A maintained, evidence-backed inventory of every CI workflow/job and every program/test relevant to build, smoke, regression, historical communication and static-analysis coverage.
+
+**Why:** The same executable can be built by several build systems but run by only one, while other programs are registered only in CTest or depend on a remote SCTP service. Without recording those distinctions, a workflow can look comprehensive while silently omitting historical behaviour or repeating tests unnecessarily.
+
+**Definition of done**
+- [x] Every workflow and job on the active release-candidate development branch is listed with OS/architecture/toolchain, build system, feature flags, build/install steps, test command, test level and gating conditions.
+- [x] Every program target is classified as build-only example, local smoke test, regression test, remote integration test or analysis tool.
+- [x] The CMake/CTest inventory lists every registered test name, its label, platform/build guards, and conditional registration (including the IPv4-only `test_getaddrs` case).
+- [x] Autotools, Meson, NMake, MinGW, MSVC, Switch and QNX test registration/execution are recorded separately; no cross-build-system coverage is inferred.
+- [x] Historical Buildbot `st_client`, `http_client`, `http_client_upcall`, `ekr_loop`, `ekr_loop_upcall`, Cppcheck and scan-build responsibilities are mapped to current equivalents or explicitly marked as gaps.
+- [x] Remote endpoint dependencies, opt-in conditions, expected-failure cases and address-family coverage are documented.
+- [x] Duplicate builds/tests, parallelism/resource conflicts, inconsistent names and build-only versus runtime-test confusion are identified.
+- [x] Configured intent is distinguished from actual discovery, execution, pass, skip and failure evidence.
+- [x] The inventory is checked against live workflow/source files and representative successful run logs; unknown historical details remain explicitly unknown.
+
+**Final status:** Done (live candidate workflows, build/test registrations, representative job logs and historical Buildbot evidence reconciled in Section 3.7; unavailable historical worker factories are explicitly marked unknown).
+
+### 2. Separate build compatibility from runtime-test orchestration
+
+**Outcome:** Clear ownership for CMake, Autotools, Meson and platform runtime testing.
+
+**Why:** The current Unix helper combines Autotools, CMake feature-matrix builds and CTest. This makes workflow ownership unclear and contributes to duplicate work.
+
+**Definition of done**
+- [ ] CMake build compatibility is owned by the CMake workflow.
+- [ ] Autotools and Meson compatibility are explicit build-system jobs.
+- [ ] Runtime smoke/regression policy is owned by the platform-test workflow or a clearly shared test helper.
+- [ ] Platform-specific commands remain explicit and are not forced into an inappropriate common abstraction.
+- [ ] No workflow relies on an undocumented side effect of another script to run its tests.
+- [ ] Workflow/job names describe what they actually validate.
+
+**Current status:** In progress (implementation branch created from PR #63 head; live branch-specific baseline reconciled in Section 3.10; no workflow files changed yet).
+
+### 3. Preserve and clarify the upstream-style CMake compatibility matrix
+
+**Outcome:** Broad CMake configure/build/install coverage remains independently visible.
+
+**Why:** Upstream master uses a 96-configuration CMake matrix as build-compatibility coverage. The RC's added runtime testing should complement, not accidentally replace or narrow, that purpose.
+
+**Definition of done**
+- [ ] The intended OS, build-type and feature-option matrix is documented.
+- [ ] All supported matrix combinations configure, build and install, or have a documented platform-specific exclusion.
+- [ ] Build-only jobs do not imply runtime-test coverage.
+- [ ] Matrix changes are justified by compatibility evidence and release needs.
+- [ ] Workflow output identifies the effective feature configuration.
+
+**Initial status:** Not started (upstream baseline inspected; RC implementation needs live audit).
+
+### 4. Make Autotools execution single-pass and self-contained
+
+**Outcome:** One clear Autotools execution per intended platform job, including install and package metadata validation where required.
+
+**Why:** Debian Forky currently performs Autotools directly and then invokes a shared script that repeats Autotools. The shared script also hides CMake/CTest work behind an Autotools-looking name.
+
+**Definition of done**
+- [ ] The Autotools helper owns only Autotools operations and explicitly required validation.
+- [ ] Debian Forky's bootstrap/configure/build/install and pkg-config checks run once.
+- [ ] No caller repeats the same Autotools build through a second helper invocation.
+- [ ] Ubuntu and macOS Autotools-only paths continue to work, including macOS `gmake`.
+- [ ] Native Unix platforms that need CMake/CTest invoke those responsibilities explicitly elsewhere.
+- [ ] Autotools `TESTS` is not expanded to the full CTest suite without a separate compatibility audit.
+- [ ] Logs clearly distinguish Autotools configure, build, install and package metadata checks.
+
+**Initial status:** Not started (duplication identified; proposed narrowing/rename agreed).
+
+### 5. Define Meson as a build-system compatibility path with deterministic smoke execution
+
+**Outcome:** Meson configure/build and its own registered smoke tests run consistently without port collisions or misleading coverage claims.
+
+**Why:** Meson is a portability/cross-compilation build-system option, not the project's expanded regression framework. The current candidate registers `test_getaddrs` only; the workflow compiles Meson targets but does not invoke `meson test`.
+
+**Definition of done**
+- [ ] Meson configure/build coverage is explicit for each selected platform.
+- [ ] The workflow states which Meson tests are in the `smoke` suite and which are not.
+- [ ] Tests sharing UDP ports are serialised or otherwise isolated.
+- [ ] The decision whether `test_getaddrs` belongs in Meson smoke is documented and reflected in execution.
+- [ ] Meson smoke results are not reported as execution of the expanded CTest regression suite.
+- [ ] Debian/Ubuntu/macOS Meson paths do not cause duplicate unrelated builds.
+
+**Initial status:** In progress (loop-test serialisation committed on the RC work branch; Actions validation pending at last check).
+
+### 6. Recover and preserve historical Buildbot coverage
+
+**Outcome:** A documented migration map from historical Buildbot responsibilities to GitHub Actions jobs/tests.
+
+**Why:** Buildbot covered real SCTP communication scenarios, not just compilation. The master/worker configuration was external to this repository, and only part of the historical builder execution has been recovered so far.
+
+**Definition of done**
+- [ ] The historical builder list is recorded, including BSD, macOS, Raspberry Pi ARM, Ubuntu, Windows MinGW/MSVC/NMake, Cppcheck and scan-build.
+- [ ] Available historical commands and test examples are mapped to current equivalents.
+- [ ] The FreeBSD build-63 communication-test sequence is accounted for.
+- [ ] Missing historical worker details are explicitly marked unknown rather than inferred.
+- [ ] Each still-relevant historical behaviour has a current test/job owner or a documented reason for retirement.
+- [ ] The migration has no unexplained loss of communication, callback, upcall, IPv4 or IPv6 coverage.
+
+**Initial status:** In progress (builder list and detailed FreeBSD example recovered; other worker factories still need investigation).
+
+### 7. Standardise test taxonomy, registration, naming and reporting
+
+**Outcome:** A consistent smoke/regression/platform-specific test model across CTest and platform workflows.
+
+**Why:** Inconsistent names and test discovery make it difficult to compare platform coverage or tell whether a job ran the intended tests.
+
+**Definition of done**
+- [ ] CTest labels consistently identify smoke and regression tests (and any further agreed categories).
+- [ ] Workflow test invocations use the same taxonomy and naming conventions.
+- [ ] Autotools, Meson and NMake test names are clear and consistent with the workflow naming policy where applicable.
+- [ ] Each test run reports discovered, executed, skipped and failed counts.
+- [ ] Test timeouts and failure output are consistently useful.
+- [ ] A green job cannot conceal that its intended tests were not discovered or were skipped.
+
+**Initial status:** Not started (taxonomy proposed; implementation audit required).
+
+### 8. Establish broad, honest smoke coverage across supported platforms
+
+**Outcome:** Fast basic runtime validation on the broadest practical native platform matrix.
+
+**Why:** Build compatibility alone cannot establish that the library starts, communicates or handles basic operations correctly on a platform.
+
+**Definition of done**
+- [ ] Each supported platform is classified as smoke-tested, build-only, or explicitly unsupported for runtime testing.
+- [ ] Smoke tests are selected consistently where the platform supports them.
+- [ ] The historical loop/client/server behaviours are mapped to current smoke tests.
+- [ ] Platform-specific limitations and required network setup are documented.
+- [ ] The workflow reports the exact tests run on each platform.
+- [ ] No platform is described as smoke-tested when it only compiled the library.
+
+**Initial status:** Not started (existing smoke paths identified; full matrix needs verification).
+
+### 9. Establish a canonical expanded CTest regression run
+
+**Outcome:** A dependable full regression run on selected compatible platforms/configurations, with clear evidence of the complete intended suite.
+
+**Why:** The RC adds substantially more regression coverage than upstream master. It should be exercised deliberately without multiplying the entire suite across every build-only feature combination.
+
+**Definition of done**
+- [ ] The canonical regression feature configuration is explicit (currently the full IPv4 + IPv6 + SCTP invariants configuration is the leading candidate).
+- [ ] The expected test inventory is enumerated from actual CTest registration, not an assumed count.
+- [ ] The full suite executes on the designated platforms.
+- [ ] New regression cases, including reset, callback and reentrancy cases, are included where compatible.
+- [ ] Any excluded test/platform combination has a recorded technical reason.
+- [ ] CI output proves discovery and execution counts match the intended suite.
+- [ ] The suite is stable, with flaky tests and resource/port collisions resolved rather than hidden by retries.
+
+**Initial status:** In progress (expanded suite exists in RC work; exact per-platform execution and count require fresh verification).
+
+### 10. Complete Windows coverage by toolchain, without conflating the levels
+
+**Outcome:** Explicit and verified Windows coverage for MinGW, MSVC and NMake according to each toolchain's capabilities.
+
+**Why:** These are distinct build environments with different compatibility and runtime constraints. A passing MinGW regression run does not prove MSVC or NMake ran the same suite.
+
+**Definition of done**
+- [ ] MinGW test discovery and execution are inventoried, with a documented path to the broad regression suite (target approximately 43 tests where supported).
+- [ ] Required Windows compatibility headers/helpers are reviewed for correct ownership and reuse; do not move code into `platform_helpers.h` merely for superficial consolidation.
+- [ ] MSVC's current two-test smoke scope is explicit and either retained with rationale or expanded based on demonstrated compatibility.
+- [ ] NMake build and its two smoke tests are separately reported.
+- [ ] IPv4/IPv6 feature combinations are recorded for each toolchain.
+- [ ] Each Windows job reports exact discovered/executed/skipped tests.
+- [ ] No toolchain's coverage is inferred from another toolchain's result.
+
+**Initial status:** In progress (Windows expansion work exists; current state needs revalidation).
+
+### 11. Complete Nintendo Switch/devkitPro coverage and establish its limits
+
+**Outcome:** A stable Switch build/test path with an explicit inventory of what can and cannot execute, including IPv6 feasibility.
+
+**Why:** Switch uses a distinct devkitPro environment. CI success needs to mean more than a successful cross-compile, and unsupported tests must not be silently counted as coverage.
+
+**Definition of done**
+- [ ] The Switch compatibility inventory identifies platform/API gaps affecting each test.
+- [ ] IPv4 and IPv6 support/limitations are established from the actual SDK/runtime, not assumed.
+- [ ] The build helper and workflow have clear ownership and minimal duplication.
+- [ ] Every test that can run under the available environment is executed and reported.
+- [ ] Tests that cannot run are listed with the specific missing API/runtime capability.
+- [ ] Experimental emulator/runtime jobs are retained only if they provide repeatable value and do not destabilise standard CI.
+- [ ] The workflow does not claim the full desktop regression suite if it runs only a subset.
+
+**Initial status:** In progress (devkitPro expansion and emulator experiments have occurred; a systematic compatibility inventory remains required).
+
+### 12. Resume and complete QNX coverage using CTest-driven discovery/execution
+
+**Outcome:** QNX runs a clear, repeatable test set with explicit IPv4 and IPv6 coverage and correct test discovery.
+
+**Why:** QNX previously stood out because its test discovery/execution path was not aligned with the CTest-driven model used elsewhere. Its job was paused while the architecture and test orchestration were being clarified.
+
+**Definition of done**
+- [ ] The QNX job is re-enabled after its blocking issues are resolved.
+- [ ] QNX uses CTest-driven test discovery/execution for the registered compatible tests.
+- [ ] IPv4 and IPv6 configurations are both exercised where the QNX stack and build support them.
+- [ ] Any sockaddr/layout compatibility additions are validated against the QNX ABI and do not introduce an unjustified library soname change.
+- [ ] The exact QNX test inventory and skipped tests are reported.
+- [ ] The QNX job is stable across repeated runs and does not rely on accidental test ordering.
+- [ ] The job is green on the intended release-candidate commit.
+
+**Current status:** Blocked / gated (the job requires ACCEPT_QNX_LICENSE, was absent from run 51777187909, and still uses manual test invocations rather than CTest).
+
+### 13. Verify remaining platform coverage and close gaps
+
+**Outcome:** BSD, macOS, Raspberry Pi ARM, OpenIndiana/Solaris, GNU Hurd and other supported environments have an explicit build/test level and reliable execution.
+
+**Why:** The platform matrix is broader than the default Ubuntu/Windows/macOS runners. The replacement must preserve platform support while being honest about which tests each environment can execute.
+
+**Definition of done**
+- [ ] FreeBSD, NetBSD, OpenBSD and DragonFlyBSD build/test paths are inventoried.
+- [ ] macOS native and Apple SDK paths are distinguished (runtime tests versus SDK build-only).
+- [ ] Raspberry Pi ARMv7, OpenIndiana/Solaris and GNU Hurd paths are inventoried.
+- [ ] Each platform's build system, feature flags, smoke tests and regression tests are recorded.
+- [ ] Missing tests are either enabled or documented with a concrete technical limitation.
+- [ ] Platform-specific failures are not hidden by a generic success status.
+
+**Initial status:** Not started (platforms identified; complete current matrix verification pending).
+
+### 14. Make workflow orchestration deterministic and remove accidental overlap
+
+**Outcome:** Predictable job dependencies, concurrency, timeouts and resource use, without test collisions or unnecessary repeated work.
+
+**Why:** The Meson UDP-port collision demonstrated that tests which appear independent can share resources. The Debian Autotools duplication demonstrated that orchestration can repeat work unintentionally.
+
+**Definition of done**
+- [ ] Each workflow/job has a clear trigger and responsibility.
+- [ ] Independent quality gates run independently where appropriate.
+- [ ] Job dependencies are used only when a real prerequisite exists.
+- [ ] Tests sharing ports, files, interfaces or other resources are serialised or isolated.
+- [ ] Duplicate builds are removed where doing so does not create fragile artifact coupling.
+- [ ] Timeouts, cancellation and concurrency groups are deliberate and documented.
+- [ ] Logs identify the build/test stage that failed.
+- [ ] The final design avoids unnecessary generic scripts/actions.
+
+**Initial status:** In progress (Meson serialization fix made on RC work branch; broader orchestration audit pending).
+
+### 15. Establish independent static-analysis coverage
+
+**Outcome:** Cppcheck and Clang scan-build (and any deliberately selected additional analysis) run as identifiable quality gates.
+
+**Why:** Historical Buildbot had Cppcheck and scan-build builders. These are not substitutes for runtime tests and should not disappear during workflow restructuring.
+
+**Definition of done**
+- [ ] Cppcheck has an independently visible workflow/job.
+- [ ] Clang scan-build has an independently visible workflow/job.
+- [ ] Tool versions, configuration and analysed source scope are reproducible.
+- [ ] Findings and suppressions are reviewable; suppressions are not added merely to make CI green.
+- [ ] Failures are distinguishable from build/test failures.
+- [ ] Any additional analyser (for example clang-tidy) has a clear value proposition before adoption.
+
+**Initial status:** Not started (historical responsibilities identified; workflow ownership to be confirmed).
+
+### 16. Establish ABI compatibility checking against a fixed release baseline
+
+**Outcome:** Candidate ABI changes are compared with a stable released baseline and reported independently.
+
+**Why:** The 0.9.6.0 release candidate must not accidentally break the library ABI. A fixed baseline makes the comparison meaningful and repeatable.
+
+**Definition of done**
+- [ ] The baseline release/version and build configuration are explicitly fixed.
+- [ ] Baseline and candidate libraries are built with compatible toolchain/options.
+- [ ] An ABI comparison tool such as `abidiff` is run.
+- [ ] ABI changes are surfaced with actionable output and reviewed.
+- [ ] Baseline updates require an explicit decision and register entry.
+- [ ] The workflow runs independently of unrelated test jobs.
+
+**Current status:** In progress (the workflow now uses `abidiff` against fixed tag 0.9.5.0 with matching CMake shared-library builds; final Actions verification and review of the report are pending).
+
+### 17. Verify CIFuzz/fuzzing as an independent quality gate
+
+**Outcome:** Fuzz targets are built and the intended fuzzing checks execute with visible results.
+
+**Why:** Fuzzing covers classes of malformed-input and state-space behaviour that ordinary regression tests do not. A workflow file alone is not evidence that fuzzing ran.
+
+**Definition of done**
+- [ ] The current CIFuzz integration and its trigger conditions are inventoried.
+- [ ] The intended fuzz targets are listed and shown to build.
+- [ ] CI output demonstrates that fuzz execution occurred, or explicitly reports why it did not.
+- [ ] Failures are independently visible and actionable.
+- [ ] Fuzzing configuration does not create unnecessary diagnostic or CI machinery.
+- [ ] The release candidate has a recorded result for the agreed fuzzing gate.
+
+**Initial status:** Not started (independent workflow identified as an architectural requirement; live integration needs verification).
+
+### 18. Define and enforce the 0.9.6.0 CI release gate
+
+**Outcome:** A single documented set of CI evidence required before the release candidate is considered CI-ready.
+
+**Why:** Without a release gate, a collection of green jobs can still leave important gaps: build-only jobs mistaken for tests, skipped QNX jobs, missing historical communication coverage, or unexecuted regression cases.
+
+**Definition of done**
+- [ ] Required build-compatibility jobs are listed.
+- [ ] Required smoke platforms are listed.
+- [ ] Required full-regression platforms/configurations and expected test counts are listed.
+- [ ] Historical communication tests and platform-specific requirements are accounted for.
+- [ ] Static analysis, ABI and fuzzing requirements are stated.
+- [ ] Paused/unsupported jobs have explicit release decisions and rationale.
+- [ ] All required checks pass on the same identified release-candidate commit.
+- [ ] The register records commit SHA, workflow run links, results, exceptions and outstanding risks.
+- [ ] No task is marked Done based only on intended configuration; actual run evidence is attached.
+
+**Initial status:** Not started (depends on completion of the preceding inventory and coverage tasks).
+
+---
+
+## 6. Decisions and rationale log
+
+| ID | Decision / conclusion | Rationale and evidence | Status |
+|---|---|---|---|
+| D-01 | Preserve upstream's broad CMake matrix as build compatibility, not as regression coverage. | Upstream master has a 96-configuration CMake build/install matrix and no CTest invocation in the inspected workflow. | Agreed |
+| D-02 | Separate build-system compatibility from runtime-test orchestration. | Current `build-unix.sh` mixes Autotools, CMake matrix and CTest; Debian Forky repeats Autotools. | Agreed |
+| D-03 | Do not expand Autotools `TESTS` to all CTest tests without a portability audit. | Current Autotools registration is intentionally small; tests may have platform/API constraints. | Agreed |
+| D-04 | Treat Meson as an additional portable build system, not a full regression framework. | PR #300's stated platform/cross-compilation scope and current small test registrations. | Agreed |
+| D-05 | Run broad smoke tests and selective full regression tests. | Avoid duplicate suite execution across every feature combination while retaining broad runtime coverage. | Agreed |
+| D-06 | Preserve historical Buildbot communication coverage in the migration. | Detailed FreeBSD builder ran loop and client/server communication examples; Buildbot was not build-only. | Agreed |
+| D-07 | Keep Switch/devkitPro as a platform-specific path. | Its cross-toolchain and runtime constraints differ from native desktop platforms. | Agreed |
+| D-08 | Pause QNX while the CTest and IPv4/IPv6 path is resolved; retain its configuration. | Existing job needed clarification and should not report partial/unclear coverage as complete. | Implemented on RC work branch; revalidation required |
+| D-09 | Treat Meson as a separate build-system compatibility path; do not imply it runs loop smoke tests unless they are registered and invoked. | Live candidate meson.build registers test_getaddrs only, and the workflow does not run meson test. Earlier loop-test serialization notes belong to an earlier working branch. | Current candidate state verified |
+| D-10 | Use libtorrent CI as a source of patterns, not a template to copy. | Independent ABI/static/fuzz workflows and reusable actions are useful; its build/test ownership differs. | Agreed |
+| D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |
+| D-12 | Use the live PR #782 source and Actions logs as the authoritative Task 1 baseline; correct the earlier 33-test/MinGW/Meson/Switch assumptions. | Candidate head de062d2 and run 51777187909 show 31 CTest registrations with IPv4, 25 regression labels, three unlabelled tests, Windows smoke-only registration, Meson build-only execution and a 31/31 Switch run. | Recorded |
+| D-15 | Keep build-system compatibility and runtime CTest ownership separate, while retaining QNX and Switch in the existing CMake workflow. | The implementation branch contains expanded Windows, Switch and Meson test behaviour beyond the earlier PR #782 snapshot. New build-only Autotools/Meson workflows, CMake build workflow and CTest workflow preserve those platform-specific paths; the Switch adapter and disabled QNX job remain in the CMake workflow. | Implemented; execution verification pending |
+| D-16 | Build CTest binaries in the same job that executes them; consolidate repeated regression runs to the canonical full-feature configuration while retaining feature-matrix smoke coverage. | Avoid artifact coupling and unnecessary full-suite repetition. The 36-job CMake build/install matrix remains intact; runtime tests are separated into `test-cmake.yml`. | Implemented in workflow design; execution verification pending |
+| D-14 | Defer integration-test workflow design/implementation until after core build, smoke and regression workflows are working. | Historical Buildbot client/server behaviour, in-tree example lifecycle matches, and opt-in remote-lab provenance remain insufficiently established. Preserve current optional lab while investigating; implement local parity and broad platform expansion as the final workflow task. | Agreed |
+| D-13 | Label all registered POSIX regression cases consistently; investigate local peers for the historical SCTP communication clients before designing cross-platform integration coverage. | Three previously unlabelled tests now carry the `regression` label. Source review identifies `ekr_server` as the AF_CONN transport peer candidate for `st_client` (but not a complete close/shutdown match) and `daytime_server`/`daytime_server_upcall` as closer IPv4 request/response/close peers for the HTTP clients. IPv6 and one-shot AF_CONN responder behaviour, plus historical lab provenance, remain open. | Implemented / investigation in progress |
+
+## 7. Progress and evidence ledger
+
+Update this section as work lands. Prefer commit and workflow-run links over prose claims.
+
+| Date | Item | Evidence | Result / follow-up |
+|---|---|---|---|
+| 2026-12-26 | CI architecture and current-state inventory discussion | This register; upstream baseline `c8aebc95f877c7d506942d84b40e3ae6e5cfc9c7` | Initial design consolidated; validate against current RC branch before implementation. |
+| 2026-12-26 | QNX job paused and Meson loop tests serialised on RC work branch | Commit [ad9fe3f](https://github.com/jasminsehic/usrsctp/commit/ad9fe3f9b109e38e04fe98729a6a88efe013525f); [Actions run 51945468990](https://github.com/jasminsehic/usrsctp/actions/runs/51945468990) | Run was pending at last check; confirm final status. Changes are not part of this register branch unless separately merged/cherry-picked. |
+| 2026-12-26 | Register branch created from fork master | `ci-register` | This document is the first register entry. |
+| 2026-12-26 | PR #63 consolidated to one commit | [`54fd29d`](https://github.com/jasminsehic/usrsctp/commit/54fd29d13a39db1f2dc850c191be898d74b3ae75) | Replaced the 41-commit PR head with one commit containing the identical final tree and the original PR base as its parent. PR remains open; new CI development can proceed as additional commits. |
+| 2026-12-26 | Added source-derived program/test inventory | [PR #63 branch](https://github.com/jasminsehic/usrsctp/tree/feature/windows-ctest-coverage); Section 3.7 | Initial inventory recorded; later live reconciliation corrected the test count and platform execution claims. |
+| 2026-12-27 | Deferred integration-test implementation to the final workflow stage | Section 3.9 and Decision D-14 | Current source findings, server-example mismatches, address classification, unknown remote-lab provenance and the agreed sequencing are recorded. Task 2 can proceed without implementing or redesigning `test-integration.yml`; revisit only after the core test workflows are verified. |
+| 2026-12-27 | Refined Task 2 workflows and performed static checks | [Windows workflow split 0c1f550](https://github.com/jasminsehic/usrsctp/commit/0c1f550f568e421b88073564a512392c49e219ca); [Autotools pkg-config dependencies 21ae139](https://github.com/jasminsehic/usrsctp/commit/21ae139f04d084d1e74b96064990a05146eb9588); shell helpers passed `sh -n` | Windows MSVC, NMake and MinGW tests are separate jobs; Autotools pkg-config dependencies retained. No Actions runs have been returned for branch commits; workflow verification remains open. |
+| 2026-12-27 | Refined ABI symbol scope after first abidiff run | [ABI public-symbol filter dd5846b](https://github.com/jasminsehic/usrsctp/commit/dd5846b9048107e48742e04807a59955eabdddd7); [initial ABI run 52125640347](https://github.com/jasminsehic/usrsctp/actions/runs/52125640347) | First run showed internal exported helpers dominating the diff. Added a `usrsctp_` public-symbol filter based on the installed public header; filtered rerun required before judging compatibility. |
+| 2026-12-27 | Aligned ABI workflow with libtorrent's abidiff approach | [ABI workflow commit 31b2c9f](https://github.com/jasminsehic/usrsctp/commit/31b2c9f19f8da83defa2568a79469693ada69e0c); libtorrent reference `.github/workflows/abi-check.yml` on `arvidn/libtorrent:RC_2_1` | Replaced abi-dumper/abi-compliance-checker with libabigail `abidiff`, matching baseline/candidate shared CMake builds, compatibility exit-bit handling and report artifact. No public PR comment is generated. Verification pending. |
+| 2026-12-27 | Corrected feature-branch CIFuzz gating and Autotools package dependencies | [CIFuzz TSan condition 30b8263](https://github.com/jasminsehic/usrsctp/commit/30b826318d9456f9f13cf7020a0551dc6a745ed7); [Autotools pkg-config 08f22fa](https://github.com/jasminsehic/usrsctp/commit/08f22fa5c4bb3265815166d95ea17e49d6a15230) | TSan is now eligible on feature-branch pushes; pkg-config dependencies retained on ARMv7 and GNU Hurd. Earlier run attempts were cancelled by subsequent commits; the final verification run must use the register-updated branch head. |
+| 2026-12-27 | Started Task 2 on `ci/separate-build-test-workflows` from PR #63 head `4b870ce1393331a450b0c74c3554ca5a2ac108e0` | Sections 3.10-3.11; branch commits [b5aec07](https://github.com/jasminsehic/usrsctp/commit/b5aec0701bf501022eaa2dd1bfe3c784cafbdd3f), [c389d8c](https://github.com/jasminsehic/usrsctp/commit/c389d8ce3455c347ccc0ca68652ba5afe108f580), [a3c7faa](https://github.com/jasminsehic/usrsctp/commit/a3c7faa5003f71858ae0b331afddd314111dbbf4), [f85fd97](https://github.com/jasminsehic/usrsctp/commit/f85fd9792672e00ace5b312eec833709294756a8), [31a25e1](https://github.com/jasminsehic/usrsctp/commit/31a25e12b1d59d227eb2c392d38e9e1cd5cfbd25), [04a4c66](https://github.com/jasminsehic/usrsctp/commit/04a4c66907eecaed138cc36bc4ddc643f2a10e79), [166d8ec](https://github.com/jasminsehic/usrsctp/commit/166d8ec4fb8e4cc3b7633fce78eae237bc8215d5), [05bfebf](https://github.com/jasminsehic/usrsctp/commit/05bfebf175713611943ffd3cec2efd4f0ddef607), [02be501](https://github.com/jasminsehic/usrsctp/commit/02be5010c45e2b7595df279daa79c3e1d24fbc45), [5cec140](https://github.com/jasminsehic/usrsctp/commit/5cec140ad0e2c02450eff718678dd1f18020c52e), [44a284c](https://github.com/jasminsehic/usrsctp/commit/44a284c4dae4325963aad6d1645aef838bc307cd), [4dfde3f](https://github.com/jasminsehic/usrsctp/commit/4dfde3f7e4d833a4b89f19a265bedea32b0b2724), [c5eb502](https://github.com/jasminsehic/usrsctp/commit/c5eb5026c58a85fbe1b2ac11d1f3fc45e1bf1c9e), [bccf896](https://github.com/jasminsehic/usrsctp/commit/bccf896709cd40e315af7b52a0369907fd59b49c), [1c97925](https://github.com/jasminsehic/usrsctp/commit/1c97925ab6dc58fca639cdae38d441cbd5611f20), [7ac57be](https://github.com/jasminsehic/usrsctp/commit/7ac57bee4b1c5103d986d200e7d77506e9112b86) | Initial separation implemented. Register reconciles 33/32 CTest counts and records the intentional reduction in redundant full-regression repetitions. Actual Actions verification remains outstanding; Task 2 stays In progress. |
+| 2026-12-27 | Added the three missing CTest regression labels and documented integration-client/server investigation | [CMake label commit e0cc238](https://github.com/jasminsehic/usrsctp/commit/e0cc2385283cfdc43c09839ddbdf85500235b862); Sections 3.7-3.8 and D-13 | `test_reset_unordered` and both `close_unaccepted_child` variants are now regression-labelled. The register records current source-level client/server mapping, address classification, workflow provenance and unresolved server/lab questions. CI validation remains pending. |
+| 2026-12-27 | Completed Task 1 live inventory and evidence reconciliation | [PR #782](https://github.com/sctplab/usrsctp/pull/782), head de062d2; [Cross-platform CI run 51777187909](https://github.com/sctplab/usrsctp/actions/runs/51777187909); [ABI run 51777187847](https://github.com/sctplab/usrsctp/actions/runs/51777187847); [CIFuzz run 51777187865](https://github.com/sctplab/usrsctp/actions/runs/51777187865) | Corrected CTest count/labels, Windows and Meson execution claims, Switch result, QNX/remote-lab gates, static analysis/ABI/fuzz evidence and historical Buildbot mapping. Task 1 marked Done; Task 2 remains Not started. |
+
+## 8. Open questions that require evidence before final decisions
+
+1. **Per-run regression evidence:** The current source now registers 31 CTest cases in the IPv4-enabled POSIX configuration (2 smoke, 28 regression-labelled, 1 address-labelled); 30 when IPv4 is disabled. The three former unlabelled cases have been assigned the regression label, but a new CI run must confirm the 28-case label selection and execution. Continue recording discovered/executed/skipped results per platform and configuration. Do not carry forward the earlier approximate target of 43 without evidence.
+2. **Meson test execution:** Should the registered `test_getaddrs` be invoked through `meson test`, or should Meson remain build-only in CI? The two loop programs are not currently registered as Meson tests.
+3. **Historical Buildbot detail:** Can more worker logs or factory definitions be recovered for NetBSD, OpenBSD, macOS, Raspberry Pi ARM, Ubuntu and Windows? Until then, only the known builder list and detailed FreeBSD run are confirmed.
+4. **Regression platform set:** Which platforms can reliably execute the full CTest suite, and which should run a defined subset?
+5. **Windows compatibility helper ownership:** Which declarations belong in the existing `platform_helpers.h`, and which are specific compatibility shims? Decide based on semantic ownership, not line-count consolidation.
+6. **Switch IPv6:** Which IPv6 tests are technically possible under the actual devkitPro/libnx networking stack and CI runtime?
+7. **QNX feature matrix:** Can both IPv4 and IPv6 be built and tested in the QNX environment, and what exact CTest subset is supported?
+8. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline and passed in run 51777187847. Any future baseline change requires an explicit decision.
+9. **Fuzzing gate:** What exact CIFuzz targets, triggers and execution evidence are required for the release candidate?
+
+Do not resolve these questions by assumption. Record the evidence and decision in Sections 6 and 7.
+
+## 9. Change-control rules for this register
+
+- Keep the numbered task IDs stable. Add new tasks at the end; do not renumber existing tasks when one is completed.
+- Update a task's status only when its evidence supports the status.
+- For every completed task, record the relevant commit(s), workflow run(s), exact test/build results and any accepted exclusions.
+- If scope or architecture changes, add a decision-log entry with the reason and update affected task DoD items.
+- Keep this document focused on the 0.9.6.0 release-candidate CI mission. Do not turn it into a general project roadmap.
+- The register is a design and progress record; it does not itself implement, enable or merge any CI changes.
+` filter alongside both installed header directories, so internal SCTP/socket/mbuf helpers do not masquerade as public ABI changes. The report's two added `usrsctp_sysctl_*` symbols remain visible as compatible additions. Verify the filtered result before accepting this design.
 
 The two extracted POSIX shell helpers passed `sh -n` syntax validation in the local execution environment. This is only shell parsing evidence, not an execution of the CMake/Autotools builds. No GitHub Actions run records have yet been returned for the implementation branch head, so YAML acceptance and runtime workflow behaviour remain unverified. Do not mark Task 2 Done on the basis of source inspection or shell syntax alone.
  Do not mark the workflows or Task 2 verified until the branch has actual workflow runs and their jobs/logs have been checked. In particular, confirm YAML/workflow acceptance, CTest discovered/executed counts, the NMake test targets, Switch manifest count, Debian install/pkg-config checks, static-analysis reports, ABI report, and all CIFuzz jobs.
