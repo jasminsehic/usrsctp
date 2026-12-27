@@ -41,7 +41,46 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cppcheck
-      - name: Run Cppcheck for ${{ matrix.platform }}
+      - name: Configure full-feature CMake compile database
+        if: matrix.platform == 'unix64'
+        run: |
+          cmake -S . -B build-cppcheck -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -Dsctp_debug=ON -Dsctp_invariants=ON \
+            -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+      - name: Run Cppcheck using the CMake compile database
+        if: matrix.platform == 'unix64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
+          time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
+          inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
+          if [ -z "$queue_header" ] || [ -z "$time_header" ] || [ -z "$inet_header" ]; then
+            echo "::error::Could not locate required Linux system headers for Cppcheck."
+            exit 1
+          fi
+          set +e
+          cppcheck --enable=warning,performance,portability --inline-suppr \
+            --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
+            --include="$queue_header" --include="$time_header" --include="$inet_header" \
+            --project=build-cppcheck/compile_commands.json \
+            > cppcheck-${{ matrix.platform }}.txt 2>&1
+          cppcheck_status=$?
+          set -e
+          errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
+          warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
+          {
+            echo "### Cppcheck (${{ matrix.platform }})"
+            echo "- Errors reported: $errors"
+            echo "- Warnings reported: $warnings"
+            echo "- Input: full-feature CMake compile database"
+            echo "- Exit status: $cppcheck_status"
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
+          exit "$cppcheck_status"
+      - name: Run Cppcheck using the ${{ matrix.platform }} data model
+        if: matrix.platform != 'unix64'
         shell: bash
         run: |
           set -euo pipefail
@@ -62,14 +101,14 @@ jobs:
           set -e
           errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
-          echo "Cppcheck exit status: $cppcheck_status"
-          tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
           {
             echo "### Cppcheck (${{ matrix.platform }})"
             echo "- Errors reported: $errors"
             echo "- Warnings reported: $warnings"
             echo "- Platform model: ${{ matrix.platform }}"
+            echo "- Exit status: $cppcheck_status"
           } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
           exit "$cppcheck_status"
       - name: Upload Cppcheck report
         if: always()
