@@ -805,6 +805,8 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 
 | 2026-12-28 | Corrected ABI suppression and verified the public ABI report | [ABI check run 52145282194](https://github.com/jasminsehic/usrsctp/actions/runs/52145282194) | The previous suppression used the wrong variable name. Corrected it to `system_base_info`; report now has 0 removed, 0 changed, 2 added public functions and 0 variable changes. No incompatible ABI change detected. |
 
+| 2026-12-28 | Restored intended branch scope for Cppcheck suppression file | [temporary master addition 480c24d](https://github.com/jasminsehic/usrsctp/commit/480c24d4207a8bc8bf92183cbc845d28a6894ca3); [master tree restoration bc87dcd](https://github.com/jasminsehic/usrsctp/commit/bc87dcd10a65c25ccc028ede8bd74c4156fade92); [feature-branch addition fd09ac3](https://github.com/jasminsehic/usrsctp/commit/fd09ac383d95acc7441e8242cae278f47f78638c) | A missing branch argument briefly created `.cppcheck-suppressions` on the fork's default `master` branch. The file was immediately deleted from master and recreated only on `ci/separate-build-test-workflows`. Master’s file tree is restored; the create/delete commits remain in its history. |
+
 ## 8. Open questions that require evidence before final decisions
 
 1. **Branch-head workflow verification:** CMake build/test, Autotools, Meson, Cppcheck, scan-build, ABI, CIFuzz and integration workflows must be checked after the latest implementation-branch commit. Cancelled/queued/skipped jobs are not passing evidence.
