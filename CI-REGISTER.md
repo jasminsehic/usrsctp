@@ -352,7 +352,7 @@ The implementation branch is based on `feature/windows-ctest-coverage` at PR #63
 - CMake test run 52127703821: 12 jobs succeeded and macOS was cancelled. Overall run was not green.
 - Autotools run 52127703520: nine jobs succeeded and macOS was cancelled. Overall run was not green.
 - Meson run 52127703513: Ubuntu and Debian both passed; logs confirm 2/2 smoke tests on each.
-- ABI run 52127703579 passed the incompatibility gate, but a later report inspection showed this wording was too strong: it contained two compatible public API additions and one changed internal variable. The subsequent run 52144322567 confirmed the same result. The internal variable was `system_base_info`, not `sctp_base_info`; the suppression file has now been corrected to `system_base_info` and requires a fresh run.
+- ABI run 52127703579 passed the incompatibility gate, but a later report inspection showed this wording was too strong: it contained two compatible public API additions and one changed internal variable. The subsequent run 52144322567 confirmed the same result. The internal variable was `system_base_info`, not `sctp_base_info`; the suppression file was corrected to `system_base_info`. Corrected run 52145282194 passed with 0 removed, 0 changed, 2 added functions and 0 variable changes. The additions are the two public `usrsctp_sysctl_*_ootb_with_zero_cksum` APIs; no incompatible ABI change was detected.
 - CIFuzz run 52127703498: 5/5 jobs passed.
 - The old single-model Cppcheck run and the old scan-build run are not sufficient evidence for the new matrix/analyzer setup. The scan-build run in particular had no reports and must not be described as a successful analysis.
 - Newer branch-head runs are listed in Section 7. Treat queued, cancelled and skipped jobs as unverified.
@@ -803,6 +803,8 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 
 | 2026-12-28 | Consolidated the implementation-branch register into the canonical register branch | [canonical register update](https://github.com/jasminsehic/usrsctp/commit/de1ccabcbe8be6148c218d6c36fb0f2bbb49a4ba); [implementation-branch register removal](https://github.com/jasminsehic/usrsctp/commit/329b11fa171702cbb92ffdaba70f669981516aae) | The duplicate `CI-REGISTER.md` was removed from `ci/separate-build-test-workflows`; this `ci-register` branch is the sole register location. |
 
+| 2026-12-28 | Corrected ABI suppression and verified the public ABI report | [ABI check run 52145282194](https://github.com/jasminsehic/usrsctp/actions/runs/52145282194) | The previous suppression used the wrong variable name. Corrected it to `system_base_info`; report now has 0 removed, 0 changed, 2 added public functions and 0 variable changes. No incompatible ABI change detected. |
+
 ## 8. Open questions that require evidence before final decisions
 
 1. **Branch-head workflow verification:** CMake build/test, Autotools, Meson, Cppcheck, scan-build, ABI, CIFuzz and integration workflows must be checked after the latest implementation-branch commit. Cancelled/queued/skipped jobs are not passing evidence.
@@ -816,7 +818,7 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 9. **QNX execution:** Does the repository have the required QNX secrets and is `ACCEPT_QNX_LICENSE=true`? Confirm that the newly enabled job builds and runs the CTest plan, including the local integration test.
 10. **Cppcheck matrix:** Review the captured diagnostics from the six data models, especially the first `win32W` nonzero result. Do not suppress findings without source-level review.
 11. **scan-build:** The corrected run 52144322580 shows analyzer interception and produced 14 findings (7 null dereferences, 2 memory leaks, 4 use-after-free, 1 dead assignment), all in files unchanged from the implementation base. Review each path, distinguish real defects from analyzer limitations, and compare with historical Buildbot flags if recoverable. No suppression has been added.
-12. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline. Run 52144322567 found no incompatible change but reported two compatible API additions and one internal variable change; the suppression was corrected and requires a fresh run. Any future baseline change requires an explicit decision.
+12. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline. Corrected run 52145282194 found no incompatible change, two compatible public API additions and no remaining internal variable differences. Any future baseline change requires an explicit decision.
 13. **Fuzzing gate:** CIFuzz run 52127703498 passed 5/5 jobs. Confirm the newer run after the latest workflow changes before declaring the release gate green.
 
 Do not resolve these questions by assumption. Record the evidence and decision in Sections 6 and 7.
