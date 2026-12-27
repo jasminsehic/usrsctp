@@ -24,7 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CLIENT_TIMEOUT_MS 30000
+#define CLIENT_TIMEOUT_MS 90000
 #define SERVER_TIMEOUT_MS 10000
 #define SERVER_STARTUP_MS 500
 
@@ -267,6 +267,61 @@ run_scenario(const char *description,
     return (0);
 }
 
+static int
+run_expected_failure(const char *description,
+                      const char *server_executable, const char *const server_arguments[],
+                      const char *client_executable, const char *const client_arguments[])
+{
+    integration_child_t server, client;
+    int status;
+
+    printf("\n== Integration scenario: %s ==\n", description);
+    fflush(stdout);
+
+    if (start_child(server_executable, server_arguments, &server) != 0) {
+        return (-1);
+    }
+    sleep_milliseconds(SERVER_STARTUP_MS);
+    status = poll_child(&server);
+    if (status != 1) {
+        fprintf(stderr, "Server exited before negative client test (status %d, exit %d)\n",
+                status, server.exit_code);
+        terminate_child(&server);
+        return (-1);
+    }
+
+    if (start_child(client_executable, client_arguments, &client) != 0) {
+        terminate_child(&server);
+        return (-1);
+    }
+
+    status = wait_child(&client, CLIENT_TIMEOUT_MS);
+    if (status != 0) {
+        fprintf(stderr, "Negative client timed out or could not be waited on (status %d)\n",
+                status);
+        terminate_child(&client);
+        terminate_child(&server);
+        return (-1);
+    }
+    if ((client.exit_code != 60) && (client.exit_code != 61)) {
+        fprintf(stderr, "Expected client exit 60 or 61, got %d\n", client.exit_code);
+        terminate_child(&server);
+        return (-1);
+    }
+
+    status = poll_child(&server);
+    if (status != 1) {
+        fprintf(stderr, "Server exited unexpectedly during negative test (status %d, exit %d)\n",
+                status, server.exit_code);
+        terminate_child(&server);
+        return (-1);
+    }
+
+    terminate_child(&server);
+    printf("PASS: %s (client exit %d)\n", description, client.exit_code);
+    return (0);
+}
+
 static unsigned int
 current_process_id(void)
 {
@@ -281,12 +336,18 @@ int
 main(int argc, char *argv[])
 {
     char server_udp[16], client_udp[16], sctp_port[16];
+    char wrong_sctp_port[16], wrong_udp_port[16];
     const char *server_executable, *st_client, *http_client, *http_client_upcall;
     const char *server_arguments[6];
     const char *client_arguments[8];
     unsigned int base_port;
     unsigned int scenario = 0;
+    unsigned int family, client_index;
     int failed = 0;
+    const char *clients[] = {NULL, NULL};
+    const char *client_names[] = {"http_client", "http_client_upcall"};
+    const char *families[] = {"--ip4", "--ip6"};
+    const char *addresses[] = {"127.0.0.1", "::1"};
 
     if (argc != 5) {
         fprintf(stderr,
@@ -298,14 +359,16 @@ main(int argc, char *argv[])
     st_client = argv[2];
     http_client = argv[3];
     http_client_upcall = argv[4];
+    clients[0] = http_client;
+    clients[1] = http_client_upcall;
 
-    /* Separate high UDP/SCTP ports per scenario, derived from the process ID. */
+    /* Four distinct ports per scenario: server UDP, client UDP, SCTP, wrong UDP. */
     base_port = 15000 + (current_process_id() % 3000) * 16;
 
     /* AF_CONN over a connected UDP socket, using the in-tree st_client. */
-    snprintf(server_udp, sizeof(server_udp), "%u", base_port + scenario * 3);
-    snprintf(client_udp, sizeof(client_udp), "%u", base_port + scenario * 3 + 1);
-    snprintf(sctp_port, sizeof(sctp_port), "%u", base_port + scenario * 3 + 2);
+    snprintf(server_udp, sizeof(server_udp), "%u", base_port + scenario * 4);
+    snprintf(client_udp, sizeof(client_udp), "%u", base_port + scenario * 4 + 1);
+    snprintf(sctp_port, sizeof(sctp_port), "%u", base_port + scenario * 4 + 2);
     server_arguments[0] = "--af-conn";
     server_arguments[1] = server_udp;
     server_arguments[2] = client_udp;
@@ -324,38 +387,92 @@ main(int argc, char *argv[])
     }
     scenario++;
 
-    /* The callback and upcall HTTP/SCTP clients, over IPv4 and IPv6. */
-    {
-        const char *clients[] = {http_client, http_client_upcall};
-        const char *client_names[] = {"http_client", "http_client_upcall"};
-        const char *families[] = {"--ip4", "--ip6"};
-        const char *addresses[] = {"127.0.0.1", "::1"};
-        unsigned int family, client_index;
+    /*
+     * Recreate the remote-lab HTTP matrix locally:
+     * success, incorrect SCTP port and incorrect UDP encapsulation port,
+     * for each client over IPv4 and IPv6.
+     */
+    for (family = 0; family < 2; family++) {
+        for (client_index = 0; client_index < 2; client_index++) {
+            snprintf(server_udp, sizeof(server_udp), "%u", base_port + scenario * 4);
+            snprintf(client_udp, sizeof(client_udp), "%u", base_port + scenario * 4 + 1);
+            snprintf(sctp_port, sizeof(sctp_port), "%u", base_port + scenario * 4 + 2);
+            server_arguments[0] = families[family];
+            server_arguments[1] = sctp_port;
+            server_arguments[2] = server_udp;
+            server_arguments[3] = client_udp;
+            server_arguments[4] = NULL;
+            client_arguments[0] = addresses[family];
+            client_arguments[1] = sctp_port;
+            client_arguments[2] = "0";
+            client_arguments[3] = client_udp;
+            client_arguments[4] = server_udp;
+            client_arguments[5] = "/";
+            client_arguments[6] = NULL;
+            if (run_scenario(client_names[client_index],
+                             server_executable, server_arguments,
+                             clients[client_index], client_arguments) != 0) {
+                failed = 1;
+            }
+            scenario++;
 
-        for (family = 0; family < 2; family++) {
-            for (client_index = 0; client_index < 2; client_index++) {
-                snprintf(server_udp, sizeof(server_udp), "%u", base_port + scenario * 3);
-                snprintf(client_udp, sizeof(client_udp), "%u", base_port + scenario * 3 + 1);
-                snprintf(sctp_port, sizeof(sctp_port), "%u", base_port + scenario * 3 + 2);
-                server_arguments[0] = families[family];
-                server_arguments[1] = sctp_port;
-                server_arguments[2] = server_udp;
-                server_arguments[3] = client_udp;
-                server_arguments[4] = NULL;
-                client_arguments[0] = addresses[family];
-                client_arguments[1] = sctp_port;
-                client_arguments[2] = "0";
-                client_arguments[3] = client_udp;
-                client_arguments[4] = server_udp;
-                client_arguments[5] = "/";
-                client_arguments[6] = NULL;
-                if (run_scenario(client_names[client_index], server_executable,
-                                 server_arguments, clients[client_index],
-                                 client_arguments) != 0) {
+            snprintf(server_udp, sizeof(server_udp), "%u", base_port + scenario * 4);
+            snprintf(client_udp, sizeof(client_udp), "%u", base_port + scenario * 4 + 1);
+            snprintf(sctp_port, sizeof(sctp_port), "%u", base_port + scenario * 4 + 2);
+            snprintf(wrong_sctp_port, sizeof(wrong_sctp_port), "%u",
+                     (unsigned int)strtoul(sctp_port, NULL, 10) + 1);
+            server_arguments[0] = families[family];
+            server_arguments[1] = sctp_port;
+            server_arguments[2] = server_udp;
+            server_arguments[3] = client_udp;
+            server_arguments[4] = NULL;
+            client_arguments[0] = addresses[family];
+            client_arguments[1] = wrong_sctp_port;
+            client_arguments[2] = "0";
+            client_arguments[3] = client_udp;
+            client_arguments[4] = server_udp;
+            client_arguments[5] = "/";
+            client_arguments[6] = NULL;
+            {
+                char description[128];
+                snprintf(description, sizeof(description), "%s %s wrong SCTP port",
+                         client_names[client_index], family == 0 ? "IPv4" : "IPv6");
+                if (run_expected_failure(description,
+                                         server_executable, server_arguments,
+                                         clients[client_index], client_arguments) != 0) {
                     failed = 1;
                 }
-                scenario++;
             }
+            scenario++;
+
+            snprintf(server_udp, sizeof(server_udp), "%u", base_port + scenario * 4);
+            snprintf(client_udp, sizeof(client_udp), "%u", base_port + scenario * 4 + 1);
+            snprintf(sctp_port, sizeof(sctp_port), "%u", base_port + scenario * 4 + 2);
+            snprintf(wrong_udp_port, sizeof(wrong_udp_port), "%u",
+                     base_port + scenario * 4 + 3);
+            server_arguments[0] = families[family];
+            server_arguments[1] = sctp_port;
+            server_arguments[2] = server_udp;
+            server_arguments[3] = client_udp;
+            server_arguments[4] = NULL;
+            client_arguments[0] = addresses[family];
+            client_arguments[1] = sctp_port;
+            client_arguments[2] = "0";
+            client_arguments[3] = client_udp;
+            client_arguments[4] = wrong_udp_port;
+            client_arguments[5] = "/";
+            client_arguments[6] = NULL;
+            {
+                char description[128];
+                snprintf(description, sizeof(description), "%s %s wrong UDP encapsulation port",
+                         client_names[client_index], family == 0 ? "IPv4" : "IPv6");
+                if (run_expected_failure(description,
+                                         server_executable, server_arguments,
+                                         clients[client_index], client_arguments) != 0) {
+                    failed = 1;
+                }
+            }
+            scenario++;
         }
     }
 
