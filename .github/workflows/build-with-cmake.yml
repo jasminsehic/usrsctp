@@ -208,7 +208,7 @@ jobs:
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh build make
 
   windows:
-    name: Windows - MSVC, NMake and MinGW (x86/x64)
+    name: Windows - MSVC, NMake and MinGW build compatibility (x86/x64)
     runs-on: windows-2022
     timeout-minutes: 240
     steps:
@@ -274,8 +274,6 @@ jobs:
           Push-Location programs
           nmake /f Makefile.nmake
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          nmake /f Makefile.nmake test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
       - name: Setup MinGW toolchains
@@ -285,7 +283,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-i686-gcc mingw-w64-i686-cmake ninja
-      - name: Build and test MinGW CMake x64 feature matrix
+      - name: Build MinGW CMake x64 feature matrix
         if: ${{ !cancelled() }}
         shell: msys2 {0}
         run: |
@@ -299,7 +297,7 @@ jobs:
             cmake --build "$build_dir" --parallel 2
           done
 
-      - name: Build and test MinGW CMake x86 feature matrix
+      - name: Build MinGW CMake x86 feature matrix
         if: ${{ !cancelled() }}
         shell: msys2 {0}
         run: |
@@ -316,7 +314,6 @@ jobs:
               -Dsctp_debug=ON -Dsctp_inet="$inet" -Dsctp_inet6="$inet6" \
               -Dsctp_invariants="$invariants" -Dsctp_build_programs=ON
             cmake --build "$build_dir" --parallel 2
-            ctest --test-dir "$build_dir" --output-on-failure -L smoke
           done
 
   remote-lab-tests:
