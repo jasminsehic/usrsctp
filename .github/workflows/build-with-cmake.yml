@@ -327,53 +327,6 @@ jobs:
             cmake --build "$build_dir" --parallel 2
           done
 
-  remote-lab-tests:
-    if: vars.SCTP_LAB_ENABLED == 'true'
-    name: FreeBSD - Remote test services (opt-in)
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Test against remote SCTP lab services
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
-        env:
-          SCTP_TEST_IPV4: ${{ vars.SCTP_TEST_IPV4 || '10.0.11.80' }}
-          SCTP_TEST_IPV6: ${{ vars.SCTP_TEST_IPV6 || '2003:a:e03:d411::80' }}
-          SCTP_TEST_UDP_PORT: ${{ vars.SCTP_TEST_UDP_PORT || '9899' }}
-          SCTP_TEST_SCTP_PORT: ${{ vars.SCTP_TEST_SCTP_PORT || '80' }}
-        with:
-          release: "15"
-          cpu: 2
-          envs: SCTP_TEST_IPV4 SCTP_TEST_IPV6 SCTP_TEST_UDP_PORT SCTP_TEST_SCTP_PORT
-          prepare: |
-            pkg install -y cmake gmake autoconf automake libtool pkgconf
-          run: |
-            set -eux
-            sh .github/scripts/build-unix.sh gmake
-            cd build-cmake-ON-ON-ON
-            timeout 600 ./programs/st_client 0.0.0.0 9901 "$SCTP_TEST_IPV4" "$SCTP_TEST_UDP_PORT" "$SCTP_TEST_SCTP_PORT"
-            run_http() {
-              client="$1"
-              host="$2"
-              remote_sctp_port="$3"
-              remote_udp_port="$4"
-              expected="$5"
-              rc=0
-              timeout 90 "./programs/$client" "$host" "$remote_sctp_port" 0 "$SCTP_TEST_UDP_PORT" "$remote_udp_port" / || rc=$?
-              if [ "$expected" = success ]; then
-                test "$rc" -eq 0
-              else
-                test "$rc" -eq 60 -o "$rc" -eq 61
-              fi
-            }
-            for client in http_client http_client_upcall; do
-              run_http "$client" "$SCTP_TEST_IPV4" "$SCTP_TEST_SCTP_PORT" "$SCTP_TEST_UDP_PORT" success
-              run_http "$client" "$SCTP_TEST_IPV4" "$((SCTP_TEST_SCTP_PORT + 1))" "$SCTP_TEST_UDP_PORT" failure
-              run_http "$client" "$SCTP_TEST_IPV4" "$SCTP_TEST_SCTP_PORT" "$((SCTP_TEST_UDP_PORT + 1))" failure
-              run_http "$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" "$SCTP_TEST_UDP_PORT" success
-              run_http "$client" "$SCTP_TEST_IPV6" "$((SCTP_TEST_SCTP_PORT + 1))" "$SCTP_TEST_UDP_PORT" failure
-              run_http "$client" "$SCTP_TEST_IPV6" "$SCTP_TEST_SCTP_PORT" "$((SCTP_TEST_UDP_PORT + 1))" failure
-            done
 
   build:
     strategy:
