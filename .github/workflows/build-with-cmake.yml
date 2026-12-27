@@ -15,6 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  debian:
+    name: Debian 14 (Forky) - CMake feature matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build CMake feature matrix in Debian Forky
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
+            sh .github/scripts/cmake-feature-matrix.sh build make
+          '
+
   apple-sdk:
     name: Apple SDK - iOS, tvOS and watchOS
     runs-on: macos-15-intel
@@ -72,7 +86,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test on FreeBSD
+      - name: Build CMake feature matrix on FreeBSD
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
         with:
           release: "15"
@@ -90,7 +104,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test
+      - name: Build CMake feature matrix
         uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d
         with:
           release: "10"
@@ -114,7 +128,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test
+      - name: Build CMake feature matrix
         uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3
         with:
           release: "7.8"
@@ -124,8 +138,6 @@ jobs:
             pkg_add cmake gmake
           run: |
             set -eux
-            export AUTOCONF_VERSION=2.72
-            export AUTOMAKE_VERSION=1.18
             ulimit -c unlimited
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/cmake-feature-matrix.sh build gmake
             find . -name 'core' -o -name 'core.*'
@@ -136,7 +148,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test
+      - name: Build CMake feature matrix
         uses: vmactions/dragonflybsd-vm@84881684c8771163f1dd37820a358aa3cd8bc2f2
         with:
           release: "6"
@@ -154,7 +166,7 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test on 32-bit Raspberry Pi OS
+      - name: Build CMake feature matrix on 32-bit Raspberry Pi OS
         uses: pguyot/arm-runner-action@e1773de1ed6eb61848f5693de824d836f0b0ea25
         with:
           base_image: raspios_lite:latest
@@ -173,7 +185,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test on OpenIndiana
+      - name: Build CMake feature matrix on OpenIndiana
         uses: vmactions/openindiana-vm@b0669479e0325a25198dc7ed2a4b6089e98f91b3
         with:
           release: "202604-build"
@@ -191,7 +203,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test on GNU Hurd
+      - name: Build CMake feature matrix on GNU Hurd
         uses: vmactions/hurd-vm@430b769cb10d4019d62abb78fa4c48d29ef51765
         with:
           release: "2025"
