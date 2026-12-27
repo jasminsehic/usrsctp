@@ -1,0 +1,32 @@
+name: Clang scan-build
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan-build:
+    name: Ubuntu 24.04 - Clang static analyzer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Clang analyzer and CMake dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang-tools
+      - name: Configure and build with scan-build
+        run: |
+          cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          scan-build --status-bugs cmake --build build-scan --parallel 2
