@@ -164,13 +164,12 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
           run: CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh test make
 
-  windows:
-    name: Windows - MSVC, NMake and MinGW CTest
+  windows-msvc:
+    name: Windows - MSVC CMake smoke tests
     runs-on: windows-2022
-    timeout-minutes: 300
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
       - name: Configure MSVC x64
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
@@ -198,7 +197,6 @@ jobs:
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
           }
-
       - name: Configure MSVC x86
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
@@ -210,6 +208,12 @@ jobs:
           cmake --build build-msvc-x86 --config Debug --parallel 2
           ctest --test-dir build-msvc-x86 -C Debug --output-on-failure -L smoke
 
+  windows-nmake:
+    name: Windows - NMake x86/x64 smoke tests
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Configure NMake x64
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
@@ -227,11 +231,22 @@ jobs:
           nmake /f Makefile.nmake test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
-
       - name: Configure NMake x86
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x86
+      - name: Clean NMake x64 outputs
+        shell: pwsh
+        run: |
+          Push-Location usrsctplib
+          nmake /f Makefile.nmake clean
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Push-Location programs
+          nmake /f Makefile.nmake clean
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Get-ChildItem -Path usrsctplib,programs -Recurse -Include *.obj,*.lib,*.exe -File | Remove-Item -Force
       - name: Build and test NMake x86
         shell: pwsh
         run: |
@@ -246,6 +261,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
+  windows-mingw:
+    name: Windows - MinGW CMake smoke and regression tests
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Setup MinGW toolchains
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
         with:
@@ -264,7 +285,6 @@ jobs:
             ctest --test-dir "$build_dir" --output-on-failure -L smoke
             if [[ "$inet $inet6 $invariants" == "ON ON ON" ]]; then ctest --test-dir "$build_dir" --output-on-failure -L regression; fi
           done
-
       - name: Build and test MinGW CMake x86 feature matrix
         shell: msys2 {0}
         run: |
