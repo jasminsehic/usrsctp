@@ -65,6 +65,7 @@ jobs:
           cppcheck --enable=warning,performance,portability --inline-suppr \
             --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
+            --include=.github/cppcheck/compat.h \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
             -Iusrsctplib/user_include -Iprograms \
             ${{ matrix.defines }} \
@@ -96,7 +97,7 @@ jobs:
             echo "::error::Could not locate queue/time headers for Cppcheck."
             exit 1
           fi
-          include_args=(--include="$queue_header" --include="$time_header")
+          include_args=(--include="$queue_header" --include="$time_header" --include=.github/cppcheck/compat.h)
           case "${{ matrix.platform }}" in
             win32A|win32W|win64) ;;
             *) 
