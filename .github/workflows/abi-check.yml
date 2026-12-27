@@ -1,4 +1,4 @@
-name: ABI compatibility check
+name: ABI check
 
 on:
   push:
@@ -11,21 +11,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: abi-check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: abi-check-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-  abi-compatibility:
-    name: Linux x86_64 - ABI compatibility
+  abi-diff:
+    name: Linux x86_64 - ABI diff
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-
+    timeout-minutes: 60
     env:
       BASELINE_REF: 0.9.5.0
 
     steps:
-      - name: Check out baseline release (0.9.5.0)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check out fixed baseline release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: sctplab/usrsctp
           ref: ${{ env.BASELINE_REF }}
@@ -33,17 +32,15 @@ jobs:
           fetch-depth: 1
 
       - name: Check out candidate revision
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
           path: source-new
           fetch-depth: 1
 
-      - name: Install ABI comparison tools
+      - name: Install libabigail
         run: |
           sudo apt-get update
-          sudo apt-get install --yes \
-            build-essential cmake abi-dumper abi-compliance-checker
+          sudo apt-get install --yes build-essential cmake abigail-tools
 
       - name: Record baseline and candidate revisions
         shell: bash
@@ -51,14 +48,15 @@ jobs:
           old_sha="$(git -C source-old rev-parse HEAD)"
           new_sha="$(git -C source-new rev-parse HEAD)"
           {
-            echo "## ABI compatibility"
+            echo "## ABI check"
             echo
             echo "- Baseline: ${BASELINE_REF} (${old_sha})"
             echo "- Candidate: ${new_sha}"
+            echo "- Comparison: libabigail abidiff"
             echo "- Platform: Ubuntu 24.04, x86_64, GCC"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build baseline and candidate libraries
+      - name: Build and install baseline and candidate libraries
         shell: bash
         run: |
           set -euxo pipefail
@@ -66,80 +64,67 @@ jobs:
           build_one() {
             local source_dir="$1"
             local build_dir="$2"
+            local install_dir="$3"
 
             cmake -S "$source_dir" -B "$build_dir" \
               -DCMAKE_BUILD_TYPE=Debug \
               -DCMAKE_C_FLAGS="-g -O0" \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -DCMAKE_INSTALL_PREFIX="$install_dir" \
               -Dsctp_build_shared_lib=ON \
               -Dsctp_build_programs=OFF \
               -Dsctp_build_fuzzer=OFF \
               -Dsctp_werror=OFF
 
             cmake --build "$build_dir" --parallel "$(nproc)"
+            cmake --install "$build_dir"
           }
 
-          build_one source-old build-old
-          build_one source-new build-new
+          build_one source-old build-old "$GITHUB_WORKSPACE/install-old"
+          build_one source-new build-new "$GITHUB_WORKSPACE/install-new"
 
-      - name: Generate ABI comparison data
+      - name: Run abidiff
+        id: abidiff
         shell: bash
         run: |
-          set -euxo pipefail
-          mkdir -p abi-results/public-old abi-results/public-new
-
-          cp source-old/usrsctplib/usrsctp.h abi-results/public-old/
-          cp source-new/usrsctplib/usrsctp.h abi-results/public-new/
-
-          find_shared_library() {
-            find "$1" -type f -name 'libusrsctp.so*' -print -quit
-          }
-
-          old_lib="$(find_shared_library build-old)"
-          new_lib="$(find_shared_library build-new)"
+          set -euo pipefail
+          mkdir -p abi-results
+          old_lib="$(find install-old -type f -name 'libusrsctp.so*' -print -quit)"
+          new_lib="$(find install-new -type f -name 'libusrsctp.so*' -print -quit)"
           test -n "$old_lib"
           test -n "$new_lib"
 
-          abi-dumper "$old_lib" \
-            -o abi-results/usrsctp-old.dump \
-            -lver "$BASELINE_REF" \
-            -public-headers abi-results/public-old
-
-          abi-dumper "$new_lib" \
-            -o abi-results/usrsctp-new.dump \
-            -lver "candidate-${GITHUB_SHA::12}" \
-            -public-headers abi-results/public-new
-
-      - name: Compare public ABI
-        shell: bash
-        run: |
           set +e
-          abi-compliance-checker \
-            -l usrsctp \
-            -old abi-results/usrsctp-old.dump \
-            -new abi-results/usrsctp-new.dump \
-            2>&1 | tee abi-results/comparison.log
-          result=${PIPESTATUS[0]}
+          abidiff \
+            --headers-dir1 install-old/include \
+            --headers-dir2 install-new/include \
+            "$old_lib" "$new_lib" 2>&1 | tee abi-results/abidiff.txt
+          code=${PIPESTATUS[0]}
+          set -e
 
-          report="$(find compat_reports -type f -name 'compat_report.html' -print -quit 2>/dev/null)"
-          if [ -n "$report" ]; then
-            cp "$report" abi-results/compat_report.html
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          # libabigail: bit 1 is an error, bit 2 is a usage error, and bit 8
+          # indicates an incompatible ABI change. Bit 4 alone represents
+          # compatible additions and is informational.
+          if (( (code & 1) || (code & 2) || (code & 8) )); then
+            echo "incompatible=true" >> "$GITHUB_OUTPUT"
+            echo "ABI incompatibility detected (abidiff exit code $code)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "incompatible=false" >> "$GITHUB_OUTPUT"
+            echo "No incompatible ABI change detected (abidiff exit code $code)." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-          if [ "$result" -ne 0 ]; then
-            echo "ABI compatibility check failed (exit code $result)." >> "$GITHUB_STEP_SUMMARY"
-            exit "$result"
-          fi
-
-          echo "ABI compatibility check passed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ABI comparison report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: usrsctp-abi-report
-          path: |
-            abi-results/
-            compat_reports/
+          name: usrsctp-abidiff-report
+          path: abi-results/abidiff.txt
           if-no-files-found: warn
           retention-days: 90
+
+      - name: Fail on incompatible ABI change
+        if: steps.abidiff.outputs.incompatible == 'true'
+        run: |
+          echo "abidiff reported an incompatible ABI change against ${BASELINE_REF}."
+          exit 1
