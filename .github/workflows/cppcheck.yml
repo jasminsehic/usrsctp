@@ -16,57 +16,61 @@ concurrency:
 
 jobs:
   cppcheck:
-    name: Ubuntu 24.04 - Cppcheck
+    name: Cppcheck (${{ matrix.platform }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: unix64
+            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
+          - platform: unix32
+            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
+          - platform: win32A
+            defines: "-D__Userspace__ -D_WIN32 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601"
+          - platform: win32W
+            defines: "-D__Userspace__ -D_WIN32 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DUNICODE -D_UNICODE"
+          - platform: win64
+            defines: "-D__Userspace__ -D_WIN32 -D_WIN64 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DUNICODE -D_UNICODE"
+          - platform: mips32
+            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Install Cppcheck and CMake dependencies
+      - name: Install Cppcheck
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake cppcheck
-      - name: Configure full-feature CMake compile database
-        run: |
-          cmake -S . -B build-cppcheck -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-            -Dsctp_debug=ON -Dsctp_invariants=ON \
-            -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
-      - name: Run Cppcheck
+          sudo apt-get install -y cppcheck
+      - name: Run Cppcheck for ${{ matrix.platform }}
         shell: bash
         run: |
           set -euo pipefail
-          queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
-          time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
-          inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
-          if [ -z "$queue_header" ] || [ -z "$time_header" ] || [ -z "$inet_header" ]; then
-            echo "::error::Could not locate required Linux system headers for Cppcheck."
-            exit 1
-          fi
-          cppcheck_status=0
-          cppcheck --enable=warning,performance,portability --inline-suppr \
-            --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
-            --include="$queue_header" --include="$time_header" --include="$inet_header" \
-            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 -Iusrsctplib/user_include -Iprograms \
-            -D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 \
-            --project=build-cppcheck/compile_commands.json \
-            --output-file=cppcheck-report.txt || cppcheck_status=$?
-          errors=$(grep -c ': error:' cppcheck-report.txt || true)
-          warnings=$(grep -c ': warning:' cppcheck-report.txt || true)
+          mkdir -p .cppcheck-dir
+          cppcheck \
+            --platform=${{ matrix.platform }} \
+            --error-exitcode=1 \
+            --enable=warning,performance,portability \
+            --inline-suppr \
+            --suppress=missingIncludeSystem \
+            --cppcheck-build-dir=.cppcheck-dir \
+            ${{ matrix.defines }} \
+            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
+            -Iusrsctplib/user_include -Iprograms \
+            usrsctplib/ programs/ \
+            --output-file=cppcheck-${{ matrix.platform }}.txt
+          errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
+          warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
           {
-            echo "### Cppcheck"
+            echo "### Cppcheck (${{ matrix.platform }})"
             echo "- Errors reported: $errors"
             echo "- Warnings reported: $warnings"
-            echo "- Exit status: $cppcheck_status"
-            echo "- Full report is attached as an artifact."
+            echo "- Platform model: ${{ matrix.platform }}"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$cppcheck_status" -ne 0 ]; then
-            echo "::error::Cppcheck reported unhandled diagnostics (exit status $cppcheck_status; $errors errors, $warnings warnings)."
-            exit "$cppcheck_status"
-          fi
       - name: Upload Cppcheck report
-        if: always() && hashFiles('cppcheck-report.txt') != ''
+        if: always() && hashFiles('cppcheck-${{ matrix.platform }}.txt') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: cppcheck-report
-          path: cppcheck-report.txt
+          name: cppcheck-${{ matrix.platform }}
+          path: cppcheck-${{ matrix.platform }}.txt
           if-no-files-found: error
+          retention-days: 90
