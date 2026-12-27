@@ -24,6 +24,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y build-essential meson ninja-build
       - run: meson setup build-meson
       - run: meson compile -C build-meson
+      - run: meson test -C build-meson --suite smoke --print-errorlogs
 
   debian:
     name: Debian 14 (Forky) - Meson configure and compile
@@ -38,4 +39,5 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential meson ninja-build
             meson setup build-meson
             meson compile -C build-meson
+            meson test -C build-meson --suite smoke --print-errorlogs
           '
