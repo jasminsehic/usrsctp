@@ -256,7 +256,7 @@ The historical dashboard's exact worker factories and complete command lists for
 
 1. Keep separate facts for executable built, test registered, test invoked, test passed and test skipped.
 2. Record platform, architecture, toolchain, feature flags, CTest labels, test names and counts for each run.
-3. Treat remote SCTP client tests as integration tests with external service dependencies, not local smoke tests.
+3. Treat the SCTP communication clients as integration tests: prefer local in-process/loopback peers for repeatable CI, and retain the remote lab as separate interoperability coverage until its provenance and value are established.
 4. Treat Cppcheck, scan-build, Coverity and fuzzers as independent quality-analysis categories, never as ordinary runtime smoke tests.
 5. Record unique test names separately from repeated invocations across configurations.
 6. Do not claim a test ran from a workflow definition alone. Confirm it from CTest output, a manifest or decoded job logs.
@@ -654,7 +654,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 | D-10 | Use libtorrent CI as a source of patterns, not a template to copy. | Independent ABI/static/fuzz workflows and reusable actions are useful; its build/test ownership differs. | Agreed |
 | D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |
 | D-12 | Use the live PR #782 source and Actions logs as the authoritative Task 1 baseline; correct the earlier 33-test/MinGW/Meson/Switch assumptions. | Candidate head de062d2 and run 51777187909 show 31 CTest registrations with IPv4, 25 regression labels, three unlabelled tests, Windows smoke-only registration, Meson build-only execution and a 31/31 Switch run. | Recorded |
-| D-13 | Label all registered POSIX regression cases consistently; investigate local peers for the historical SCTP communication clients before designing cross-platform integration coverage. | Three previously unlabelled tests now carry the `regression` label. Source review identifies `ekr_server` as the AF_CONN peer candidate for `st_client` and the echo-server examples as candidates for the HTTP clients, but the required close/shutdown behaviour and historical lab provenance remain open. | Implemented / investigation in progress |
+| D-13 | Label all registered POSIX regression cases consistently; investigate local peers for the historical SCTP communication clients before designing cross-platform integration coverage. | Three previously unlabelled tests now carry the `regression` label. Source review identifies `ekr_server` as the AF_CONN transport peer candidate for `st_client` (but not a complete close/shutdown match) and `daytime_server`/`daytime_server_upcall` as closer IPv4 request/response/close peers for the HTTP clients. IPv6 and one-shot AF_CONN responder behaviour, plus historical lab provenance, remain open. | Implemented / investigation in progress |
 
 ## 7. Progress and evidence ledger
 
