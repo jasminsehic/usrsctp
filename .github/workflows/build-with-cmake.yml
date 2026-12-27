@@ -1,4 +1,4 @@
-name: Cross-platform CI
+name: CMake build compatibility
 
 on:
   push:
