@@ -62,11 +62,11 @@ The important current responsibilities and overlaps are:
 | CMake | Builds the library and the expanded regression test executables. | Preserve the broad build-compatibility matrix separately from selected runtime regression configurations. |
 | CTest | Executes CMake-registered tests; current shared Unix path runs smoke tests for feature configurations and the expanded suite on the full IPv4+IPv6+invariants configuration. | Make CTest labels and test selection the common runtime-test policy where supported. |
 | Meson | Separate build-system path; the live definition registers `test_getaddrs` only. The current workflow configures and compiles Meson but does not invoke `meson test`. | Keep Meson as build-system compatibility. Do not claim loop smoke or API test execution unless a Meson test command is added. |
-| NMake | Native Windows build; its `test` target runs `ekr_loop` and `ekr_loop_upcall`. | Preserve as a distinct Windows build/test path; state clearly that this is smoke coverage. |
+| NMake | Fork-specific native Windows build; its `test` target runs `ekr_loop` and `ekr_loop_upcall` for x86 and x64. Upstream master has no NMake `test:` target or NMake Actions workflow. | Preserve as a distinct Windows build/test path; state clearly that this is smoke coverage. |
 | MSVC CMake | Currently limited to two smoke tests by design. | Keep the limitation explicit; do not describe it as full regression coverage. |
 | MinGW CMake | Has expanded test coverage/matrix work underway. | Audit and document actual runnable tests and platform limitations; target broad CTest coverage where supported. |
-| Switch/devkitPro | `build-devkitpro.sh` handles the platform-specific cross-compilation/test preparation. | Retain as a platform-specific helper; call it from the platform-test workflow rather than making it a general build orchestrator. |
-| QNX | Dedicated QNX 8.0 build/test job, gated by ACCEPT_QNX_LICENSE. It builds with CMake and manually invokes selected test binaries. | It is not CTest-driven and was absent from the sampled run. Record as gated/not verified, not as an unconditional paused or passing job. |
+| Switch/devkitPro | One job currently cross-builds the library and CTest-derived `.nro` applications, then executes them through `switch2pc`; 35 invocations passed in the latest run. | Keep the platform-specific adapter, but split build and execution into separate jobs with an artifact handoff. The combined job is a convenience, not a technical requirement. |
+| QNX | Dedicated QNX 8.0 CMake cross-build and QEMU execution through `setup-qnx`. It uses CTest discovery and ran all 34 registered tests, including `test_integration_clients`, in the latest run. | Keep QNX in the CMake build workflow for toolchain/build validation; a separate integration workflow job can own this result if desired. |
 | Apple SDK | Build-only library validation; no runtime tests in the observed path. | Report as build-only unless a viable test host/runtime is added. |
 
 ### 3.2 Existing orchestration overlap
@@ -93,7 +93,7 @@ At that baseline:
 - `programs/Makefile.am` had no expanded `TESTS` / `check_PROGRAMS` suite;
 - `meson.build` had no `test(...)` registrations;
 - `programs/meson.build` was absent; and
-- `programs/Makefile.nmake` had no `test:` target.
+- Upstream `programs/Makefile.nmake` builds `ekr_loop` and `ekr_loop_upcall` but has no `test:` target; upstream Actions has no NMake workflow. The fork's `feature/windows-ctest-coverage` branch added the `test` target and invokes it for x86 and x64, so that smoke coverage is fork-specific.
 
 The RC therefore adds a distinct runtime-testing capability beyond upstream's original build-compatibility CI. Preserve the useful breadth of upstream's build matrix, but do not confuse those build combinations with regression-test coverage.
 
@@ -476,7 +476,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] No workflow relies on an undocumented side effect of another script to run its tests.
 - [ ] Workflow/job names describe what they actually validate.
 
-**Current status:** In progress. Build-system workflows, CTest separation, static-analysis/ABI workflows and the local integration harness are implemented; final branch-head Actions verification remains open. See Sections 3.11-3.12 and Section 7.
+**Current status:** In progress. Build-system workflows, CTest separation, static-analysis/ABI workflows and the local integration harness are implemented. Latest branch-head evidence is recorded in Section 7; Cppcheck, scan-build and integration failures remain open, as do the Switch build/test split and platform gaps.
 
 ### 3. Preserve and clarify the upstream-style CMake compatibility matrix
 
@@ -623,7 +623,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] Experimental emulator/runtime jobs are retained only if they provide repeatable value and do not destabilise standard CI.
 - [ ] The workflow does not claim the full desktop regression suite if it runs only a subset.
 
-**Current status:** In progress. Switch remains in build-with-cmake and retains its CTest-derived adapter; process-based integration is excluded.
+**Current status:** In progress. Switch remains in the CMake build workflow and its CTest-derived adapter passed 35 invocations in run 52147506072. Build and test are still combined. The generic process-based integration target is excluded by `NOT SCTP_SWITCH`; a host-server/NRO-client adapter remains to be implemented.
 
 ### 12. Resume and complete QNX coverage using CTest-driven discovery/execution
 
@@ -722,7 +722,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] Fuzzing configuration does not create unnecessary diagnostic or CI machinery.
 - [ ] The release candidate has a recorded result for the agreed fuzzing gate.
 
-**Current status:** In progress. Cppcheck and scan-build are separate workflows; the six-model matrix and corrected compiler-interception path require final report review.
+**Current status:** In progress. Cppcheck and scan-build are separate workflows. Latest run 52147506113 passed unix64, unix32 and mips32 but failed win32A, win32W and win64 on Cppcheck internal AST errors and Windows-model format diagnostics. Latest scan-build run 52147506049 intercepted compilation and generated a 14-finding report; `--status-bugs` correctly failed the gate. Findings need triage.
 
 ### 18. Define and enforce the 0.9.6.0 CI release gate
 
@@ -813,18 +813,21 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 
 | 2026-12-28 | Restored unfiltered CTest execution across the original 36 build-matrix configurations | [matrix test mode c7d4e2b](https://github.com/jasminsehic/usrsctp/commit/c7d4e2b8f411c9b2d40736b3aaab4288e0cb9753); [test workflow 6dd219d](https://github.com/jasminsehic/usrsctp/commit/6dd219da30f89832e7e09797999b1bcf5e85cba4) | Added `matrix-test` mode to run every registered non-integration CTest in each of the six feature configurations. Ubuntu and macOS run Debug and RelWithDebInfo; Windows MSVC x64 uses unfiltered CTest (Windows registrations remain smoke-only). The dedicated integration suite remains separate. New run required. |
 
+| 2026-12-28 | Reconciled branch-head workflow results, NMake provenance and QNX integration coverage | [CMake build 52147506072](https://github.com/jasminsehic/usrsctp/actions/runs/52147506072); [CTest 52147506192](https://github.com/jasminsehic/usrsctp/actions/runs/52147506192); [Autotools 52147506078](https://github.com/jasminsehic/usrsctp/actions/runs/52147506078); [Meson 52147506058](https://github.com/jasminsehic/usrsctp/actions/runs/52147506058); [Cppcheck 52147506113](https://github.com/jasminsehic/usrsctp/actions/runs/52147506113); [scan-build 52147506049](https://github.com/jasminsehic/usrsctp/actions/runs/52147506049); [ABI 52147506172](https://github.com/jasminsehic/usrsctp/actions/runs/52147506172); [CIFuzz 52147506051](https://github.com/jasminsehic/usrsctp/actions/runs/52147506051); [integration 52147506066](https://github.com/jasminsehic/usrsctp/actions/runs/52147506066) | NMake passed x86/x64 in the fork; upstream master has no NMake test target or Actions workflow. Switch passed 35 invocations. QNX 8.0/QEMU passed 34/34 CTest cases, including local integration test #34. CMake build/test mostly passed but macOS/Apple SDK jobs were cancelled; Autotools passed nine jobs with macOS cancelled; Meson 2/2, ABI and CIFuzz 5/5 passed. Cppcheck passed unix64/unix32/mips32 and failed three Windows models on parser errors/format diagnostics. scan-build ran and produced 14 reports; `--status-bugs` made the job fail. Local integration passed on Debian, Ubuntu, macOS, FreeBSD, NetBSD, OpenBSD, DragonFlyBSD, OpenIndiana and Raspberry Pi ARMv7; failed on MSVC, MinGW and GNU Hurd; external lab skipped. The local harness uses loopback `127.0.0.1` and `::1` with dynamically selected high UDP/SCTP ports, not the private Buildbot/lab addresses. |
+| 2026-12-28 | Decision: separate Switch build and execution responsibilities | Current combined job: `.github/workflows/build-with-cmake.yml`, job `devkitPro`; helper `.github/scripts/build-devkitpro.sh` | The combined job is not required by devkitPro or `switch2pc`. Split into a build job producing the library and CTest-derived NRO artifacts, and a test job consuming those artifacts and executing them through `switch2pc`. Preserve the 35-test baseline. Add an IPv4 integration adapter using a native host server plus Switch NRO clients; assess IPv6 separately. |
+
 ## 8. Open questions that require evidence before final decisions
 
-1. **Branch-head workflow verification:** CMake build/test, Autotools, Meson, Cppcheck, scan-build, ABI, CIFuzz and integration workflows must be checked after the latest implementation-branch commit. Cancelled/queued/skipped jobs are not passing evidence.
+1. **Branch-head workflow verification:** At implementation head `d03129924e910094f1e0e5db47245c39593fc777`, all workflows were checked. See the 2026-12-28 ledger entry. CMake build/test and Autotools had macOS/Apple SDK jobs cancelled; Cppcheck, scan-build and some integration jobs failed. Fresh runs after fixes are required.
 2. **RelWithDebInfo runtime coverage:** The original 36-job matrix ran CTest in Debug and RelWithDebInfo. The separated test workflow currently runs Unix/macOS CTest only in Debug. Decide whether to restore RelWithDebInfo smoke and/or a full-feature regression run on Ubuntu/macOS.
 3. **CTest inventory:** The base native full-feature inventory was 33 tests (2 smoke, 31 regression). The new integration registration adds one only when IPv4+IPv6 are enabled and `SCTP_SWITCH` is not set, giving 34 in the full native configuration. Verify discovered/executed counts from live output on each platform.
 4. **Historical Buildbot detail:** Can more worker logs or factory definitions be recovered for NetBSD, OpenBSD, macOS, Raspberry Pi ARM, Ubuntu and Windows? The FreeBSD build-63 client sequence is known, but the full server-side setup and exact command arguments are not.
 5. **Remote lab provenance and reachability:** The job was present in the fork base but not upstream master. Its exact introducing commit remains unknown. The private IPv4 endpoint `10.0.11.80` requires a network route not configured by the standard GitHub-hosted workflow; determine whether a private runner/network is intended before enabling the external job.
 6. **Regression platform set:** Which platforms can reliably execute the full CTest suite, and which should run a defined subset?
 7. **Windows compatibility helper ownership:** Which declarations belong in the existing `platform_helpers.h`, and which are specific compatibility shims? Decide based on semantic ownership, not line-count consolidation.
-8. **Switch IPv6 and integration:** Which IPv6 tests are technically possible under the actual devkitPro/libnx networking stack? The current process-based local integration harness is excluded from Switch because an NRO cannot spawn the peer processes.
-9. **QNX execution:** Does the repository have the required QNX secrets and is `ACCEPT_QNX_LICENSE=true`? Confirm that the newly enabled job builds and runs the CTest plan, including the local integration test.
-10. **Cppcheck matrix:** Review the captured diagnostics from the six data models, especially the first `win32W` nonzero result. Do not suppress findings without source-level review.
+8. **Switch IPv6 and integration:** Which IPv6 tests are technically possible under devkitPro/libnx? The process-based integration harness is excluded because an NRO cannot spawn peer processes. Inspection of pinned `switch2pc` confirms `bsd:u` maps guest sockets to host sockets, so an adapter should run a native host server and IPv4 NRO clients through `switch2pc`.
+9. **QNX execution:** Resolved for the current run: QNX 8.0 built and ran all 34 registered CTest cases under QEMU; `test_integration_clients` passed as test 34. Keep secrets/license acceptance documented for future runs.
+10. **Cppcheck matrix:** Latest run 52147506113: unix64, unix32 and mips32 passed; win32A, win32W and win64 failed with internalAstError diagnostics in `sctp_indata.c`, `sctp_input.c` and `sctp_timer.c`, plus Windows-model format warnings in `http_client_upcall.c`, `tsctp_upcall.c` and `test_reset_unordered.c`. Review version/header/model setup before adding suppressions.
 11. **scan-build:** The corrected run 52144322580 shows analyzer interception and produced 14 findings (7 null dereferences, 2 memory leaks, 4 use-after-free, 1 dead assignment), all in files unchanged from the implementation base. Review each path, distinguish real defects from analyzer limitations, and compare with historical Buildbot flags if recoverable. No suppression has been added.
 12. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline. Corrected run 52145282194 found no incompatible change, two compatible public API additions and no remaining internal variable differences. Any future baseline change requires an explicit decision.
 13. **Fuzzing gate:** CIFuzz run 52127703498 passed 5/5 jobs. Confirm the newer run after the latest workflow changes before declaring the release gate green.
