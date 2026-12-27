@@ -44,7 +44,7 @@ run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake configure $CROSS_BUILD_DIR" cma
   -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_C_FLAGS_INIT="$SWITCH_CFLAGS" \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE="$CROSS_BUILD_TYPE" \
   -DCMAKE_INSTALL_PREFIX="$CROSS_INSTALL_PREFIX" \
-  -Dsctp_build_shared_lib=OFF -Dsctp_build_programs=ON -Dsctp_build_fuzzer=OFF \
+  -Dsctp_build_shared_lib=OFF -Dsctp_build_programs=ON -DSCTP_SWITCH=ON -Dsctp_build_fuzzer=OFF \
   -Dsctp_werror=OFF -Dsctp_pedantic=OFF -Dsctp_debug=OFF \
   -Dsctp_inet="$SWITCH_INET" -Dsctp_inet6="$SWITCH_INET6" \
   -Dsctp_invariants="$SWITCH_INVARIANTS" -DSCTP_USE_MBEDTLS_SHA1=OFF
