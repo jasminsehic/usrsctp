@@ -357,8 +357,8 @@ out_listener:
     }
     /* Keep processing the peer's shutdown acknowledgement before stopping UDP input. */
     sleep_milliseconds(1000);
-    usrsctp_deregister_address((void *)&fd);
 out_reader:
+    usrsctp_deregister_address((void *)&fd);
     stop_packet_reader(fd, reader_thread);
 out_stack:
     if (finish_stack() != 0) {
@@ -399,6 +399,15 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
         "\r\n"
         "local usrsctp\n";
 
+#ifdef _WIN32
+    {
+        WSADATA winsock_data;
+        if (WSAStartup(MAKEWORD(2, 2), &winsock_data) != 0) {
+            fprintf(stderr, "WSAStartup failed\\n");
+            return (1);
+        }
+    }
+#endif
     usrsctp_init(local_udp_port, NULL, debug_printf_stack);
 #ifdef SCTP_DEBUG
     usrsctp_sysctl_set_sctp_debug_on(SCTP_DEBUG_NONE);
@@ -411,7 +420,7 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
     }
 
     memset(&encapsulation, 0, sizeof(encapsulation));
-    encapsulation.sue_address.ss_family = (sa_family_t)family;
+    encapsulation.sue_address.ss_family = family;
     encapsulation.sue_port = htons(remote_udp_port);
     if (usrsctp_setsockopt(listener, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
                            &encapsulation, sizeof(encapsulation)) < 0) {
@@ -503,6 +512,9 @@ out:
     if (finish_stack() != 0) {
         result = 1;
     }
+#ifdef _WIN32
+    WSACleanup();
+#endif
     return (result);
 }
 
