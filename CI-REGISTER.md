@@ -110,6 +110,7 @@ The dashboard builder list included:
 - `scan-build`
 - `ubuntu`
 - Windows MinGW 32-bit/64-bit and MSVC 32-bit/64-bit builders, including NMake variants.
+- `Coverity`.
 
 A detailed FreeBSD builder example (build 63, commit `c8aebc95f877c7d506942d84b40e3ae6e5cfc9c7`) ran bootstrap, configure, make, CMake configure/build, and example-program communication tests including:
 
@@ -131,103 +132,135 @@ Historical dashboard: http://buildbot.nplab.de:18010/#/console
 - [Issue #135](https://github.com/sctplab/usrsctp/issues/135) records an Android build problem with an example using unavailable `pthread_cancel()` and a request to configure out programs. [Issue #130](https://github.com/sctplab/usrsctp/issues/130) requested pkg-config support for external consumers. These are supporting examples of downstream/platform build needs, not proof of a broader original design statement.
 - Meson was introduced by [PR #300](https://github.com/sctplab/usrsctp/pull/300) in 2019. The PR explicitly covered Linux x86-64, Linux ARM cross-compilation, macOS, Android cross-compilation and Windows x86/x64 including MinGW. Its motivation and discussion support treating Meson as another portable build-system/cross-compilation option, not as a replacement regression framework.
 
-### 3.6 Related RC changes and known state
+### 3.6 Previous RC changes and current-branch reconciliation
 
-The following changes were made in the RC work branch during this effort and should be reconciled with the live branch before the register's task statuses are changed:
+Earlier design discussions recorded a QNX pause and Meson loop-test serialization. Those notes describe an earlier working branch, not the current PR #782 candidate state verified for this inventory.
 
-- QNX workflow job paused while retaining its configuration.
-- Meson `ekr_loop` and `ekr_loop_upcall` smoke tests set to `is_parallel: false` to avoid shared UDP-port collisions.
-- The change was recorded in commit `ad9fe3f9b109e38e04fe98729a6a88efe013525f` (“Pause QNX and serialize Meson smoke tests”) on the RC work branch, not this register branch.
-- Actions run `51945468990` was pending at the last recorded check. Its final result must be checked before claiming the serialization fix is validated.
-- QNX IPv4/IPv6 test execution and CTest-driven test discovery remain to be verified after the job is resumed.
-- Earlier work has expanded CTest registration and platform coverage, including Windows/MinGW and devkitPro work. Exact current per-platform test counts must be taken from live workflow output, not assumed from the intended target of approximately 43 tests.
+On the current candidate head:
+- QNX is conditionally enabled only when ACCEPT_QNX_LICENSE is true. It is absent from the sampled PR #782 run. Its workflow uses explicit manual test invocations, not CTest.
+- Meson registers test_getaddrs only. The current Ubuntu/Debian workflow configures and compiles Meson but does not invoke meson test; there are no Meson loop smoke tests to serialize in this branch.
+- The current Switch helper builds 31 registered CTest applications and the sampled run executed 31/31 successfully.
+- The current POSIX CMake inventory is 31 tests with IPv4, 30 without. The helper's regression label selects 25; three registered tests are unlabelled.
+- The latest evidence used for this reconciliation is PR #782 head de062d2b644ffbfafadfa4021147ae3752cb4fd0 and Cross-platform CI run 51777187909. The separate ABI and CIFuzz runs are recorded in Section 3.7.
 
+### 3.7 Verified live inventory for the release-candidate branch
 
-### 3.7 Authoritative program and test inventory (source-derived baseline)
+**Source revision:** PR #782, head `de062d2b644ffbfafadfa4021147ae3752cb4fd0`, based on upstream master `c8aebc95f877c7d506942d84b40e3ae6e5cfc9c7`.
 
-This inventory is taken from the live `feature/windows-ctest-coverage` tree after PR #63 was squashed. It records what the build files and workflow definitions register or invoke. It does **not** claim that every configured command has passed in a recent run. Actual per-platform discovery, execution and pass counts must be attached from Actions evidence before the inventory is considered complete.
+**Primary execution evidence:** [Cross-platform CI run 51777187909](https://github.com/sctplab/usrsctp/actions/runs/51777187909), with separate [ABI run 51777187847](https://github.com/sctplab/usrsctp/actions/runs/51777187847) and [CIFuzz run 51777187865](https://github.com/sctplab/usrsctp/actions/runs/51777187865). The source was checked against the live PR head, not inferred from the register's earlier branch snapshot.
 
-#### CMake / CTest canonical inventory
+#### Workflow inventory
 
-`programs/CMakeLists.txt` is the canonical CTest registration source. With IPv4 enabled, the full registration has **33 CTest cases: 2 smoke and 31 regression**.
-
-**Smoke (2)**
-
-| CTest name | Executable | Purpose / distinction |
+| Workflow | Jobs and responsibilities | Actual test level / gating |
 |---|---|---|
-| `test_ekr_loop` | `ekr_loop` | Local SCTP loop/association and data-path smoke test. |
-| `test_ekr_loop_upcall` | `ekr_loop_upcall` | Corresponding loop test using the socket upcall/event integration. |
+| Cross-platform CI (.github/workflows/build-with-cmake.yml) | Ubuntu 24.04 and Debian 14 Forky; macOS; Apple SDK (iOS, tvOS, watchOS); QNX 8.0; FreeBSD 15; NetBSD 10; OpenBSD 7.8; DragonFlyBSD 6; Raspberry Pi OS ARMv7 under QEMU; OpenIndiana; GNU Hurd; Windows MSVC/NMake/MinGW x86/x64; opt-in FreeBSD remote lab; CMake feature matrix; devkitPro/Switch. | One workflow currently owns build compatibility, platform smoke/regression execution, remote integration tests and static analysis. Its filename understates its scope. |
+| ABI compatibility (.github/workflows/abi-compatibility.yml) | Linux x86_64; builds the fixed 0.9.5.0 baseline and candidate, compares public ABI and uploads a report. | Separate ABI gate. Run 51777187847 succeeded. |
+| CIFuzz (.github/workflows/cifuzz.yml) | OSS-Fuzz image/fuzzer build validation; PR-source fuzzer smoke run; committed corpus audit; ASan partial-delivery concurrency regression; TSan receive-callback deadlock regression. | Separate fuzz/sanitizer gate. All five jobs in run 51777187865 succeeded. |
 
-**Regression (31)**
+Cross-platform CI triggers on pushes to master, pull requests targeting master, and manual dispatch. The PR #782 run was a pull-request run against master. The workflow's current job conditions and the run evidence must be considered together: configured does not mean scheduled, and scheduled does not mean executed.
 
-| Area | CTest names |
-|---|---|
-| Address, lifecycle and timer | `test_getaddrs` (registered only when `sctp_inet=ON`), `test_libmgmt`, `test_timer` |
-| Stream reset and AF_CONN reentrancy | `test_reset_unordered`, `test_reset_multiple`, `test_sync_conninput_reentrancy`, `test_unaccepted_callback`, `test_reset_multiple_thresholds` |
-| Callback reentrancy modes | `test_callback_reentrancy_getsockopt`, `test_callback_reentrancy_get_events`, `test_callback_reentrancy_assoc_down` |
-| Socket-close races | `test_close_race_input`, `test_close_race_timer`, `test_close_race_listen` |
-| Receive callback and Forward-TSN races/accounting | `test_recv_callback_deadlock`, `test_forward_tsn_callback_race`, `test_forward_tsn_accounting`, `test_iforward_tsn_accounting_r1`, `test_iforward_tsn_accounting_r2` |
-| Iterator callback dispatch | `test_iterator_callback_dispatch` |
-| Unaccepted-socket/child-close lifecycle | `test_unaccepted_callback_close_race_nothreads`, `test_unaccepted_callback_close_race_threaded`, `test_unaccepted_callback_close_child_nothreads`, `test_unaccepted_callback_close_unaccepted_child_nothreads`, `test_unaccepted_callback_close_unaccepted_child_threaded`, `test_unaccepted_callback_listener_close_then_child_close_nothreads`, `test_unaccepted_callback_listener_close_then_child_close_threaded` |
-| Blocking receive and partial delivery | `test_blocking_receive_abandonment_interleave_zero`, `test_partial_delivery_race_ordered`, `test_partial_delivery_race_unordered`, `test_partial_delivery_race_blocking` |
+#### Cross-platform CI job detail
 
-The 20 tests in the pthread-dependent portion are built/registered only when `NOT WIN32 OR MINGW`. Native MSVC therefore has the 11 portable regression cases plus the 2 smoke cases (13 total when IPv4 is enabled; 12 when `sctp_inet=OFF)). POSIX and MinGW can include the full 31 regression cases. `test_getaddrs` is omitted when IPv4 is disabled. These are source-derived registration counts, not proof that each platform run discovered or passed them.
-
-#### Other CMake program targets: buildable does not mean tested
-
-The common CMake program-target list also builds examples which are not registered as CTest tests by this file:
-
-- `chargen_server_upcall`
-- `client`, `client_upcall`
-- `daytime_server`, `daytime_server_upcall`
-- `discard_server`, `discard_server_upcall`
-- `echo_server`, `echo_server_upcall`
-- `ekr_client`, `ekr_peer`, `ekr_server`
-- `rtcweb`
-- `tsctp`, `tsctp_upcall`
-
-The CMake target list also builds `http_client`, `http_client_upcall` and `st_client`. They are not ordinary CTest cases: they require a remote SCTP service and are covered by the opt-in remote-lab workflow described below. The test executables such as `test_getaddrs`, `test_libmgmt`, `test_timer` and the dedicated regression programs are listed in the CTest inventory above.
-
-#### Build-system-specific test registration and execution
-
-| Path | Registered / invoked tests | Current meaning and limitation |
+| Job | Platform/toolchain and build path | What it actually validates |
 |---|---|---|
-| CMake / CTest | 33 cases in the full IPv4-enabled configuration: 2 smoke + 31 regression. | Canonical regression inventory. Pthread-dependent cases are omitted on native MSVC; `test_getaddrs` is omitted when IPv4 is disabled. |
-| Autotools | `TESTS = test_getaddrs` in `programs/Makefile.am`. | One Autotools check test. Do not infer that Autotools runs the CTest regression suite. |
-| Meson | `test_getaddrs` (default suite); `ekr_loop` and `ekr_loop_upcall` in suite `smoke`. | The current `meson test --suite smoke` invocation runs the two loop tests, not `test_getaddrs`. The two loop tests are marked `is_parallel: false` because they share UDP resources. |
-| NMake | `nmake /f Makefile.nmake test` runs `ekr_loop.exe` and `ekr_loop_upcall.exe`. | Two smoke tests, on both x64 and x86 in the current Windows workflow. Other example targets being built do not mean they are run. |
-| devkitPro / Switch | The helper enumerates generated CTest JSON and builds a Switch application for each selected test. Current workflow runs the full `all` manifest for IPv4 + invariants and a separate `smoke` manifest for IPv4 standard. | Workflow asserts 35 total invocations: 33 from the full manifest plus 2 smoke invocations. Both configurations are IPv4-only; this is not IPv6 coverage. The 35 figure is invocations across two configurations, not 35 unique CTest names. |
-| QNX | The workflow definition contains a CTest invocation, but the QNX job is currently guarded by `if: \${{ false }}`. | No current QNX test execution can be claimed while paused. |
-| Apple SDK | Library build for iOS/tvOS/watchOS. | Build-only in the current workflow; no runtime tests are run on those SDK targets. |
+| ubuntu | Ubuntu 24.04; Autotools-only helper and Meson configure/compile. A Debian 14 Forky variant directly runs Autotools configure/build/install and pkg-config checks, Meson setup/compile, then invokes the full Unix helper. | Ubuntu Autotools and Meson are build-only in this job; no Autotools check or Meson test command is run. Debian repeats Autotools when the helper is invoked. |
+| macos | macOS; Autotools-only using gmake. | Build compatibility. Runtime tests are performed by the separate macOS entries in the CMake matrix, not this job. |
+| apple-sdk | macOS host; Xcode builds the usrsctp library for iOS, tvOS and watchOS. | Build-only; no SDK-target runtime tests. |
+| qnx | QNX 8.0 through the QNX setup action and QEMU. | Runs only when repository variable ACCEPT_QNX_LICENSE is true. It builds with CMake and manually invokes selected regression binaries; it does not use CTest. The job did not appear in run 51777187909, so no QNX result can be claimed for that run. |
+| freebsd, netbsd, openbsd, dragonflybsd | FreeBSD 15, NetBSD 10, OpenBSD 7.8 and DragonFlyBSD 6 VMs. | Each calls build-unix.sh: Autotools build, six CMake feature configurations, two smoke tests per configuration, then the regression label once on the full IPv4+IPv6+invariants configuration. |
+| raspbian-arm | 32-bit Raspberry Pi OS, Cortex-A7, QEMU/arm-runner. | Calls build-unix.sh in Release mode; same six CMake configurations and smoke/regression policy. |
+| openindiana, gnu-hurd | OpenIndiana 202604 build and GNU Hurd 2025 VMs. | Calls build-unix.sh; platform build compatibility plus the helper's smoke/regression selection. |
+| windows | Windows 2022; MSVC CMake x86, NMake x64 and x86, MinGW CMake x64 and x86. | MSVC CMake and both MinGW CTest invocations run two loop smoke tests. NMake builds the programs and directly runs the two loop executables on each architecture. No Windows regression suite is registered by the current CMake test guards. |
+| remote-lab-tests | FreeBSD 15 VM, reached from an Ubuntu-hosted job. | Runs only when SCTP_LAB_ENABLED is true. It invokes st_client once and http_client plus http_client_upcall against IPv4 and IPv6 services, with success cases and expected failures for incorrect SCTP and UDP-encapsulation ports. The job was skipped in run 51777187909. |
+| build matrix | Ubuntu, macOS and Windows; 12 configurations per platform: six IPv4/IPv6 feature combinations in Debug and six in RelWithDebInfo. | 36 matrix jobs. Each runs unfiltered CTest after build/install. POSIX jobs execute the full registered set (31 tests with IPv4, 30 without); Windows jobs execute only the two smoke tests because POSIX regression registrations are excluded by NOT WIN32. |
+| devkitPro | Ubuntu ARM64 runner in a pinned devkitPro container; cross-builds Switch test applications and runs them through switch2pc. | Builds 31 registered CTest applications for the IPv4-only Switch configuration. Run 51777187909 executed 31/31 successfully. This is not IPv6 coverage. |
 
-#### Current workflow execution policy (configured intent)
+The cross-platform workflow's Unix helper currently runs Autotools bootstrap/configure/build/distclean, then six CMake configurations. It runs the two smoke tests in each configuration and invokes ctest -L regression once for the full IPv4+IPv6+invariants configuration. It does not install the CMake build. This is why the same helper is doing build-system compatibility and runtime test orchestration.
 
-- **Unix platform helper**: `.github/scripts/build-unix.sh` first runs Autotools bootstrap/configure/build/distclean. Unless `AUTOTOOLS_ONLY=1`, it then builds six CMake feature configurations, runs the two CTest smoke tests in each, and runs the CTest regression label once for the full IPv4 + IPv6 + invariants configuration. This helper therefore still combines Autotools, CMake and CTest responsibilities.
-- **Main CMake matrix**: `.github/workflows/build-with-cmake.yml` defines 12 configurations (six feature combinations in Debug and RelWithDebInfo) across Ubuntu, macOS and Windows. Its CTest command has no label filter, so it attempts the complete registered test set for each configuration. IPv4-disabled configurations omit `test_getaddrs`; native Windows omits the pthread-dependent group. This overlaps with the Unix helper's CMake/CTest work and is a concrete item for the orchestration redesign.
-- **Dedicated Windows job**: the explicit MSVC x86 CMake step runs `ctest -L smoke` (two cases). NMake x64 and x86 each run the two loop smoke programs through the NMake `test` target. MinGW x64 and x86 each build six feature configurations, run smoke tests in each, and run `-L regression` on the full IPv4 + IPv6 + invariants configuration. The MinGW full configuration can register 31 regression cases.
-- **Switch job**: builds the CTest-selected applications into NROs and invokes them through switch2pc. It currently selects IPv4-only configurations; the workflow's 35 total invocations are split across the full and smoke manifests as above.
-- **Remote lab job**: guarded by `vars.SCTP_LAB_ENABLED == 'true'`, so it is opt-in and not normal always-on coverage. It runs `st_client` once and runs both `http_client` and `http_client_upcall` against IPv4 and IPv6 service addresses. For each HTTP client it tests a successful request plus expected failures for a wrong SCTP port and wrong UDP encapsulation port, on both address families (12 HTTP client invocations total, plus `st_client`). Defaults in the workflow are IPv4 `10.0.11.80`, IPv6 `2003:a:e03:d411::80`, UDP port `9899`, SCTP port `80`; repository variables can override them. The gate being opt-in means its presence is not evidence it ran.
-- **Static analysis in the current CMake matrix**: Cppcheck and Clang scan-build run on the Ubuntu full-feature Debug configuration. Cppcheck consumes the CMake compile database and uploads its report; scan-build wraps a separate CMake build with `scan-build --status-bugs`. These are analysis gates, not runtime tests.
+#### Canonical CMake/CTest registration
 
-#### Historical Buildbot communication and analysis coverage
+The live programs/CMakeLists.txt registers **31 CTest cases when IPv4 is enabled** and **30 when IPv4 is disabled**, on POSIX platforms. The 31 IPv4-enabled cases break down as follows:
 
-The recovered detailed FreeBSD Buildbot build (build 63 at upstream commit `c8aebc95f877c7d506942d84b40e3ae6e5cfc9c7`) ran the local loop examples `ekr_loop` and `ekr_loop_upcall`, plus the remote communication clients `st_client`, `http_client` and `http_client_upcall`. The HTTP clients exercised IPv4 and IPv6 exchanges with the remote SCTP service; the upcall variant exercised the event/upcall receive path rather than the callback receive path. `st_client` exercised the externally supplied UDP transport with `AF_CONN` and `usrsctp_conninput`. Historical logs showed these remote clients could time out/fail; their historical presence must not be described as consistently green.
+| Label / status | Count | Test names |
+|---|---:|---|
+| smoke | 2 | test_ekr_loop, test_ekr_loop_upcall |
+| address | 1 | test_getaddrs (only when sctp_inet is enabled and WIN32 is false) |
+| regression | 25 | test_close_race_input, test_close_race_timer, test_close_race_listen, test_reset_multiple, test_reset_multiple_thresholds, test_recv_callback_deadlock, test_forward_tsn_callback_race, test_forward_tsn_accounting, test_iforward_tsn_accounting_r1, test_iforward_tsn_accounting_r2, test_sync_conninput_reentrancy, test_iterator_callback_dispatch, test_unaccepted_callback, test_unaccepted_callback_close_race_nothreads, test_unaccepted_callback_close_race_threaded, test_unaccepted_callback_close_child_nothreads, test_unaccepted_callback_listener_close_then_child_close_nothreads, test_unaccepted_callback_listener_close_then_child_close_threaded, test_blocking_receive_abandonment_interleave_zero, test_partial_delivery_race_ordered, test_partial_delivery_race_unordered, test_partial_delivery_race_blocking, test_callback_reentrancy_getsockopt, test_callback_reentrancy_get_events, test_callback_reentrancy_assoc_down |
+| registered but unlabelled | 3 | test_reset_unordered, test_unaccepted_callback_close_unaccepted_child_nothreads, test_unaccepted_callback_close_unaccepted_child_threaded |
 
-The Buildbot dashboard also listed separate `CPP-Check` and `scan-build` builders. `scan-build` is Clang static analysis, not a test executable or runtime test. Recovered logs show `scan-build16 --status-bugs ...`; the complete historical command, checker configuration and exact analysed target set remain unknown. The current GitHub Actions workflow uses Cppcheck and `scan-build --status-bugs`, but equivalence to the old worker configuration has not been established.
+The POSIX regression registrations are inside if(NOT WIN32). Native MSVC and MinGW therefore register only the two smoke tests. The test_getaddrs registration is separately guarded by sctp_inet AND NOT WIN32.
 
-The current opt-in remote-lab workflow is a concrete modern execution path for the three historical clients, but it is not automatically enabled. The old Buildbot endpoint addresses are historical evidence; the current workflow defaults to those same addresses but their present reachability and server configuration must be verified in an enabled run.
+**Important label defect:** build-unix.sh invokes ctest -L regression, which runs only the 25 labelled cases. It omits the three registered-but-unlabelled tests and test_getaddrs. The unfiltered CTest invocation in the main CMake matrix does execute all 31 (or 30 IPv6-only) registered cases on POSIX. Do not call the helper's regression-label run the complete CTest suite until labels are corrected or the invocation is changed.
+
+A successful Ubuntu full-feature Debug CMake matrix job in run 51777187909 executed 31/31 tests. The FreeBSD helper run executed 25/25 labelled regression tests and 2/2 smoke tests in its full feature configuration. The Switch job built and executed 31/31 registered applications. These are run results, not just source-derived expectations.
+
+#### Program and executable classification
+
+| Classification | Programs / tests | Actual CI treatment |
+|---|---|---|
+| Local smoke | ekr_loop, ekr_loop_upcall | CTest smoke on POSIX and Windows CMake; directly invoked by NMake. Also included in the Switch CTest-derived manifest. |
+| Remote SCTP integration | st_client, http_client, http_client_upcall | Built as ordinary program targets. Invoked only by the opt-in FreeBSD remote-lab job; not part of normal always-on smoke coverage. |
+| CTest address/API test | test_getaddrs | Registered by CMake on POSIX when IPv4 is enabled; registered in Autotools and Meson. Current CI does not invoke make check or meson test, so those registrations do not imply execution there. |
+| CTest regression | The 25 labelled cases and three unlabelled cases listed above | Built and registered only on POSIX CMake configurations; all 28 are executed by unfiltered POSIX CTest, but only 25 are executed by the helper's -L regression command. |
+| Built but not registered/run by current workflow | test_libmgmt, test_timer | CMake/Meson/Autotools build targets; no CTest registration or workflow invocation found. |
+| Other build-only examples | chargen_server_upcall, client, client_upcall, daytime_server, daytime_server_upcall, discard_server, discard_server_upcall, echo_server, echo_server_upcall, ekr_client, ekr_peer, ekr_server, rtcweb, tsctp, tsctp_upcall | Built as program targets; no current automated test invocation found for these targets in the cross-platform workflow. |
+| Switch applications | CTest-registered programs selected from generated CTest JSON | build-devkitpro.sh builds each registered CTest application into an NRO; the workflow runs the 31-entry manifest. |
+| Analysis tools | Cppcheck, Clang scan-build | Run on the Ubuntu full-feature Debug CMake matrix job, not as separate workflows. In run 51777187909 both steps succeeded; scan-build reported no bugs. |
+
+#### Build-system-specific execution
+
+- **CMake/CTest:** canonical registration is 31 cases with IPv4, 30 without. POSIX unfiltered CTest runs all registered cases. Windows CTest runs only two smoke cases.
+- **Autotools:** programs/Makefile.am declares TESTS = test_getaddrs. The current workflow runs bootstrap/configure/make (and Debian install/pkg-config checks), but does not run make check. The registered test is therefore not currently executed through Autotools CI.
+- **Meson:** the live Meson definition registers test_getaddrs only. The workflow runs meson setup and meson compile, but no meson test command. The earlier assumption that Meson runs ekr_loop and ekr_loop_upcall as a smoke suite is not true for this candidate branch.
+- **NMake:** programs/Makefile.nmake has no test target. The workflow builds the NMake targets and then directly executes ekr_loop.exe and ekr_loop_upcall.exe on x64 and x86.
+- **MSVC CMake:** the dedicated x86 CMake path invokes unfiltered CTest, but the current CMake guards leave only the two loop smoke tests registered.
+- **MinGW CMake:** x64 and x86 both invoke CTest, but the same WIN32 guard leaves only the two loop smoke tests registered. The previous register's suggestion that MinGW ran the expanded POSIX regression suite was incorrect.
+- **Switch/devkitPro:** the helper enumerates all 31 registered CTest applications and builds them for Switch; the workflow ran all 31 successfully in the sampled run. The configured build is IPv4-only.
+- **QNX:** the job uses a manually selected subset of regression executables and modes, not CTest discovery. It is license-gated and was absent from the sampled run.
+
+#### Historical Buildbot mapping and remaining gaps
+
+The dashboard evidence supplied in earlier conversations listed CPP-Check, freebsd, netbsd, openbsd, osx, Raspbian-ARM, scan-build, ubuntu, Windows CMake/NMake variants and Coverity. The dashboard also showed Buildbot version metadata (4.3.0, 2.6.0, 2.0.1, 3.10.1 and 3.6.1); the exact component/worker association for those version strings was not established.
+
+| Historical Buildbot responsibility | Current equivalent | Migration status |
+|---|---|---|
+| FreeBSD, NetBSD, OpenBSD | Corresponding VM jobs in Cross-platform CI | Build and selected CTest smoke/regression coverage present. Detailed historical worker factory commands beyond the recovered FreeBSD example remain unknown. |
+| macOS | macOS Autotools job plus macOS CMake matrix | Build and CTest coverage present; Apple SDK jobs add build-only targets. |
+| Raspberry Pi ARM | Raspberry Pi OS ARMv7 QEMU job | Build and helper-selected smoke/regression coverage present. |
+| Ubuntu | Ubuntu 24.04 CMake matrix and build-system job; Debian Forky validation | Build and full CTest matrix present; Debian currently duplicates Autotools work. |
+| Windows CMake/MSVC/NMake/MinGW | CMake matrix plus explicit MSVC, NMake and MinGW paths | Builds and two smoke tests per toolchain/architecture. No expanded Windows regression suite. |
+| CPP-Check | Cppcheck step in Ubuntu full-feature Debug matrix job | Present, but coupled to that matrix job rather than an independent workflow. |
+| scan-build | Clang scan-build step in the same Ubuntu matrix job | Present; sampled run reported no bugs. |
+| Coverity | No Coverity workflow/job found in the active candidate workflow set | Unmapped; confirm whether this historical analysis is still required or intentionally retired. |
+| ekr_loop and ekr_loop_upcall | CTest smoke tests and explicit NMake runs | Present on current CI platforms where supported. |
+| st_client, http_client, http_client_upcall | FreeBSD remote-lab integration job | Implemented but opt-in; skipped in run 51777187909. This is not equivalent to always-on historical execution. |
+
+The recovered FreeBSD Buildbot build 63 (commit c8aebc95f877c7d506942d84b40e3ae6e5cfc9c7) ran bootstrap/configure/make, CMake configure/build, ekr_loop, ekr_loop_upcall, st_client, http_client and http_client_upcall. It exercised IPv4/IPv6, SCTP invariants, incorrect ports, callback/upcall receive paths and AF_CONN/UDP encapsulation through st_client. Historical FreeBSD builds 62/63 showed st_client timeouts and http_client/http_client_upcall failures against 10.0.11.80 and 2003:a:e03:d411::80. NetBSD builds 62-64 and OpenBSD builds 62-64 showed compile failures; the exact causes were not recovered. These logs establish that the tests were present, not that the historical jobs were consistently green.
+
+The historical dashboard's exact worker factories and complete command lists for NetBSD, OpenBSD, macOS, Raspberry Pi ARM, Ubuntu and Windows were not available in the source repository or recoverable from the copied output. Those details remain explicitly unknown; no FreeBSD commands have been projected onto the other workers.
+
+#### Current inventory conclusions
+
+1. The CI now has broad platform build coverage and meaningful POSIX regression coverage, but the coverage levels vary materially by platform and build system.
+2. The helper's regression label is incomplete: three tests are silently omitted from its regression run.
+3. Windows MSVC and MinGW currently provide smoke coverage only; NMake also runs the same two smoke programs. The expanded Windows regression objective is not yet achieved.
+4. Autotools and Meson register test_getaddrs but the workflow does not execute those test registrations.
+5. test_libmgmt and test_timer are built but not run.
+6. Historical remote communication coverage exists only behind an opt-in gate and was skipped in the sampled run.
+7. QNX is license-gated, uses manual test invocation rather than CTest, and has no result in the sampled run.
+8. Coverity has no current equivalent. Cppcheck and scan-build are present but embedded in one CMake matrix job.
+9. Debian Forky duplicates Autotools work. The cross-platform workflow mixes build-system compatibility, platform testing, static analysis and multiple architectures.
+10. The PR #782 Cross-platform CI run concluded failure. The fetched job results show one macOS full-feature Debug matrix job cancelled and the remote-lab job skipped; the overall failure should not be attributed solely to that cancellation without a complete run-level failure diagnosis. The sampled Linux, FreeBSD, NetBSD, OpenBSD, Windows, Switch, ABI and CIFuzz jobs described above succeeded.
 
 #### Inventory rules
 
-1. Keep separate rows for executable built, test registered, test invoked, test passed and test skipped. These are different facts.
-2. Record the exact build system, platform/architecture, feature flags, CTest labels, test names and counts for each run.
+1. Keep separate facts for executable built, test registered, test invoked, test passed and test skipped.
+2. Record platform, architecture, toolchain, feature flags, CTest labels, test names and counts for each run.
 3. Treat remote SCTP client tests as integration tests with external service dependencies, not local smoke tests.
-4. Treat Cppcheck and scan-build as static-analysis gates, never as runtime tests.
-5. Record the distinction between unique test names and repeated invocations across configurations.
-6. Do not claim a test ran from a workflow definition alone. Confirm it from CTest output, a manifest, or decoded job logs.
-7. Update this section whenever test registration, build-system test commands, workflow selection or platform exclusions change.
-
----
+4. Treat Cppcheck, scan-build, Coverity and fuzzers as independent quality-analysis categories, never as ordinary runtime smoke tests.
+5. Record unique test names separately from repeated invocations across configurations.
+6. Do not claim a test ran from a workflow definition alone. Confirm it from CTest output, a manifest or decoded job logs.
+7. Keep historical unknowns explicit and do not infer worker commands from another platform's factory.
 
 ## 4. Target architecture
 
@@ -295,17 +328,17 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 **Why:** The same executable can be built by several build systems but run by only one, while other programs are registered only in CTest or depend on a remote SCTP service. Without recording those distinctions, a workflow can look comprehensive while silently omitting historical behaviour or repeating tests unnecessarily.
 
 **Definition of done**
-- [ ] Every workflow and job on the active release-candidate development branch is listed with OS/architecture/toolchain, build system, feature flags, build/install steps, test command, test level and gating conditions.
-- [ ] Every program target is classified as build-only example, local smoke test, regression test, remote integration test or analysis tool.
-- [ ] The CMake/CTest inventory lists every registered test name, its label, platform/build guards, and conditional registration (including the IPv4-only `test_getaddrs` case).
-- [ ] Autotools, Meson, NMake, MinGW, MSVC, Switch and QNX test registration/execution are recorded separately; no cross-build-system coverage is inferred.
-- [ ] Historical Buildbot `st_client`, `http_client`, `http_client_upcall`, `ekr_loop`, `ekr_loop_upcall`, Cppcheck and scan-build responsibilities are mapped to current equivalents or explicitly marked as gaps.
-- [ ] Remote endpoint dependencies, opt-in conditions, expected-failure cases and address-family coverage are documented.
-- [ ] Duplicate builds/tests, parallelism/resource conflicts, inconsistent names and build-only versus runtime-test confusion are identified.
-- [ ] Configured intent is distinguished from actual discovery, execution, pass, skip and failure evidence.
-- [ ] The inventory is checked against live workflow/source files and representative successful run logs; unknown historical details remain explicitly unknown.
+- [x] Every workflow and job on the active release-candidate development branch is listed with OS/architecture/toolchain, build system, feature flags, build/install steps, test command, test level and gating conditions.
+- [x] Every program target is classified as build-only example, local smoke test, regression test, remote integration test or analysis tool.
+- [x] The CMake/CTest inventory lists every registered test name, its label, platform/build guards, and conditional registration (including the IPv4-only `test_getaddrs` case).
+- [x] Autotools, Meson, NMake, MinGW, MSVC, Switch and QNX test registration/execution are recorded separately; no cross-build-system coverage is inferred.
+- [x] Historical Buildbot `st_client`, `http_client`, `http_client_upcall`, `ekr_loop`, `ekr_loop_upcall`, Cppcheck and scan-build responsibilities are mapped to current equivalents or explicitly marked as gaps.
+- [x] Remote endpoint dependencies, opt-in conditions, expected-failure cases and address-family coverage are documented.
+- [x] Duplicate builds/tests, parallelism/resource conflicts, inconsistent names and build-only versus runtime-test confusion are identified.
+- [x] Configured intent is distinguished from actual discovery, execution, pass, skip and failure evidence.
+- [x] The inventory is checked against live workflow/source files and representative successful run logs; unknown historical details remain explicitly unknown.
 
-**Initial status:** In progress (source-derived test inventory added in Section 3.7; complete per-job run evidence and historical worker details remain outstanding).
+**Final status:** Done (live candidate workflows, build/test registrations, representative job logs and historical Buildbot evidence reconciled in Section 3.7; unavailable historical worker factories are explicitly marked unknown).
 
 ### 2. Separate build compatibility from runtime-test orchestration
 
@@ -604,7 +637,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 | D-08 | Pause QNX while the CTest and IPv4/IPv6 path is resolved; retain its configuration. | Existing job needed clarification and should not report partial/unclear coverage as complete. | Implemented on RC work branch; revalidation required |
 | D-09 | Serialise the two Meson loop smoke tests. | They share UDP resources and can collide when run concurrently. | Implemented on RC work branch; Actions validation required |
 | D-10 | Use libtorrent CI as a source of patterns, not a template to copy. | Independent ABI/static/fuzz workflows and reusable actions are useful; its build/test ownership differs. | Agreed |
-| D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |
+| D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |\n| D-12 | Use the live PR #782 source and Actions logs as the authoritative Task 1 baseline; correct the earlier 33-test/MinGW/Meson/Switch assumptions. | Candidate head de062d2 and run 51777187909 show 31 CTest registrations with IPv4, 25 regression labels, three unlabelled tests, Windows smoke-only registration, Meson build-only execution and a 31/31 Switch run. | Recorded |
 
 ## 7. Progress and evidence ledger
 
@@ -616,7 +649,7 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 | 2026-12-26 | QNX job paused and Meson loop tests serialised on RC work branch | Commit [ad9fe3f](https://github.com/jasminsehic/usrsctp/commit/ad9fe3f9b109e38e04fe98729a6a88efe013525f); [Actions run 51945468990](https://github.com/jasminsehic/usrsctp/actions/runs/51945468990) | Run was pending at last check; confirm final status. Changes are not part of this register branch unless separately merged/cherry-picked. |
 | 2026-12-26 | Register branch created from fork master | `ci-register` | This document is the first register entry. |
 | 2026-12-26 | PR #63 consolidated to one commit | [`54fd29d`](https://github.com/jasminsehic/usrsctp/commit/54fd29d13a39db1f2dc850c191be898d74b3ae75) | Replaced the 41-commit PR head with one commit containing the identical final tree and the original PR base as its parent. PR remains open; new CI development can proceed as additional commits. |
-| 2026-12-26 | Added source-derived program/test inventory | [PR #63 branch](https://github.com/jasminsehic/usrsctp/tree/feature/windows-ctest-coverage); Section 3.7 | Recorded 33 CTest registrations, build-system-specific test paths, legacy Buildbot examples and analysis tools, and the opt-in remote-lab workflow. Per-platform execution evidence is still required. |
+| 2026-12-26 | Added source-derived program/test inventory | [PR #63 branch](https://github.com/jasminsehic/usrsctp/tree/feature/windows-ctest-coverage); Section 3.7 | Initial inventory recorded; later live reconciliation corrected the test count and platform execution claims. |\n| 2026-12-27 | Completed Task 1 live inventory and evidence reconciliation | [PR #782](https://github.com/sctplab/usrsctp/pull/782), head de062d2; [Cross-platform CI run 51777187909](https://github.com/sctplab/usrsctp/actions/runs/51777187909); [ABI run 51777187847](https://github.com/sctplab/usrsctp/actions/runs/51777187847); [CIFuzz run 51777187865](https://github.com/sctplab/usrsctp/actions/runs/51777187865) | Corrected CTest count/labels, Windows and Meson execution claims, Switch result, QNX/remote-lab gates, static analysis/ABI/fuzz evidence and historical Buildbot mapping. Task 1 marked Done; Task 2 remains Not started. |
 
 ## 8. Open questions that require evidence before final decisions
 
@@ -627,7 +660,7 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 5. **Windows compatibility helper ownership:** Which declarations belong in the existing `platform_helpers.h`, and which are specific compatibility shims? Decide based on semantic ownership, not line-count consolidation.
 6. **Switch IPv6:** Which IPv6 tests are technically possible under the actual devkitPro/libnx networking stack and CI runtime?
 7. **QNX feature matrix:** Can both IPv4 and IPv6 be built and tested in the QNX environment, and what exact CTest subset is supported?
-8. **ABI baseline:** Which released version and build options provide the stable ABI comparison baseline?
+8. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline and passed in run 51777187847. Any future baseline change requires an explicit decision.
 9. **Fuzzing gate:** What exact CIFuzz targets, triggers and execution evidence are required for the release candidate?
 
 Do not resolve these questions by assumption. Record the evidence and decision in Sections 6 and 7.
