@@ -25,8 +25,29 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake clang-tools
-      - name: Configure and build with scan-build
+      - name: Configure and build under scan-build compiler interception
+        shell: bash
         run: |
-          cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
-            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-          scan-build --status-bugs cmake --build build-scan --parallel 2
+          set -euo pipefail
+          mkdir -p scan-build-reports
+          scan-build --status-bugs --use-cc=clang --use-c++=clang++ \
+            --keep-going -v -o scan-build-reports \
+            sh -c '
+              cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
+                -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+                -Dsctp_debug=ON -Dsctp_invariants=ON \
+                -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+              cmake --build build-scan --parallel 2
+            ' 2>&1 | tee scan-build.log
+          grep -q 'scan-build: Analysis run complete.' scan-build.log
+          grep -q 'ccc-analyzer' scan-build.log
+      - name: Upload Clang static analysis report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scan-build-report
+          path: |
+            scan-build-reports/
+            scan-build.log
+          if-no-files-found: warn
+          retention-days: 90
