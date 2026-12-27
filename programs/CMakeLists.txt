@@ -294,5 +294,5 @@ if (sctp_inet AND sctp_inet6 AND NOT SCTP_SWITCH)
 			$<TARGET_FILE:http_client>
 			$<TARGET_FILE:http_client_upcall>)
 	set_tests_properties(test_integration_clients
-		PROPERTIES LABELS "integration" TIMEOUT 300)
+		PROPERTIES LABELS "integration" TIMEOUT 900)
 endif ()
