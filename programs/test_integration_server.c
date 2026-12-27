@@ -276,7 +276,7 @@ af_conn_server(uint16_t local_udp_port, uint16_t remote_udp_port, uint16_t sctp_
     if (start_packet_reader(&fd, &reader_thread) != 0) {
         fprintf(stderr, "Could not start AF_CONN UDP receive thread\n");
         usrsctp_deregister_address((void *)&fd);
-        goto out_stack;
+        goto out_socket;
     }
 
     listener = usrsctp_socket(AF_CONN, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
