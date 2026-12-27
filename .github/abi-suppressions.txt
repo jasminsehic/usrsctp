@@ -21,4 +21,4 @@ name = uiomove
 
 [suppress_variable]
 label = Internal SCTP base information
-name = sctp_base_info
+name = system_base_info
