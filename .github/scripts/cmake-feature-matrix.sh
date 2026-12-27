@@ -3,7 +3,7 @@ set -eu
 
 MODE=${1:?Usage: cmake-feature-matrix.sh build|test|integration [make-command]}
 case "$MODE" in
-  build|test|integration) ;;
+  build|test|matrix-test|integration) ;;
   *) echo "Unsupported mode: $MODE" >&2; exit 2 ;;
 esac
 
@@ -97,6 +97,11 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
       ctest --test-dir "$build_dir" --output-on-failure -L regression
       echo "== END: CTest regression tests $build_dir =="
     fi
+  fi
+
+  if [ "$MODE" = matrix-test ]; then
+    run_with_timeout "$TEST_TIMEOUT_SECONDS" "CTest full registered suite $build_dir" \
+      ctest --test-dir "$build_dir" --output-on-failure -LE integration
   fi
 
   if [ "$MODE" = integration ]; then
