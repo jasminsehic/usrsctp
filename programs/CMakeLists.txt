@@ -234,6 +234,13 @@ if (NOT WIN32)
 		test_unaccepted_callback_listener_close_then_child_close_threaded
 		PROPERTIES LABELS "regression" TIMEOUT 300)
 
+	# Keep all POSIX regression cases in the canonical regression-labelled run.
+	set_tests_properties(
+		test_reset_unordered
+		test_unaccepted_callback_close_unaccepted_child_nothreads
+		test_unaccepted_callback_close_unaccepted_child_threaded
+		PROPERTIES LABELS "regression")
+
 	set_tests_properties(test_iterator_callback_dispatch
 		PROPERTIES LABELS "regression" TIMEOUT 30)
 	set_tests_properties(test_blocking_receive_abandonment_interleave_zero
