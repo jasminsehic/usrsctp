@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-MODE=${1:?Usage: cmake-feature-matrix.sh build|test [make-command]}
+MODE=${1:?Usage: cmake-feature-matrix.sh build|test|integration [make-command]}
 case "$MODE" in
-  build|test) ;;
+  build|test|integration) ;;
   *) echo "Unsupported mode: $MODE" >&2; exit 2 ;;
 esac
 
@@ -61,6 +61,9 @@ run_with_timeout() {
 
 echo "== CMake feature matrix ($MODE) =="
 for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF ON OFF"; do
+  if [ "$MODE" = integration ] && [ "$config" != "ON ON ON" ]; then
+    continue
+  fi
   set -- $config
   inet=$1
   inet6=$2
@@ -93,6 +96,11 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
       ctest --test-dir "$build_dir" --output-on-failure -L regression
       echo "== END: CTest regression tests $build_dir =="
     fi
+  fi
+
+  if [ "$MODE" = integration ]; then
+    run_with_timeout "$TEST_TIMEOUT_SECONDS" "CTest integration tests $build_dir" \
+      ctest --test-dir "$build_dir" --output-on-failure -L integration
   fi
 
   if [ "${CLEAN_BUILD_DIRS:-0}" = "1" ]; then rm -rf "$build_dir"; fi
