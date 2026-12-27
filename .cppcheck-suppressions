@@ -1,0 +1,2 @@
+# Reviewed Cppcheck false positives only.
+# Add entries with a specific rationale; do not blanket-suppress diagnostics.
