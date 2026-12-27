@@ -640,7 +640,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 - [ ] The QNX job is stable across repeated runs and does not rely on accidental test ordering.
 - [ ] The job is green on the intended release-candidate commit.
 
-**Current status:** In progress. The hard disable is removed; CMake is configured with Debug, invariants, IPv4, IPv6 and programs enabled, then the QNX action executes the CTest plan. Actual execution still depends on QNX secrets and `ACCEPT_QNX_LICENSE=true`.
+**Current status:** In progress. The hard disable is removed. QNX 8.0/QEMU ran successfully in run 52147506072: CTest discovered 34 tests and the action reported 34 passed, 0 failed. This included `test_integration_clients` as test 34. The result proves the current IPv4+IPv6 Debug/invariants configuration works in this run; repeatability and any alternate configurations remain to be checked.
 
 ### 13. Verify remaining platform coverage and close gaps
 
