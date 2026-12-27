@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-MODE=${1:?Usage: cmake-feature-matrix.sh build|test|integration [make-command]}
+MODE=${1:?Usage: cmake-feature-matrix.sh build|test|matrix-test|integration [make-command]}
 case "$MODE" in
   build|test|matrix-test|integration) ;;
   *) echo "Unsupported mode: $MODE" >&2; exit 2 ;;
