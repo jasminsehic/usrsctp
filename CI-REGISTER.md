@@ -344,7 +344,7 @@ The implementation branch is based on `feature/windows-ctest-coverage` at PR #63
 - `test_getaddrs` is regression-labelled, so it is included in the canonical regression run.
 - The new local integration test adds one CTest registration only when both IPv4 and IPv6 are enabled and `SCTP_SWITCH` is not set. The full-feature native configuration therefore has 34 registrations: 2 smoke, 31 regression and 1 integration. IPv4-disabled configurations do not register the integration test.
 - Switch remains at its existing 35 CTest-derived application invocations across its two configurations.
-- The original CMake feature matrix ran unfiltered CTest in every configuration. The refactor deliberately reduces repeated execution: smoke still runs across the six feature configurations, while regression runs once in the canonical full-feature configuration. This is the agreed reduction of redundant repetitions, not removal of any regression case from the canonical run. It does mean some regression cases are no longer repeated in each IPv4/IPv6 feature variant; retain that distinction in reporting.
+- The original native 36-job CMake matrix ran unfiltered CTest across 12 configurations per platform: six IPv4/IPv6/invariants combinations in both Debug and RelWithDebInfo. The current test-cmake Unix/macOS jobs run smoke across the six Debug feature combinations and regression once in full-feature Debug. Thus the RelWithDebInfo CTest execution on Ubuntu/macOS is currently absent, in addition to reducing repeated regression runs across feature variants. The native build workflow still builds all 36 combinations; Windows MSVC x64 still runs smoke across all 12. This is a real runtime-coverage reduction, not a missing test registration. User decision is required on whether to restore a representative RelWithDebInfo CTest run (at minimum smoke, potentially full-feature regression) on Ubuntu/macOS.
 
 **Previously completed verification snapshot (not the final branch-head run)**
 
@@ -425,8 +425,9 @@ Keep discovery, execution, skip and failure counts separate. A test being built 
 ### 4.4 Coverage strategy
 
 - Keep broad CMake build compatibility separate from runtime tests.
-- Run smoke across the six established feature configurations.
-- Run the full regression label in the canonical IPv4+IPv6+invariants configuration, and record the intentional reduction in repeated regression invocations across other feature combinations.
+- Run smoke across the six established Debug feature configurations.
+- Run the full regression label in the canonical IPv4+IPv6+invariants Debug configuration.
+- Resolve whether Unix/macOS should also run RelWithDebInfo smoke and/or a full-feature regression pass; the base native matrix did run CTest in that build type.
 - Run local integration tests in a separate CTest label and workflow so they do not inflate smoke/regression counts.
 - Keep QNX and Switch in the existing CMake workflow; use CTest-driven execution where possible and document platform-specific adaptations.
 - Do not claim universal integration support until the per-platform runs have passed. Switch is currently excluded from the process-based local integration harness.
@@ -805,17 +806,18 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 ## 8. Open questions that require evidence before final decisions
 
 1. **Branch-head workflow verification:** CMake build/test, Autotools, Meson, Cppcheck, scan-build, ABI, CIFuzz and integration workflows must be checked after the latest implementation-branch commit. Cancelled/queued/skipped jobs are not passing evidence.
-2. **CTest inventory:** The base native full-feature inventory was 33 tests (2 smoke, 31 regression). The new integration registration adds one only when IPv4+IPv6 are enabled and `SCTP_SWITCH` is not set, giving 34 in the full native configuration. Verify discovered/executed counts from live output on each platform.
-3. **Historical Buildbot detail:** Can more worker logs or factory definitions be recovered for NetBSD, OpenBSD, macOS, Raspberry Pi ARM, Ubuntu and Windows? The FreeBSD build-63 client sequence is known, but the full server-side setup and exact command arguments are not.
-4. **Remote lab provenance and reachability:** The job was present in the fork base but not upstream master. Its exact introducing commit remains unknown. The private IPv4 endpoint `10.0.11.80` requires a network route not configured by the standard GitHub-hosted workflow; determine whether a private runner/network is intended before enabling the external job.
-5. **Regression platform set:** Which platforms can reliably execute the full CTest suite, and which should run a defined subset?
-6. **Windows compatibility helper ownership:** Which declarations belong in the existing `platform_helpers.h`, and which are specific compatibility shims? Decide based on semantic ownership, not line-count consolidation.
-7. **Switch IPv6 and integration:** Which IPv6 tests are technically possible under the actual devkitPro/libnx networking stack? The current process-based local integration harness is excluded from Switch because an NRO cannot spawn the peer processes.
-8. **QNX execution:** Does the repository have the required QNX secrets and is `ACCEPT_QNX_LICENSE=true`? Confirm that the newly enabled job builds and runs the CTest plan, including the local integration test.
-9. **Cppcheck matrix:** Review the captured diagnostics from the six data models, especially the first `win32W` nonzero result. Do not suppress findings without source-level review.
-10. **scan-build:** Verify the corrected run shows the analyzer wrapper being invoked on source compilation and inspect the uploaded report. The exact historical Buildbot scan-build flags remain unknown.
-11. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline and passed in run 52127703579. Any future baseline change requires an explicit decision.
-12. **Fuzzing gate:** CIFuzz run 52127703498 passed 5/5 jobs. Confirm the newer run after the latest workflow changes before declaring the release gate green.
+2. **RelWithDebInfo runtime coverage:** The original 36-job matrix ran CTest in Debug and RelWithDebInfo. The separated test workflow currently runs Unix/macOS CTest only in Debug. Decide whether to restore RelWithDebInfo smoke and/or a full-feature regression run on Ubuntu/macOS.
+3. **CTest inventory:** The base native full-feature inventory was 33 tests (2 smoke, 31 regression). The new integration registration adds one only when IPv4+IPv6 are enabled and `SCTP_SWITCH` is not set, giving 34 in the full native configuration. Verify discovered/executed counts from live output on each platform.
+4. **Historical Buildbot detail:** Can more worker logs or factory definitions be recovered for NetBSD, OpenBSD, macOS, Raspberry Pi ARM, Ubuntu and Windows? The FreeBSD build-63 client sequence is known, but the full server-side setup and exact command arguments are not.
+5. **Remote lab provenance and reachability:** The job was present in the fork base but not upstream master. Its exact introducing commit remains unknown. The private IPv4 endpoint `10.0.11.80` requires a network route not configured by the standard GitHub-hosted workflow; determine whether a private runner/network is intended before enabling the external job.
+6. **Regression platform set:** Which platforms can reliably execute the full CTest suite, and which should run a defined subset?
+7. **Windows compatibility helper ownership:** Which declarations belong in the existing `platform_helpers.h`, and which are specific compatibility shims? Decide based on semantic ownership, not line-count consolidation.
+8. **Switch IPv6 and integration:** Which IPv6 tests are technically possible under the actual devkitPro/libnx networking stack? The current process-based local integration harness is excluded from Switch because an NRO cannot spawn the peer processes.
+9. **QNX execution:** Does the repository have the required QNX secrets and is `ACCEPT_QNX_LICENSE=true`? Confirm that the newly enabled job builds and runs the CTest plan, including the local integration test.
+10. **Cppcheck matrix:** Review the captured diagnostics from the six data models, especially the first `win32W` nonzero result. Do not suppress findings without source-level review.
+11. **scan-build:** Verify the corrected run shows the analyzer wrapper being invoked on source compilation and inspect the uploaded report. The exact historical Buildbot scan-build flags remain unknown.
+12. **ABI baseline:** The current workflow uses 0.9.5.0 as the fixed baseline and passed in run 52127703579. Any future baseline change requires an explicit decision.
+13. **Fuzzing gate:** CIFuzz run 52127703498 passed 5/5 jobs. Confirm the newer run after the latest workflow changes before declaring the release gate green.
 
 Do not resolve these questions by assumption. Record the evidence and decision in Sections 6 and 7.
 
