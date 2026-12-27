@@ -15,6 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  debian:
+    name: Debian 14 (Forky) - CTest smoke and regression matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build and test CMake feature matrix in Debian Forky
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
+            sh .github/scripts/cmake-feature-matrix.sh test make
+          '
+
   ubuntu:
     name: Ubuntu 24.04 - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
@@ -175,7 +189,8 @@ jobs:
           foreach ($buildType in @('Debug', 'RelWithDebInfo')) {
             foreach ($config in $configs) {
               $dir = "build-msvc-x64-$buildType-$($config.inet)-$($config.inet6)-$($config.invariants)"
-              cmake -S . -B $dir -A x64 -DCMAKE_BUILD_TYPE=$buildType -Dsctp_debug=ON -Dsctp_inet=$config.inet -Dsctp_inet6=$config.inet6 -Dsctp_invariants=$config.invariants -Dsctp_build_programs=ON
+              $debug = if ($buildType -eq 'Debug') { 'ON' } else { 'OFF' }
+              cmake -S . -B $dir -A x64 -DCMAKE_BUILD_TYPE=$buildType -Dsctp_debug=$debug -Dsctp_inet=$config.inet -Dsctp_inet6=$config.inet6 -Dsctp_invariants=$config.invariants -Dsctp_build_programs=ON
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
               cmake --build $dir --config $buildType --parallel 2
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
