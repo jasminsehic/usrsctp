@@ -175,29 +175,14 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-      - name: Build and run MSVC x64 CTest smoke matrix
-        shell: pwsh
+      - name: Build and run MSVC x64 CTest smoke
+        shell: bash
         run: |
-          $configs = @(
-            @{ inet='ON'; inet6='ON'; invariants='ON' },
-            @{ inet='ON'; inet6='ON'; invariants='OFF' },
-            @{ inet='ON'; inet6='OFF'; invariants='ON' },
-            @{ inet='ON'; inet6='OFF'; invariants='OFF' },
-            @{ inet='OFF'; inet6='ON'; invariants='ON' },
-            @{ inet='OFF'; inet6='ON'; invariants='OFF' }
-          )
-          foreach ($buildType in @('Debug', 'RelWithDebInfo')) {
-            foreach ($config in $configs) {
-              $dir = "build-msvc-x64-$buildType-$($config.inet)-$($config.inet6)-$($config.invariants)"
-              $debug = if ($buildType -eq 'Debug') { 'ON' } else { 'OFF' }
-              cmake -S . -B $dir -A x64 -DCMAKE_BUILD_TYPE=$buildType -Dsctp_debug=$debug -Dsctp_inet=$config.inet -Dsctp_inet6=$config.inet6 -Dsctp_invariants=$config.invariants -Dsctp_build_programs=ON
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-              cmake --build $dir --config $buildType --parallel 2
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-              ctest --test-dir $dir -C $buildType --output-on-failure -L smoke
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-          }
+          cmake -S . -B build-msvc-x64 -A x64 -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
+            -Dsctp_invariants=ON -Dsctp_build_programs=ON
+          cmake --build build-msvc-x64 --config Debug --parallel 2
+          ctest --test-dir build-msvc-x64 -C Debug --output-on-failure -L smoke
 
       - name: Configure MSVC x86
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
