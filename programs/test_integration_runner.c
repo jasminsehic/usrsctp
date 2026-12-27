@@ -67,7 +67,9 @@ start_child(const char *executable, const char *const arguments[],
 {
     char *argv[12];
     size_t index = 0;
+#ifdef _WIN32
     intptr_t process_id;
+#endif
 
     argv[index++] = (char *)executable;
     while (arguments[index - 1] != NULL) {
