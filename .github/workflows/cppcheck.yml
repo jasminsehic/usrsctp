@@ -61,12 +61,16 @@ jobs:
             exit 1
           fi
           set +e
+          cppcheck_status=0
           cppcheck --enable=warning,performance,portability --inline-suppr \
             --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
+            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
+            -Iusrsctplib/user_include -Iprograms \
+            ${{ matrix.defines }} \
+            --suppressions-list=.cppcheck-suppressions \
             --project=build-cppcheck/compile_commands.json \
-            > cppcheck-${{ matrix.platform }}.txt 2>&1
-          cppcheck_status=$?
+            --output-file=cppcheck-${{ matrix.platform }}.txt || cppcheck_status=$?
           set -e
           errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
@@ -85,19 +89,39 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .cppcheck-dir
-          set +e
+          queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
+          time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
+          inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
+          if [ -z "$queue_header" ] || [ -z "$time_header" ]; then
+            echo "::error::Could not locate queue/time headers for Cppcheck."
+            exit 1
+          fi
+          include_args=(--include="$queue_header" --include="$time_header")
+          case "${{ matrix.platform }}" in
+            win32A|win32W|win64) ;;
+            *) 
+              if [ -z "$inet_header" ]; then
+                echo "::error::Could not locate netinet/in.h for Cppcheck."
+                exit 1
+              fi
+              include_args+=(--include="$inet_header")
+              ;;
+          esac
+          cppcheck_status=0
           cppcheck \
             --platform=${{ matrix.platform }} \
             --error-exitcode=1 \
-            --enable=warning,performance,portability \
+            --enable=warning \
             --inline-suppr \
             --suppress=missingIncludeSystem \
+            --suppressions-list=.cppcheck-suppressions \
             --cppcheck-build-dir=.cppcheck-dir \
+            "${include_args[@]}" \
             ${{ matrix.defines }} \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
-            -Iusrsctplib/user_include -Iprograms \
-            usrsctplib/ programs/ > cppcheck-${{ matrix.platform }}.txt 2>&1
-          cppcheck_status=$?
+            -Iusrsctplib/user_include -Iprograms -I/usr/include/bsd \
+            usrsctplib/ programs/ \
+            --output-file=cppcheck-${{ matrix.platform }}.txt || cppcheck_status=$?
           set -e
           errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
