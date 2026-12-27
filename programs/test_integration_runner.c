@@ -14,13 +14,13 @@
 #else
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/time.h>
 #include <signal.h>
 #include <unistd.h>
 #include <errno.h>
 #endif
 
 #include <stdio.h>
-#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,10 +49,10 @@ sleep_milliseconds(unsigned int milliseconds)
 #ifdef _WIN32
     Sleep(milliseconds);
 #else
-    struct timespec delay;
+    struct timeval delay;
     delay.tv_sec = milliseconds / 1000;
-    delay.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
-    nanosleep(&delay, NULL);
+    delay.tv_usec = (milliseconds % 1000) * 1000;
+    select(0, NULL, NULL, NULL, &delay);
 #endif
 }
 
