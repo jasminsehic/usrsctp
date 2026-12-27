@@ -75,6 +75,7 @@ jobs:
           accept-qnx-license: ${{ vars.ACCEPT_QNX_LICENSE }}
           build: |
             cmake -S . -B build-qnx -DCMAKE_TOOLCHAIN_FILE="$SETUP_QNX_TOOLCHAIN" \
+              -DCMAKE_BUILD_TYPE=Debug \
               -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
               -Dsctp_build_programs=ON -Dsctp_werror=ON
             cmake --build build-qnx --parallel 2
