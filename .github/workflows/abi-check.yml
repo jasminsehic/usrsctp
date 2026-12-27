@@ -2,9 +2,9 @@ name: ABI check
 
 on:
   push:
-    branches: ['**']
+    branches: [master, ci/separate-build-test-workflows]
   pull_request:
-    branches: ['**']
+    branches: [master]
   workflow_dispatch:
 
 permissions:
