@@ -21,9 +21,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: sudo apt-get update && sudo apt-get install -y build-essential autoconf automake libtool pkg-config pkg-config
       - name: Bootstrap, configure and build
-        ./bootstrap
-        ./configure
-        make -j2
+        run: |
+          set -eux
+          ./bootstrap
+          ./configure
+          make -j2
 
   debian:
     name: Linux - Debian 14 (Forky) Autotools install and pkg-config
@@ -36,15 +38,17 @@ jobs:
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config pkg-config
-            ./bootstrap
-            ./configure --prefix=/usr/local --enable-pkg-config
-            make -j2
-            make install
-            pkg-config --exists usrsctp
-            pkg-config --modversion usrsctp
-            pkg-config --cflags usrsctp
-            pkg-config --libs usrsctp
-          '
+            run: |
+              set -eux
+              ./bootstrap
+              ./configure --prefix=/usr/local --enable-pkg-config
+              make -j2
+              make install
+              pkg-config --exists usrsctp
+              pkg-config --modversion usrsctp
+              pkg-config --cflags usrsctp
+              pkg-config --libs usrsctp
+            '
 
   macos:
     name: macOS - Autotools build
@@ -56,9 +60,11 @@ jobs:
         with:
           parameters: .github/parameters/macports-autotools.yml
       - name: Bootstrap, configure and build
-        ./bootstrap
-        ./configure
-        gmake -j2
+        run: |
+          set -eux
+          ./bootstrap
+          ./configure
+          gmake -j2
 
   freebsd:
     name: FreeBSD 15 - Autotools build
@@ -72,9 +78,11 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: pkg install -y gmake autoconf automake libtool pkgconf
-          ./bootstrap
-          ./configure
-          gmake -j2
+          run: |
+            set -eux
+            ./bootstrap
+            ./configure
+            gmake -j2
 
   netbsd:
     name: NetBSD 10 - Autotools build
@@ -96,9 +104,11 @@ jobs:
           run: |
             set -eux
             export CFLAGS="-Wno-error=address-of-packed-member"
-            ./bootstrap
-            ./configure
-            gmake -j2
+            run: |
+              set -eux
+              ./bootstrap
+              ./configure
+              gmake -j2
 
   openbsd:
     name: OpenBSD 7.8 - Autotools build
@@ -116,9 +126,11 @@ jobs:
             set -eux
             export AUTOCONF_VERSION=2.72
             export AUTOMAKE_VERSION=1.18
-            ./bootstrap
-            ./configure
-            gmake -j2
+            run: |
+              set -eux
+              ./bootstrap
+              ./configure
+              gmake -j2
 
   dragonflybsd:
     name: DragonFlyBSD 6 - Autotools build
@@ -132,9 +144,11 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: pkg install -y gmake autoconf automake libtool pkgconf
-          ./bootstrap
-          ./configure
-          gmake -j2
+          run: |
+            set -eux
+            ./bootstrap
+            ./configure
+            gmake -j2
 
   raspbian-arm:
     name: Raspberry Pi OS ARMv7 - Autotools build
@@ -152,9 +166,11 @@ jobs:
             set -eux
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
-            ./bootstrap
-            ./configure
-            make -j2
+            run: |
+              set -eux
+              ./bootstrap
+              ./configure
+              make -j2
 
   openindiana:
     name: OpenIndiana - Autotools build
@@ -169,9 +185,11 @@ jobs:
           cache-after-prepare: true
           prepare: |
             pkg install --accept developer/build/gnu-make developer/build/autoconf developer/build/automake developer/build/libtool || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
-          ./bootstrap
-          ./configure
-          gmake -j2
+          run: |
+            set -eux
+            ./bootstrap
+            ./configure
+            gmake -j2
 
   gnu-hurd:
     name: GNU Hurd 2025 - Autotools build
@@ -191,6 +209,8 @@ jobs:
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
           export CFLAGS="-D_GNU_SOURCE -pthread"
-          ./bootstrap
-          ./configure
-          make -j2
+          run: |
+            set -eux
+            ./bootstrap
+            ./configure
+            make -j2
