@@ -1,0 +1,7 @@
+version: '2.11.6'
+ports:
+  - name: autoconf
+  - name: automake
+  - name: libtool
+  - name: gmake
+  - name: pkgconfig
