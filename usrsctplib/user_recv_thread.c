@@ -806,7 +806,10 @@ recv_function_udp(void *arg)
 {
 			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%u.%u.%u.%u:%u flags=0x%x control_length=%zu",
 			                     SCTP_BASE_VAR(userspace_udpsctp), n,
-			                     address[0], address[1], address[2], address[3],
+			                     ((const unsigned char *)&src.sin_addr)[0],
+			                     ((const unsigned char *)&src.sin_addr)[1],
+			                     ((const unsigned char *)&src.sin_addr)[2],
+			                     ((const unsigned char *)&src.sin_addr)[3],
 			                     (unsigned int)ntohs(src.sin_port), msg.msg_flags,
 			                     (size_t)msg.msg_controllen);
 		}
@@ -1038,10 +1041,14 @@ recv_function_udp6(void *arg)
 {
 			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x]:%u flags=0x%x control_length=%zu",
 			                     SCTP_BASE_VAR(userspace_udpsctp6), n,
-			                     address[0], address[1], address[2], address[3],
-			                     address[4], address[5], address[6], address[7],
-			                     address[8], address[9], address[10], address[11],
-			                     address[12], address[13], address[14], address[15],
+			                     ((const unsigned char *)&src.sin6_addr)[0], ((const unsigned char *)&src.sin6_addr)[1],
+			                     ((const unsigned char *)&src.sin6_addr)[2], ((const unsigned char *)&src.sin6_addr)[3],
+			                     ((const unsigned char *)&src.sin6_addr)[4], ((const unsigned char *)&src.sin6_addr)[5],
+			                     ((const unsigned char *)&src.sin6_addr)[6], ((const unsigned char *)&src.sin6_addr)[7],
+			                     ((const unsigned char *)&src.sin6_addr)[8], ((const unsigned char *)&src.sin6_addr)[9],
+			                     ((const unsigned char *)&src.sin6_addr)[10], ((const unsigned char *)&src.sin6_addr)[11],
+			                     ((const unsigned char *)&src.sin6_addr)[12], ((const unsigned char *)&src.sin6_addr)[13],
+			                     ((const unsigned char *)&src.sin6_addr)[14], ((const unsigned char *)&src.sin6_addr)[15],
 			                     (unsigned int)ntohs(src.sin6_port), msg.msg_flags,
 			                     (size_t)msg.msg_controllen);
 		}
