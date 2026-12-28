@@ -172,9 +172,11 @@ static int
 deliver(struct endpoint *ep)
 {
 	struct packet packet;
-	while (pop_packet(ep, &packet)) {
+	int count = 0;
 
+	while (pop_packet(ep, &packet)) {
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
+		count++;
 	}
 	return (count);
 }
