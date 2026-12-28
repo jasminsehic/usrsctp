@@ -29,111 +29,75 @@ jobs:
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
           - platform: win32A
             compiler: i686-w64-mingw32-gcc
-            cflags: ""
+            defines: "-D__Userspace__"
           - platform: win32W
             compiler: i686-w64-mingw32-gcc
-            cflags: "-DUNICODE -D_UNICODE"
+            defines: "-D__Userspace__ -DUNICODE -D_UNICODE"
           - platform: win64
             compiler: x86_64-w64-mingw32-gcc
-            cflags: "-DUNICODE -D_UNICODE"
+            defines: "-D__Userspace__ -DUNICODE -D_UNICODE"
           - platform: mips32
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Install Cppcheck
+      - name: Install Cppcheck and platform headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y cppcheck libbsd-dev cmake ninja-build
-      - name: Install MinGW-w64 cross toolchains
-        if: startsWith(matrix.platform, 'win')
-        run: sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          sudo apt-get install -y cppcheck libbsd-dev gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
 
-      - name: Configure full-feature CMake compile database
-        if: matrix.platform == 'unix64'
-        run: |
-          cmake -S . -B build-cppcheck -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-            -Dsctp_debug=ON -Dsctp_invariants=ON \
-            -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
-      - name: Configure Windows compile database with MinGW-w64
+      - name: Prepare MinGW compiler definitions and include paths
         if: startsWith(matrix.platform, 'win')
         shell: bash
         run: |
           set -euo pipefail
-          cat > mingw-toolchain.cmake <<'EOF'
-          set(CMAKE_SYSTEM_NAME Windows)
-          set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-          EOF
-          cmake -S . -B "build-cppcheck-${{ matrix.platform }}" -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=mingw-toolchain.cmake \
-            -DCMAKE_C_COMPILER=${{ matrix.compiler }} \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_C_FLAGS="${{ matrix.cflags }}" \
-            -Dsctp_debug=ON -Dsctp_invariants=ON \
-            -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+          compiler="${{ matrix.compiler }}"
+          definitions="cppcheck-${{ matrix.platform }}-predefined.h"
+          "$compiler" -dM -E -x c /dev/null > "$definitions"
+          {
+            echo "MINGW_PREDEFINED_HEADER=$definitions"
+            echo "MINGW_INCLUDE_ARGS<<EOF"
+            "$compiler" -E -v -x c /dev/null 2>&1 | awk '
+              /#include <...> search starts here:/ { in_list=1; next }
+              /End of search list/ { in_list=0 }
+              in_list {
+                sub(/[[:space:]]*\(framework directory\)$/, "")
+                print "-I" $0
+              }
+            '
+            echo "EOF"
+          } >> "$GITHUB_ENV"
 
-      - name: Run Windows Cppcheck using MinGW compile database
+      - name: Run Cppcheck with MinGW headers
         if: startsWith(matrix.platform, 'win')
         shell: bash
         run: |
           set -euo pipefail
+          read -r -a mingw_includes <<< "$MINGW_INCLUDE_ARGS"
           status=0
           cppcheck --enable=warning,performance,portability --inline-suppr \
             --platform=${{ matrix.platform }} --error-exitcode=1 \
-            --suppress=missingIncludeSystem \
+            --suppress=missingIncludeSystem --suppressions-list=.cppcheck-suppressions \
+            --include="$MINGW_PREDEFINED_HEADER" \
+            "${mingw_includes[@]}" \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
-            -Iusrsctplib/user_include -Iprograms \
-            --project="build-cppcheck-${{ matrix.platform }}/compile_commands.json" \
-            --output-file=cppcheck-${{ matrix.platform }}.txt || status=$?
+            -Iusrsctplib/user_include -Iprograms -I/usr/include/bsd \
+            ${{ matrix.defines }} \
+            usrsctplib/ programs/ --output-file=cppcheck-${{ matrix.platform }}.txt || status=$?
           errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
           {
             echo "### Cppcheck (${{ matrix.platform }})"
             echo "- Errors reported: $errors"
             echo "- Warnings reported: $warnings"
-            echo "- Platform headers: MinGW-w64"
+            echo "- Platform headers: MinGW-w64 compiler include search paths"
+            echo "- Input: direct source analysis (no compilation database)"
             echo "- Exit status: $status"
           } >> "$GITHUB_STEP_SUMMARY"
           tail -n 40 cppcheck-${{ matrix.platform }}.txt || true
           exit "$status"
 
-      - name: Run Cppcheck using the CMake compile database
-        if: matrix.platform == 'unix64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
-          time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
-          inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
-          if [ -z "$queue_header" ] || [ -z "$time_header" ] || [ -z "$inet_header" ]; then
-            echo "::error::Could not locate required Linux system headers for Cppcheck."
-            exit 1
-          fi
-          set +e
-          cppcheck_status=0
-          cppcheck --enable=warning,performance,portability --inline-suppr \
-            --platform=unix64 --error-exitcode=1 --suppress=missingIncludeSystem \
-            --include="$queue_header" --include="$time_header" --include="$inet_header" \
-            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
-            -Iusrsctplib/user_include -Iprograms \
-            ${{ matrix.defines }} \
-            --project=build-cppcheck/compile_commands.json \
-            --output-file=cppcheck-${{ matrix.platform }}.txt || cppcheck_status=$?
-          set -e
-          errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
-          warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
-          {
-            echo "### Cppcheck (${{ matrix.platform }})"
-            echo "- Errors reported: $errors"
-            echo "- Warnings reported: $warnings"
-            echo "- Input: full-feature CMake compile database"
-            echo "- Exit status: $cppcheck_status"
-          } >> "$GITHUB_STEP_SUMMARY"
-          tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
-          exit "$cppcheck_status"
-      - name: Run Cppcheck using the ${{ matrix.platform }} data model
-        if: matrix.platform != 'unix64' && !startsWith(matrix.platform, 'win')
+      - name: Run Cppcheck with native platform headers
+        if: "!startsWith(matrix.platform, 'win')"
         shell: bash
         run: |
           set -euo pipefail
@@ -141,37 +105,21 @@ jobs:
           queue_header=$(find /usr/include -path '*/sys/queue.h' -print -quit)
           time_header=$(find /usr/include -path '*/sys/time.h' -print -quit)
           inet_header=$(find /usr/include -path '*/netinet/in.h' -print -quit)
-          if [ -z "$queue_header" ] || [ -z "$time_header" ]; then
-            echo "::error::Could not locate queue/time headers for Cppcheck."
+          if [ -z "$queue_header" ] || [ -z "$time_header" ] || [ -z "$inet_header" ]; then
+            echo "::error::Could not locate required system headers for Cppcheck."
             exit 1
           fi
-          include_args=(--include="$queue_header" --include="$time_header" --include=.github/cppcheck/compat.h)
-          case "${{ matrix.platform }}" in
-            win32A|win32W|win64) ;;
-            *) 
-              if [ -z "$inet_header" ]; then
-                echo "::error::Could not locate netinet/in.h for Cppcheck."
-                exit 1
-              fi
-              include_args+=(--include="$inet_header")
-              ;;
-          esac
-          cppcheck_status=0
-          cppcheck \
-            --platform=${{ matrix.platform }} \
-            --error-exitcode=1 \
-            --enable=warning \
-            --inline-suppr \
-            --suppress=missingIncludeSystem \
-            --suppressions-list=.cppcheck-suppressions \
+          status=0
+          cppcheck --platform=${{ matrix.platform }} --error-exitcode=1 \
+            --enable=warning,performance,portability --inline-suppr \
+            --suppress=missingIncludeSystem --suppressions-list=.cppcheck-suppressions \
             --cppcheck-build-dir=.cppcheck-dir \
-            "${include_args[@]}" \
+            --include="$queue_header" --include="$time_header" --include="$inet_header" \
+            --include=.github/cppcheck/compat.h \
             ${{ matrix.defines }} \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
             -Iusrsctplib/user_include -Iprograms -I/usr/include/bsd \
-            usrsctplib/ programs/ \
-            --output-file=cppcheck-${{ matrix.platform }}.txt || cppcheck_status=$?
-          set -e
+            usrsctplib/ programs/ --output-file=cppcheck-${{ matrix.platform }}.txt || status=$?
           errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
           warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
           {
@@ -179,10 +127,12 @@ jobs:
             echo "- Errors reported: $errors"
             echo "- Warnings reported: $warnings"
             echo "- Platform model: ${{ matrix.platform }}"
-            echo "- Exit status: $cppcheck_status"
+            echo "- Input: direct source analysis (no compilation database)"
+            echo "- Exit status: $status"
           } >> "$GITHUB_STEP_SUMMARY"
-          tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
-          exit "$cppcheck_status"
+          tail -n 40 cppcheck-${{ matrix.platform }}.txt || true
+          exit "$status"
+
       - name: Upload Cppcheck report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
