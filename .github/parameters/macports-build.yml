@@ -1,4 +1,3 @@
 version: '2.11.6'
 ports:
-  - name: cmake
   - name: gmake
