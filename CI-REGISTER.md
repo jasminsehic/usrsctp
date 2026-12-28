@@ -1220,3 +1220,19 @@ Latest implementation branch changes for this work:
 - 45c5147, 89b7750, c5e6e53, d901c92: refine direct Cppcheck setup and MinGW include-path handling.
 
 Validation remains pending for the final matrix and Cppcheck workflow changes. Do not claim the 96 configurations or new Cppcheck Windows models passed until their branch-head Actions runs complete.
+
+
+### Workflow trigger alignment with libtorrent RC_2_1 (2026-12-28)
+
+The workflow triggers on `ci/separate-build-test-workflows` were aligned with the presubmit/postsubmit model used by libtorrent `RC_2_1`.
+
+- General build/test workflows (CMake build/install, CMake tests, Autotools build, Meson build, local integration, Clang scan-build) now run on pushes to `master` and `release/**`, and on pull requests targeting any base branch. `workflow_dispatch` remains available.
+- Cppcheck follows libtorrent's distinct trigger policy: pushes to `master` and `release/**`; pull requests use a path filter, with no base-branch restriction. The usrsctp paths cover `usrsctplib/**`, `programs/**`, Cppcheck workflow/config/suppressions, and the CMake, Autotools and Meson build definitions that can affect compilation. Manual dispatch remains.
+- ABI is now pull-request-only against `master`, plus manual dispatch. This is adapted to usrsctp's current upstream PR target; libtorrent's ABI workflow is PR-only against `RC_2_1` because its stable ABI baseline is attached to that release branch.
+- CIFuzz is now pull-request-only plus manual dispatch. The weekly schedule and push trigger were removed, matching libtorrent's PR-only CIFuzz policy.
+- Pushes to arbitrary feature/implementation branches no longer automatically run the full workflow set. Use manual dispatch for branch-local validation; PRs still receive the relevant checks.
+- The current upstream PR #782 targets `sctplab/usrsctp:master`; therefore its pull-request event is eligible for all PR workflows, including ABI. Cppcheck runs only when the changed-file list matches its configured source/build paths.
+
+Implementation branch: `ci/separate-build-test-workflows`. Workflow trigger changes were committed as separate file updates on 2026-12-28. No public PR comments or reviews were created.
+
+Operational note: GitHub path-filtered workflows can be skipped when no paths match. If Cppcheck is configured as a required branch-protection check, confirm that the repository's required-check policy does not leave a skipped Cppcheck workflow blocking unrelated PRs. This is the same trade-off present in libtorrent's path-filter strategy.
