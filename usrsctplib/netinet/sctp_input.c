@@ -78,7 +78,7 @@
 	if ((ch)->chunk_type == SCTP_SHUTDOWN || \
 	    (ch)->chunk_type == SCTP_SHUTDOWN_ACK || \
 	    (ch)->chunk_type == SCTP_SHUTDOWN_COMPLETE) { \
-		fprintf(stderr, "SCTP_SHUTDOWN_INPUT event=%s endpoint=%p stcb=%p state=0x%x chunk=%u length=%u net=%p handler=%s\\n", \
+		fprintf(stderr, "SCTP_SHUTDOWN_INPUT event=%s endpoint=%p stcb=%p state=0x%x chunk=%u length=%u net=%p handler=%s\n", \
 		        (event), (void *)(inp), (void *)(stcb), \
 		        (stcb) != NULL ? (unsigned int)(stcb)->asoc.state : 0U, \
 		        (unsigned int)(ch)->chunk_type, \
