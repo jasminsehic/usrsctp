@@ -410,7 +410,21 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
 #endif
     usrsctp_init(local_udp_port, NULL, debug_printf_stack);
 #ifdef SCTP_DEBUG
+#ifdef SCTP_INTEGRATION_TRACE
+    usrsctp_sysctl_set_sctp_debug_on(SCTP_DEBUG_ALL);
+#else
     usrsctp_sysctl_set_sctp_debug_on(SCTP_DEBUG_NONE);
+#endif
+#endif
+#ifdef SCTP_INTEGRATION_TRACE
+    fprintf(stderr,
+            "INTEGRATION TRACE: family=%s local_udp_encapsulation_port=%u "
+            "remote_udp_encapsulation_port=%u local_sctp_port=%u "
+            "expected_peer_address=%s\n",
+            family == AF_INET ? "IPv4" : "IPv6", local_udp_port,
+            remote_udp_port, sctp_port,
+            family == AF_INET ? "127.0.0.1" : "::1");
+    fflush(stderr);
 #endif
     usrsctp_sysctl_set_sctp_blackhole(2);
     listener = usrsctp_socket(family, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
