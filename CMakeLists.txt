@@ -110,10 +110,6 @@ if (sctp_fuzz_trace)
 	add_definitions(-DSCTP_FUZZ_TRACE)
 endif ()
 
-option(sctp_shutdown_trace "Trace endpoints preventing userspace SCTP shutdown" 0)
-if (sctp_shutdown_trace)
-	add_definitions(-DSCTP_SHUTDOWN_TRACE)
-endif ()
 
 if (sctp_sanitizer_address AND sctp_sanitizer_memory)
 	message(FATAL_ERROR "Can not compile with both sanitizer options")
