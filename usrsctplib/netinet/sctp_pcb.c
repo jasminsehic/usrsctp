@@ -5325,7 +5325,7 @@ sctp_clean_up_stream(struct sctp_tcb *stcb, struct sctp_readhead *rh)
 #if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
 #include <stdio.h>
 #define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) \
-	fprintf(stderr, "SCTP_FREE_ASSOC event=%s inp=%p stcb=%p socket=%p state=0x%x refcnt=%u inp_flags=0x%08x from=%d\\n", \
+	fprintf(stderr, "SCTP_FREE_ASSOC event=%s inp=%p stcb=%p socket=%p state=0x%x refcnt=%u inp_flags=0x%08x from=%d\n", \
 	        (event), (void *)(inp), (void *)(stcb), (void *)(stcb)->sctp_socket, \
 	        (unsigned int)(stcb)->asoc.state, (unsigned int)(stcb)->asoc.refcnt, \
 	        (unsigned int)(inp)->sctp_flags, from_location)
