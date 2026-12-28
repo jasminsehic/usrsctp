@@ -2,11 +2,9 @@ name: Meson build
 
 on:
   push:
-    branches: ['**']
+    branches: [master, 'release/**']
   pull_request:
-    branches: ['**']
   workflow_dispatch:
-
 permissions:
   contents: read
 
