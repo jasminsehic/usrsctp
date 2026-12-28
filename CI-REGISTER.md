@@ -1418,3 +1418,10 @@ Implementation on `ci/separate-build-test-workflows`:
 
 Validation:
 - These changes are committed to the PR branch, but no CI result has yet validated the trace portability fix or confirmed that Clang scan-build no longer reports the reset-list warning. Recheck the CMake, Autotools and scan-build jobs on the new PR head before treating either issue as closed.
+
+
+### Integration trace logging build regression (2026-12-28)
+
+- The five failed jobs from workflow runs [52221766904](https://github.com/jasminsehic/usrsctp/actions/runs/52221766904), [52221766815](https://github.com/jasminsehic/usrsctp/actions/runs/52221766815), and [52221766783](https://github.com/jasminsehic/usrsctp/actions/runs/52221766783) all had the same compile failure in `usrsctplib/user_recv_thread.c`: four local `address` pointers were declared even when `SCTP_INTEGRATION_LOG` expands to a no-op because `SCTP_INTEGRATION_TRACE` is disabled. Strict `-Werror=unused-variable` builds failed on Linux, OpenBSD and Windows; CIFuzz's instrumented library build failed for the same reason. The scan-build job also stopped at compilation, so its `No bugs found` line is not a completed analysis result.
+- Fixed in commit `71bef2afb4e2b8208fd613c8229990fb7d333518` on `ci/separate-build-test-workflows`: the four address-formatting blocks are now conditionally compiled only when `SCTP_INTEGRATION_TRACE` is enabled. This retains diagnostic output in trace-enabled integration builds and removes unused locals in ordinary builds. No protocol or socket behaviour changes.
+- Validation is pending on this fix. Recheck scan-build, CMake across Linux/OpenBSD/Windows and CIFuzz before closing the regression.
