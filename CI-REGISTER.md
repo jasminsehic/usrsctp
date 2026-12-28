@@ -1033,3 +1033,77 @@ Recommendation: treat the three Windows-model jobs as **invalid analysis setup**
 ### QNX job pause
 
 The QNX build and CTest jobs both passed on `a357664`. They are now retained but disabled with job-level `if: false` on implementation commits `ba4bbbba1dfaab6de82fa0190a08766db649b126` (build job) and `c2562dc367adaeaa258fad006c38331bdd13b998` (test job). The latest workflow set after these commits is a fresh run; QNX should be skipped there.
+
+
+## Follow-up decisions and analyzer work (2026-12-28)
+
+### Meson is deliberately build-only
+
+The user explicitly confirmed that Meson tests were removed deliberately and does not want them restored. The current `build-meson.yml` is a build-only compatibility matrix. Do not add `meson test`, a Meson test workflow, or Meson test invocations elsewhere. The previous base-branch comparison note that described Meson smoke tests as a missing coverage gap is superseded: removal is an intentional decision, not an outstanding issue. Keep the distinction clear: Meson build compatibility is checked; Meson runtime tests are not part of the selected CI policy.
+
+### Upstream master matrix (not the fork base)
+
+Upstream `sctplab/usrsctp` master `build-with-cmake.yml` uses a single Cartesian GitHub Actions build matrix:
+- Platforms: Ubuntu, macOS, Windows (3)
+- Build types: Debug, RelWithDebInfo (2)
+- `sctp_invariants`: ON/OFF (2)
+- `sctp_inet6`: ON/OFF (2)
+- `sctp_inet`: ON/OFF (2)
+- `sctp_debug`: ON/OFF (2)
+
+This is 3 × 2 × 2 × 2 × 2 × 2 = 96 build/install combinations. Each configures CMake, builds and installs; it does not run CTest. Upstream also has a separate CIFuzz workflow. Its matrix is therefore a build-compatibility matrix, not a runtime-test matrix. The fork's six deliberate IPv4/IPv6/INVARIANTS combinations and separate test responsibilities are a different, more selective runtime strategy. Do not compare the six-feature configuration matrix as though it were intended to reproduce upstream's full Cartesian build matrix; keep the upstream build axes and the selected fork runtime policy separately documented.
+
+### ABI gate clarification
+
+The current ABI gate is an intentional, completed redesign, not an identified broken equivalence. It compares the same fixed `0.9.5.0` baseline against the candidate on Ubuntu x86_64/GCC, builds both shared libraries with debug information, installs them, and runs libabigail `abidiff` with both public header directories supplied.
+
+The reviewed `.github/abi-suppressions.txt` excludes internal implementation symbols (`^sctp.*$`, `^m_.*$`, `sotryref`, `uiomove`, and `system_base_info`). It does not suppress the public `usrsctp_*` API namespace. The workflow interprets libabigail's exit bits so incompatible changes fail the job, while compatible/non-incompatible changes remain visible in the report. The ABI job passed in the recorded run set.
+
+The former base workflow used `abi-dumper` plus `abi-compliance-checker`; the current workflow uses libabigail. This is a deliberate tooling change, not evidence of a known ABI regression. The remaining distinction is that two independent ABI engines can classify edge cases differently; the current workflow is the chosen gate and has been built and validated. Do not describe ABI equivalence as unresolved or imply the new workflow is unproven merely because the tool names differ. If a future release decision requires strict parity with the old engine, that can be tested separately, but it is not a current blocker.
+
+### Latest source changes for scan-build triage
+
+Changes on `ci/separate-build-test-workflows`:
+- `e38513e`: removed the unused `n =` assignment in `test_getaddrs.c`.
+- `1429e7b`: added an explicit non-null data check before the receive callback reads a positive-length payload in `test_callback_reentrancy.c`.
+- `0fb139a`: guarded optional `netp` dereferences in SCTP control processing and guarded the TCB-dependent MTU update when association lookup may not produce a TCB.
+- `2ad587b`: moved DATA/I-DATA typed pointer initialization into the corresponding guarded branch, so pointer selection and dereference share the same condition.
+- `cb72d15`: saved the next stream-reset queue entry before freeing the current entry, making the queue ownership transition explicit.
+
+The two test findings (dead store and callback null dereference) are directly fixed. The input/output null-pointer reports are addressed by defensive control flow, not suppressed. The reset-list UAF path has been restructured so the next queue pointer is captured before free.
+
+Remaining analyzer reports judged false positives:
+- `sctp_asconf.c`: queue entry is removed/freed by the ACK helper; subsequent lookups restart from the queue head, and the implicit-ACK pass uses `TAILQ_FOREACH_SAFE` with its next pointer captured before processing. Analyzer does not model the queue mutation accurately.
+- `sctp_indata.c`: `nc` is transferred to `strm->uno_inqueue` when `on_strm_q` is set; `control` is transferred to the socket read queue or callback path. Those are ownership transfers, not lost allocations.
+- `user_mbuf.c`: `m_free` copies `m->m_next` to a local before freeing `m`, then returns the saved next mbuf. This is the intended chain-advance contract.
+
+Do not disable the entire `unix.Malloc` checker to silence these reports: it would also hide the remaining route-reference leak candidate. scan-build does not provide a reliable per-line inline suppression mechanism comparable to Cppcheck's `cppcheck-suppress`; file-level exclusion would hide unrelated findings. Keep these reviewed reports visible/documented rather than applying an unsafe broad suppression. Re-run after the code changes and use the remaining report set to confirm the triage.
+
+### Temporary route ownership: remaining potential real leak
+
+In `sctp_lowlevel_chunk_output()`, both IPv4 and IPv6 paths use a stack-local route object when `net == NULL` (`iproute` / `ip6route`), otherwise they use the association's persistent `net->ro`. The normal successful output path explicitly releases a temporary route when `net == NULL` using `RTFREE(ro->ro_rt)` (or the platform's `RO_NHFREE`).
+
+The Clang findings at IPv4 line ~4320 and IPv6 line ~4821 occur on an early return when UDP encapsulation is requested but the global SCTP UDP tunnelling port is zero. This return occurs after route selection/allocation but before the common successful-output cleanup. If the temporary route has a non-NULL `ro_rt`, the reference is not released. The ownership distinction is clear; the leak is conditional on a route reference actually having been acquired. This remains the one potential real library leak to address next. Do not suppress it.
+
+### GNU Hurd integration instrumentation
+
+The GNU Hurd job now compiles the integration runner and server with `SCTP_INTEGRATION_TRACE` in addition to `_GNU_SOURCE` and pthread support. The runner logs each child executable and its arguments, exposing the exact local/remote UDP ports used in each scenario. The IP server logs address family, local UDP encapsulation port, remote UDP encapsulation port, SCTP port and expected loopback peer address. The server enables `SCTP_DEBUG_ALL` for that Hurd-only diagnostic build, sending detailed SCTP input/output diagnostics to the existing stack debug callback. Other platforms retain the normal quiet debug setting.
+
+Relevant commits:
+- `f45655b`: enable Hurd-only trace compile flag.
+- `5bde72f`: server endpoint/port and SCTP stack tracing.
+- `23003fb`: runner child argument/port tracing.
+
+This is diagnostic instrumentation only; it does not change the SCTP test topology or mark the Hurd issue fixed. The next Hurd run must be reviewed for whether INIT packets reach the server's SCTP input path and whether the observed UDP ports match the configured endpoints.
+
+### Windows process management scope
+
+The proposed `CreateProcess` change belongs only inside the runner's `#ifdef _WIN32` implementation. It replaces the Windows `_spawnv(_P_NOWAIT)` / `OpenProcess` sequence and retains the process handle returned by `CreateProcess`. The POSIX `fork` / `execv` / `waitpid` implementation remains unchanged. This process-launcher change has not yet been applied; it is separate from wildcard-vs-loopback SCTP listener binding.
+
+### MinGW-backed Windows Cppcheck setup
+
+The Windows Cppcheck matrix has been changed to install MinGW-w64 cross compilers only for Windows model jobs, configure CMake compile databases using the real i686/x86_64 MinGW compilers, and feed those compile databases to Cppcheck with the matching `win32A`, `win32W`, or `win64` model. The previous forced Linux `sys/queue.h`, `sys/time.h`, and `/usr/include/bsd` includes are no longer used by Windows model jobs. The next run must confirm that CMake configuration succeeds and whether the prior AST/format diagnostics disappear.
+
+### Latest workflow validation state
+
+After the Hurd instrumentation, Cppcheck MinGW toolchain change and analyzer-driven source edits, branch head is `23003fb24c2cba1bf194ee0f38516954626da122`. Workflow runs at the last check were pending/queued/in progress; no validation claim is made for these latest changes yet.
