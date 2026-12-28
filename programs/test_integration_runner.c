@@ -85,6 +85,7 @@ append_windows_argument(char *command_line, size_t capacity, size_t *length,
         if (*cursor == '"') {
             while (backslashes > 0) {
                 APPEND_CHAR('\\');
+                APPEND_CHAR('\\');
                 backslashes--;
             }
             APPEND_CHAR('\\');
@@ -123,7 +124,7 @@ start_child(const char *executable, const char *const arguments[],
 #ifdef _WIN32
     STARTUPINFOA startup_info;
     PROCESS_INFORMATION process_info;
-    char command_line[32768];
+    char command_line[32767];
     size_t command_line_length = 0;
     size_t argument_index;
 #endif
