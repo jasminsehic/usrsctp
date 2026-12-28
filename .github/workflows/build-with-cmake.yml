@@ -349,9 +349,9 @@ jobs:
       with:
         path: 'usrsctp_source'
 
-    - name: Install Ninja (macOS)
+    - name: Verify Ninja (macOS)
       if: ${{ matrix.platform == 'macos-15-intel' }}
-      run: brew install ninja
+      run: ninja --version
 
     - name: Prepare build and install directories
       shell: bash
