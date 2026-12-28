@@ -78,13 +78,20 @@ static void
 trace_output(const char *tag, const char *format, va_list ap)
 {
 	struct timespec now;
+	char message[2048];
+	int length;
 
 	sctp_test_clock_gettime(CLOCK_MONOTONIC, &now);
+	length = vsnprintf(message, sizeof(message), format, ap);
+	if (length < 0) {
+		message[0] = '\0';
+	} else {
+		message[sizeof(message) - 1] = '\0';
+	}
 	pthread_mutex_lock(&log_mutex);
-	fprintf(stderr, "[+%lld.%03ld] [%s] ", (long long)now.tv_sec,
-	        now.tv_nsec / 1000000L, tag);
-	vfprintf(stderr, format, ap);
-	fputc('\n', stderr);
+	/* fprintf is redirected to Switch debug output by the test runtime. */
+	fprintf(stderr, "[+%lld.%03ld] [%s] %s\n", (long long)now.tv_sec,
+	        now.tv_nsec / 1000000L, tag, message);
 	pthread_mutex_unlock(&log_mutex);
 }
 
@@ -306,10 +313,16 @@ wait_for_flag(int *flag, const char *what)
 		rc = pthread_cond_timedwait(&cond, &mutex, &deadline);
 	}
 	if (!*flag) {
+		int failed = receive_failed;
 		int saved_errno = receive_errno;
-		fprintf(stderr, "Timed out waiting for %s (rc=%d errno=%d)\n",
-		        what, rc, saved_errno);
 		pthread_mutex_unlock(&mutex);
+		if (failed) {
+			tracef("receive worker failed before %s (errno=%d)", what,
+			       saved_errno);
+		} else {
+			tracef("timed out waiting for %s (pthread_cond_timedwait rc=%d errno=%d)",
+			       what, rc, saved_errno);
+		}
 		exit(EXIT_FAILURE);
 	}
 	pthread_mutex_unlock(&mutex);
@@ -356,6 +369,8 @@ receive_worker(void *unused)
 		first_receive_valid = 1;
 		for (i = 0; i < (size_t)n; i++) {
 			if (buffer[i] != 0x5a) {
+				tracef("receiver: message A payload mismatch offset=%zu value=0x%02x",
+				       i, buffer[i]);
 				first_receive_valid = 0;
 				break;
 			}
