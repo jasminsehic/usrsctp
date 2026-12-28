@@ -3837,8 +3837,7 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate, int from)
 					 */
 					SCTP_CLEAR_SUBSTATE(stcb, SCTP_STATE_IN_ACCEPT_QUEUE);
 					sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
-			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
-			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, -1);
 				}
 				SCTP_TCB_UNLOCK(stcb);
 				continue;
