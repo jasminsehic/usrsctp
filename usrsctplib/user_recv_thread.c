@@ -1563,6 +1563,7 @@ recv_thread_init(void)
 
 		if ((rc = sctp_userspace_thread_create(&SCTP_BASE_VAR(recvthreadudp), &recv_function_udp))) {
 			SCTPDBG(SCTP_DEBUG_USR, "Can't start SCTP/UDP/IPv4 recv thread (%d).\n", rc);
+			SCTP_INTEGRATION_LOG("IPv4 UDP receive thread creation failed rc=%d", rc);
 #if defined(_WIN32)
 			closesocket(SCTP_BASE_VAR(userspace_udpsctp));
 #else
@@ -1591,6 +1592,7 @@ recv_thread_init(void)
 
 		if ((rc = sctp_userspace_thread_create(&SCTP_BASE_VAR(recvthreadudp6), &recv_function_udp6))) {
 			SCTPDBG(SCTP_DEBUG_USR, "Can't start SCTP/UDP/IPv6 recv thread (%d).\n", rc);
+			SCTP_INTEGRATION_LOG("IPv6 UDP receive thread creation failed rc=%d", rc);
 #if defined(_WIN32)
 			closesocket(SCTP_BASE_VAR(userspace_udpsctp6));
 #else
