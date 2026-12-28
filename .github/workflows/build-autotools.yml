@@ -54,9 +54,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: melusina-org/setup-macports@66fd4bdb47d9eb8033b1f2634479d1cc8c556b7f
-        with:
-          parameters: .github/parameters/macports-autotools.yml
+      - run: brew install autoconf automake libtool make
       - name: Bootstrap, configure and build
         run: |
           set -eux
