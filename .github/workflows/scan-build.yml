@@ -34,7 +34,6 @@ jobs:
             --keep-going -v -o scan-build-reports \
             sh -c '
               cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Debug \
-                -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
                 -Dsctp_debug=ON -Dsctp_invariants=ON \
                 -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
               cmake --build build-scan --parallel 2
