@@ -83,6 +83,19 @@ start_child(const char *executable, const char *const arguments[],
     }
     argv[index] = NULL;
 
+#ifdef SCTP_INTEGRATION_TRACE
+    {
+        size_t i;
+
+        fprintf(stderr, "INTEGRATION TRACE: launching");
+        for (i = 0; argv[i] != NULL; i++) {
+            fprintf(stderr, " [%s]", argv[i]);
+        }
+        fprintf(stderr, "\n");
+        fflush(stderr);
+    }
+#endif
+
 #ifdef _WIN32
     process_id = _spawnv(_P_NOWAIT, executable, (const char * const *)argv);
     if (process_id == -1) {
