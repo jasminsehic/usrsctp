@@ -914,3 +914,39 @@ Cppcheck run `52192107296` is using Ubuntu 24.04's packaged Cppcheck `2.13.0-2ub
 ### Buildbot provenance clarification
 
 The upstream README historically linked to the public Buildbot console at `http://buildbot.nplab.de:18010/#/console`. Together with PR #305 and the historical commits above, this confirms the old Buildbot service and its testing activity existed. It still does not identify the private IPv4/IPv6 lab endpoints now used as defaults in the fork's opt-in workflow.
+
+
+## QNX R2 Worker cache proposal (deferred, 2026-12-28)
+
+The user supplied a proposed approach to avoid repeated QNX SDP downloads without forking or modifying `big14way/setup-qnx`. Record this as a later implementation plan; do not implement it yet.
+
+### Proposed cache-hit path
+
+1. Use the existing QNX setup action's install directory, believed to be `$HOME/qnx800`, and verify the exact path and environment contract from the pinned action before implementation.
+2. Add a workflow step that asks a private Cloudflare Worker for the QNX archive from private R2 storage.
+3. On a cache hit, download and unpack the archive directly on the runner into the same install directory and recreate the exact QNX environment variables and PATH entries that `big14way/setup-qnx` normally exports (verify all values from the pinned action source).
+4. Export `cache-hit=true` and conditionally skip `big14way/setup-qnx` using `if: steps.r2-cache.outputs.cache-hit != 'true'`.
+5. On a miss, run the existing pinned `big14way/setup-qnx` action normally, then pack the installed SDK and upload it to R2.
+6. Keep the current GitHub Actions cache as a fallback until R2 restore/save is proven reliable.
+
+### Proposed R2 upload security and size handling
+
+- Do not stream multi-gigabyte uploads through the Worker request body. The proposal assumes Cloudflare Workers Free plan has a 100 MB request-body limit.
+- The Worker should act as a short-lived (five-minute) presigned URL dispenser:
+  - Runner authenticates to Worker with a write token and requests a presigned R2 PUT URL for the fixed QNX object key.
+  - Runner uses `curl -T` to upload the archive directly to R2.
+  - For downloads, Worker may stream from R2 or return a short-lived presigned GET URL.
+- Proposal assumes `tar --zstd -3` compresses the installed 6 GB tree to approximately 2.0–2.8 GB, under the 5 GB single-PUT threshold. Measure actual archive size before relying on single PUT; implement multipart upload if the archive can exceed the R2 single-operation limit.
+- Do not expose S3 credentials to the runner if presigned URLs can be issued by the Worker. Keep read/write Worker tokens in GitHub Secrets.
+- Store only a private archive; preserve QNX licence compliance and avoid publishing the SDK or unencrypted contents.
+- Verify Cloudflare plan limits, R2 S3-compatible signing requirements, archive integrity, permissions, and QNX licence conditions before implementation. The stated 100 MB Worker limit, 5 GB PUT limit, and archive-size estimate are proposal assumptions to revalidate against current Cloudflare documentation at implementation time.
+
+### Required verification before coding
+
+Inspect the pinned `big14way/setup-qnx` action source at commit `b0e7a08b64eb49509f5f0255f0de1f8833e2f43e` for:
+- Actual install directory (including whether it is `$HOME/qnx800`, `$HOME/qnx710`, or runner temp).
+- Exact `QNX_HOST`, `QNX_TARGET`, `QNX_CONFIGURATION_EXCLUSIVE`, `QNX_SHARED_INSTALLATION`, `PATH`, and any other exported environment values.
+- Archive format, permissions, symlinks, ownership, executable bits and any environment state not captured by simply archiving the install directory.
+- Whether the action's own encrypted GitHub cache archive can be reused as the R2 object, avoiding a second archive format.
+
+The two QNX CI jobs passed on commit `a35766403476f1b7e35f64c8d162ce6401a68b77`: CMake build QNX job `161394073132` and QNX CTest job `161394122653`. They were subsequently disabled with `if: false` in both `.github/workflows/build-with-cmake.yml` and `.github/workflows/test-cmake.yml` on implementation branch commits `ba4bbbba1dfaab6de82fa0190a08766db649b126` and `c2562dc367adaeaa258fad006c38331bdd13b998`. Keep both jobs defined for later reactivation.
