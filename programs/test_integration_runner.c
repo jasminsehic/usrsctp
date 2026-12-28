@@ -168,7 +168,7 @@ start_child(const char *executable, const char *const arguments[],
             return (-1);
         }
     }
-    command_line[command_line_length] = '\\0';
+    command_line[command_line_length] = '\0';
 
     memset(&startup_info, 0, sizeof(startup_info));
     memset(&process_info, 0, sizeof(process_info));
