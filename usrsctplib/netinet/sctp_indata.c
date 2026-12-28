@@ -2389,19 +2389,15 @@ finish_express_del:
 		 * pending_reply space 3: distribute any chunks in
 		 * pending_reply_queue.
 		 */
+		struct sctp_stream_reset_list *next_liste;
+
 		sctp_reset_in_stream(stcb, liste->number_entries, liste->list_of_streams);
+		/* Preserve the next entry before removing and freeing this one. */
+		next_liste = TAILQ_NEXT(liste, next_resp);
 		TAILQ_REMOVE(&asoc->resetHead, liste, next_resp);
 		sctp_send_deferred_reset_response(stcb, liste, SCTP_STREAM_RESET_RESULT_PERFORMED);
-		/* Save the next queue entry before releasing the current one. */
-		{
-			struct sctp_stream_reset_list *next_liste;
-
-			next_liste = TAILQ_FIRST(&asoc->resetHead);
-			SCTP_FREE(liste, SCTP_M_STRESET);
-			liste = next_liste;
-		}
-		/*sa_ignore FREED_MEMORY*/
-		if (TAILQ_EMPTY(&asoc->resetHead)) {
+		SCTP_FREE(liste, SCTP_M_STRESET);
+		if (next_liste == NULL) {
 			/* All can be removed */
 			TAILQ_FOREACH_SAFE(control, &asoc->pending_reply_queue, next, ncontrol) {
 				TAILQ_REMOVE(&asoc->pending_reply_queue, control, next);
@@ -2424,7 +2420,7 @@ finish_express_del:
 			}
 		} else {
 			TAILQ_FOREACH_SAFE(control, &asoc->pending_reply_queue, next, ncontrol) {
-				if (SCTP_TSN_GT(control->sinfo_tsn, liste->tsn)) {
+				if (SCTP_TSN_GT(control->sinfo_tsn, next_liste->tsn)) {
 					break;
 				}
 				/*

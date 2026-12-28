@@ -400,6 +400,7 @@ main(void)
 	uint8_t message[MESSAGE_SIZE];
 	int i, rc, elapsed;
 
+	// cppcheck-suppress invalidFunctionArg ; MinGW defines _IONBF as 4, a valid CRT mode.
 	setvbuf(stderr, NULL, _IONBF, 0);
 	memset(&a, 0, sizeof(a));
 	memset(&b, 0, sizeof(b));

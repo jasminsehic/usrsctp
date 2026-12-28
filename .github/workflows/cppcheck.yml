@@ -38,13 +38,13 @@ jobs:
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 -DINET -DINET6"
           - platform: win32A
             compiler: i686-w64-mingw32-gcc
-            defines: "-D__Userspace__"
+            defines: "-D__Userspace__ -DINET -DINET6"
           - platform: win32W
             compiler: i686-w64-mingw32-gcc
-            defines: "-D__Userspace__ -DUNICODE -D_UNICODE"
+            defines: "-D__Userspace__ -DUNICODE -D_UNICODE -DINET -DINET6"
           - platform: win64
             compiler: x86_64-w64-mingw32-gcc
-            defines: "-D__Userspace__ -DUNICODE -D_UNICODE"
+            defines: "-D__Userspace__ -DUNICODE -D_UNICODE -DINET -DINET6"
           - platform: mips32
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 -DINET -DINET6"
     steps:
