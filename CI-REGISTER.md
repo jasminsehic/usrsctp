@@ -1289,3 +1289,17 @@ The win32W job showed the same classes of findings. Compare both models after an
 6. Rerun Cppcheck and scan-build on the same final source revision. Close each item only with clean logs or a documented, evidence-backed false-positive determination.
 
 No Windows Cppcheck fixes, production-code changes, or scan-build suppressions are recorded as completed by this entry. The Unix `INET`/`INET6` correction is separately recorded above.
+
+
+### Windows MSVC local integration-test failure (2026-12-28)
+
+**Evidence:** [workflow run 52211143472](https://github.com/jasminsehic/usrsctp/actions/runs/52211143472), Windows MSVC x64 job [161455124622](https://github.com/jasminsehic/usrsctp/actions/runs/52211143472/job/161455124622). CMake configuration and compilation succeeded. CTest test `test_integration_clients` then timed out after 1,200 seconds.
+
+Two independent Windows-specific defects are visible:
+
+1. **Process-handle misuse in `programs/test_integration_runner.c:start_child()`.** The code calls `_spawnv(_P_NOWAIT, ...)`, stores its `intptr_t` return in a variable named `process_id`, truncates it to `DWORD`, then passes that value to `OpenProcess()`. Microsoft documents that asynchronous `_spawnv` returns a process **handle**, not a process ID ([Microsoft documentation](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/spawnv-wspawnv?view=msvc-180)). The returned handle should be retained directly as `HANDLE`; it must not be truncated and passed to `OpenProcess`. This explains the repeated `OpenProcess failed ... (error 87 / ERROR_INVALID_PARAMETER)` diagnostics. It also means the runner cannot wait on or terminate children correctly. Fix this in the Windows-only process harness and ensure failure paths close/terminate any already-started child.
+2. **IP SCTP binds reject loopback addresses.** The IP-mode server reports `IPv4 usrsctp_bind: address not available` and `IPv6 usrsctp_bind: address not available`; it never prints `READY IP`. The AF_CONN scenario does reach `READY AF_CONN`, so the server executable starts and the AF_CONN transport path can initialise. The IP server attempts to bind its usrsctp socket to `127.0.0.1` or `::1`, but the userspace SCTP stack does not accept those addresses as local. This is a separate issue from the process-handle bug. Investigate how Windows local interface addresses are discovered/registered in the userspace stack and whether loopback is present in its local-address/VRF list. Do not replace loopback with wildcard binding until the intended bind semantics and address registration are understood.
+
+The process-handle defect is confirmed directly by the source and Microsoft CRT contract. The underlying reason the Windows usrsctp stack rejects loopback addresses is not yet confirmed; the bind error is established, but further diagnostics/source tracing are required.
+
+**Action:** Fix the process-handle ownership first (use the `_spawnv` handle directly, with correct `intptr_t`/HANDLE conversion and lifecycle), then rerun MSVC x64/x86. Separately diagnose and correct Windows local-address registration so the IPv4 and IPv6 IP-mode scenarios can bind and reach `READY IP`. Keep MinGW validation in the matrix as an independent implementation check. Do not mark the Windows integration job as passing until both issues are resolved and all 13 scenarios complete.
