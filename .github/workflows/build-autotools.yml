@@ -38,12 +38,10 @@ jobs:
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config pkg-config
-            run: |
-              set -eux
-              ./bootstrap
-              ./configure --prefix=/usr/local --enable-pkg-config
-              make -j2
-              make install
+            ./bootstrap
+            ./configure --prefix=/usr/local --enable-pkg-config
+            make -j2
+            make install
               pkg-config --exists usrsctp
               pkg-config --modversion usrsctp
               pkg-config --cflags usrsctp
@@ -104,11 +102,9 @@ jobs:
           run: |
             set -eux
             export CFLAGS="-Wno-error=address-of-packed-member"
-            run: |
-              set -eux
-              ./bootstrap
-              ./configure
-              gmake -j2
+            ./bootstrap
+            ./configure
+            gmake -j2
 
   openbsd:
     name: OpenBSD 7.8 - Autotools build
@@ -126,11 +122,9 @@ jobs:
             set -eux
             export AUTOCONF_VERSION=2.72
             export AUTOMAKE_VERSION=1.18
-            run: |
-              set -eux
-              ./bootstrap
-              ./configure
-              gmake -j2
+            ./bootstrap
+            ./configure
+            gmake -j2
 
   dragonflybsd:
     name: DragonFlyBSD 6 - Autotools build
@@ -166,11 +160,9 @@ jobs:
             set -eux
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
-            run: |
-              set -eux
-              ./bootstrap
-              ./configure
-              make -j2
+            ./bootstrap
+            ./configure
+            make -j2
 
   openindiana:
     name: OpenIndiana - Autotools build
@@ -208,8 +200,9 @@ jobs:
           prepare: |
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential autoconf automake libtool pkg-config
-          export CFLAGS="-D_GNU_SOURCE -pthread"
           run: |
+            set -eux
+            export CFLAGS="-D_GNU_SOURCE -pthread"
             set -eux
             ./bootstrap
             ./configure
