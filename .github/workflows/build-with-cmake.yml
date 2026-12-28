@@ -350,7 +350,7 @@ jobs:
         path: 'usrsctp_source'
 
     - name: Verify Ninja (macOS)
-      if: ${{ runner.os == 'macOS' }}
+      if: ${{ matrix.platform == 'macos-15-intel' }}
       run: ninja --version
 
     - name: Prepare build and install directories
