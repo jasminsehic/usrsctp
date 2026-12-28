@@ -950,3 +950,86 @@ Inspect the pinned `big14way/setup-qnx` action source at commit `b0e7a08b64eb495
 - Whether the action's own encrypted GitHub cache archive can be reused as the R2 object, avoiding a second archive format.
 
 The two QNX CI jobs passed on commit `a35766403476f1b7e35f64c8d162ce6401a68b77`: CMake build QNX job `161394073132` and QNX CTest job `161394122653`. They were subsequently disabled with `if: false` in both `.github/workflows/build-with-cmake.yml` and `.github/workflows/test-cmake.yml` on implementation branch commits `ba4bbbba1dfaab6de82fa0190a08766db649b126` and `c2562dc367adaeaa258fad006c38331bdd13b998`. Keep both jobs defined for later reactivation.
+
+
+## CI review: base-branch comparison, matrices, scripts and analyzer triage (2026-12-28)
+
+### Base branch compared
+
+Comparison target: `feature/windows-ctest-coverage` (the implementation branch's base), not upstream master.
+
+The base branch had three principal workflow files:
+- `.github/workflows/build-with-cmake.yml`: broad cross-platform workflow combining Autotools, CMake feature-matrix builds and CTest, plus Meson smoke tests on Ubuntu/Debian, Apple SDK builds, Windows MSVC/NMake/MinGW, and an opt-in remote-lab test job.
+- `.github/workflows/abi-compatibility.yml`: ABI comparison using `abi-dumper` and `abi-compliance-checker`.
+- `.github/workflows/cifuzz.yml`: fuzz build and smoke/full-corpus/sanitizer tests.
+
+The current branch separates these responsibilities into `build-autotools.yml`, `build-meson.yml`, `build-with-cmake.yml`, `test-cmake.yml`, `test-integration.yml`, `cppcheck.yml`, `scan-build.yml`, `abi-check.yml`, and `cifuzz.yml`. The fork-added `build-unix.sh` orchestration was split into `build-autotools.sh` and `cmake-feature-matrix.sh`. Switch-specific conversion and packaging remains in `build-devkitpro.sh`.
+
+### Important base-coverage divergence to resolve
+
+The base `build-unix.sh` ran CTest smoke tests for all six CMake configurations, and regression-labelled tests once in the full IPv4+IPv6+INVARIANTS configuration. The current `test` mode preserves this pattern on Debian and the BSD/Hurd/ARM/illumos test jobs.
+
+However, the Ubuntu and macOS `matrix-test` mode currently runs every registered non-integration CTest test in all six configurations. This is broader than the base branch's smoke-all-configurations plus regression-once policy. It adds runtime and duplicates some test execution. Unless there is a deliberate reason to test the entire suite in every feature combination, revert Ubuntu/macOS to the base coverage policy: smoke on all six, regression on the full configuration, with the existing Debug and RelWithDebInfo build-type coverage preserved.
+
+A more significant lost check: the base workflow ran `meson test --suite smoke --print-errorlogs` on both Ubuntu and Debian Forky after Meson builds. The current `build-meson.yml` is build-only, and CTest does not execute Meson's Meson-registered test suite. Therefore Meson smoke tests are currently missing, not covered by `test-cmake.yml`. Restore them in a dedicated Meson test workflow or a clearly separated Meson test job that configures/builds/tests the same Meson tree. Do not claim equivalent test coverage until restored.
+
+The base ABI workflow used `abi-dumper` + `abi-compliance-checker`; current `abi-check.yml` uses `abigail-tools` / `abidiff`. These are different tools and comparison semantics, not a direct mechanical rename. Current ABI check passed, but if strict continuity with the base ABI gate is required, compare the suppression policy and public-symbol handling before declaring it equivalent.
+
+CIFuzz was retained and expanded with additional fuzz and sanitizer checks. Windows MSVC/NMake/MinGW build coverage remains, with NMake tests intentionally removed per user decision. Switch remains build/test split and is not part of local integration.
+
+### Matrix workflow explanation and overlap
+
+- `build-with-cmake.yml` has platform-specific build jobs and a platform × configuration matrix (Ubuntu, macOS, Windows) to check compiler/build compatibility across Debug/RelWithDebInfo and IPv4/IPv6/invariants combinations. Apple SDK is a separate 3-entry matrix for iOS, tvOS and watchOS.
+- BSD, Debian, Hurd, OpenIndiana and Raspberry Pi CMake jobs use the six-configuration loop in `cmake-feature-matrix.sh`; that is a shell-driven matrix, not a GitHub Actions matrix.
+- `test-cmake.yml` is a distinct test responsibility. It rebuilds the relevant configuration in the same job before running CTest, because build artifacts from separate platform/compiler jobs are not safely interchangeable. This means some compilation is intentionally repeated between build-compatibility and test workflows; it is not duplicate test execution.
+- `test-integration.yml` builds only the full IPv4+IPv6+INVARIANTS configuration and runs only CTest tests labelled `integration`. Switch is excluded. It does not intentionally overlap with ordinary smoke/regression CTest selection.
+- `cppcheck.yml` matrix entries are static-analysis data models (unix64, unix32, win32A, win32W, win64, mips32), not six test suites. Each entry checks source under a different type/define model.
+- `scan-build.yml` is a separate Clang path-sensitive analyzer build, not another runtime test suite.
+- `abi-check.yml` compares ABI and does not execute CTest.
+- `cifuzz.yml` executes fuzzers and sanitizer regressions; those are separate dynamic analyses and may intentionally exercise some of the same code as CTest, but are not duplicate CTest cases.
+
+### Shell script rationale
+
+- `.github/scripts/cmake-feature-matrix.sh` centralizes the six CMake feature combinations, compiler/generator selection, build/test mode selection, per-step timeouts and optional cleanup. CMake presets alone cannot replace the cross-platform orchestration, timeout watchdog and distinct smoke/regression/integration selection. It could be rewritten as YAML matrix jobs, but that would duplicate shell logic and increase workflow YAML.
+- `.github/scripts/build-autotools.sh` centralizes `bootstrap`, `configure`, and `make` across Unix-like platforms, selects `make` vs `gmake`, and provides a watchdog with optional OS-specific process diagnostics. Those are Autotools tasks, not CMake tasks; CMake cannot run or validate the Autotools build.
+- `.github/scripts/build-devkitpro.sh` is materially necessary for Switch: the cross-compiled CTest executables cannot run as host processes. It queries CTest registrations and CMake File API metadata, recompiles the registered test sources into Switch NRO applications with wrapper entry points and target flags, and emits a manifest consumed by `switch2pc`. CMake/CTest does not natively convert cross-compiled test executables to NRO or orchestrate the Switch emulator.
+- The existing `fuzzer/*.sh` scripts are part of the OSS-Fuzz integration and are not new CI orchestration wrappers.
+
+These scripts are not intrinsically required by CMake. The first two could be inlined into workflow YAML, but their repeated logic is clearer and more consistent when shared. The Switch script performs platform-specific work that cannot be expressed by ordinary CMake build/test commands alone.
+
+### Static-analysis triage
+
+Clang scan-build findings from run `52192107291` were reviewed against the source at the same branch head:
+
+- `user_mbuf.c:226` (`m_free`): **false positive, high confidence**. The function saves `m->m_next` into local `n` before freeing `m`, then returns the saved pointer. This is the conventional mbuf free-and-advance contract; it does not dereference the freed object.
+- `sctp_indata.c:920` (`nc` leak): **likely false positive**. `nc` is inserted into `strm->uno_inqueue` and marked `on_strm_q`; in the alternate branch it becomes the active `control` and processing restarts. It is freed only when not queue-owned. The analyzer does not model the queue ownership transfer.
+- `sctp_indata.c:953` (`control` leak): **likely false positive**, but inspect the queue/read-queue ownership paths if changing this function. The return follows read-queue delivery/partial-delivery ownership; the caller is not expected to free a control entry transferred to the read queue.
+- `sctp_indata.c:2377,2413` (`liste` use-after-free): **likely false positive**. The reset entry is removed from `resetHead`, used for deferred response, freed, and immediately replaced with `TAILQ_FIRST(&resetHead)` before the next loop condition or later use. The warning appears to lose track of that reassignment/queue mutation.
+- `sctp_asconf.c:1577` (queue entry use-after-free): **likely false positive, medium confidence**. `sctp_asconf_process_param_ack()` removes `aparam` from `asconf_queue` before freeing it. The next ACK parameter calls `sctp_asconf_find_param()`, which begins a fresh `TAILQ_FOREACH` from the queue head. The later implicit-ACK pass uses `TAILQ_FOREACH_SAFE`. No stale `aa` use is evident in the source; verify with an isolated analyzer trace before suppressing.
+- `sctp_input.c:5039` and `5480` (`*netp) null dereference): **false positive, high confidence for this call graph**. `sctp_process_control()` is static and its only call passes the address of the caller's local `net` variable (`&net`); the analyzer analyzes this `noinline` function without preserving that call-site non-null fact. This is not a conditional-compilation issue.
+- `sctp_input.c:5811,5880` (`stcb) null dereference): **likely false positive, medium confidence**. These accesses are nested under `net != NULL` after association lookup. Lookup paths populate `netp` from an association's address list; the code relies on the invariant that a non-NULL network path belongs to a non-NULL TCB. Confirm that invariant in all lookup helpers, especially the special-address path, before adding an assertion or suppressing.
+- `sctp_output.c:8224,8232` (`dchkh` / `ndchkh`): **likely false positive**. The pointers are selected by the same `idata_supported` branch that dereferences them: DATA uses `dchkh`, I-DATA uses `ndchkh`. The analyzer does not preserve the correlation between the condition and the selected typed pointer. Check `chk->data` validity as an invariant; no branch mismatch is visible.
+- `sctp_output.c:4320,4821` (`iproute.ro_rt` leak): **potential real leak; investigate/fix**. In the out-of-association path, `ro` may refer to stack-local `iproute`; route lookup can acquire `ro_rt`, then the UDP-encapsulation-disabled early return calls `sctp_handle_no_route()`, which only updates persistent `net` state and does not release a stack-local route reference. The IPv4 and IPv6 branches need a common cleanup on this error return when `ro == &iproute` and `ro->ro_rt != NULL`. This is the strongest library-code candidate among the warnings.
+- `programs/test_callback_reentrancy.c:190`: **test robustness issue / likely analyzer false positive for zero-length callbacks**. The loop dereferences `bytes[i]` only when `i < length`; the terminal association-down callback with `data == NULL` and `length == 0` is handled earlier. Add an explicit `length > 0 && data == NULL` error check to make the test contract clear and remove ambiguity.
+- `programs/test_getaddrs.c:82`: **real dead-store warning, trivial cleanup**. The assignment to `n` is used only in the comparison; no later code reads the value. Remove the assignment and compare the function result directly.
+
+Recommended scan-build response: do not blanket-suppress. First fix the two clear test cleanups, investigate and likely fix the two local-route cleanup paths, then rerun scan-build. Keep the remaining queue/call-graph reports documented as reviewed false positives only if a rerun confirms the same paths.
+
+### Cppcheck Windows-model triage
+
+The Windows-model scans are incorrectly provisioned for reliable Windows source analysis. They run on Ubuntu, use `--platform=win32A/win32W/win64`, but force-include Linux `sys/queue.h` and `sys/time.h`, add `/usr/include/bsd`, and do not use MinGW Windows headers. The Windows model's format diagnostics (`%zd` reported as `int`, and `%c` reported as `__END_DECLS`) are consistent with host-header/type contamination.
+
+The AST errors at `sctp_indata.c:2616`, `sctp_input.c:2722` (`timercmp`) and `sctp_timer.c:544` (`now`) are also consistent with Cppcheck 2.13.0 parsing Linux `sys/time.h` macro definitions under a Windows platform model. The Windows jobs include `.github/cppcheck/compat.h`, but that shim only defines `timercmp` when absent; it does not replace the Linux header's other time macros or correct the host ABI declarations.
+
+Recommendation: treat the three Windows-model jobs as **invalid analysis setup**, not source failures. Rework them to use actual MinGW-w64 headers and platform-specific include paths/compile databases (ideally configure CMake with the x86_64 and i686 MinGW toolchains on Ubuntu), and avoid injecting Linux `sys/time.h`/BSD headers into the Windows models. Keep Unix64/Unix32/MIPS32 results as valid passing model scans. Reassess all Windows format diagnostics after correcting the headers.
+
+### Windows and Hurd integration recommendations
+
+- Windows server-side SCTP endpoints currently bind explicitly to `127.0.0.1` and `::1`. The test clients should continue targeting those loopback destinations. The failure is in `usrsctp_bind()` on the server endpoint, not in the host UDP socket's loopback bind. Try wildcard SCTP listener bind (`INADDR_ANY` / `in6addr_any`) on all platforms while retaining loopback client destinations. This standardizes the server setup and avoids depending on per-platform local-address registration for a listener. It does not remove loopback routing from the test. If explicit local-address binding coverage is desired, keep a separate focused bind test rather than forcing every integration listener to bind loopback.
+- Verify that wildcard SCTP bind actually accepts packets addressed to loopback on Windows and all BSD/Linux platforms before adopting it globally. Keep the old explicit-loopback mode available for A/B diagnostics until this is demonstrated.
+- Windows child process handling remains a separate issue: replace the `_spawnv(_P_NOWAIT)` + `OpenProcess` combination with `CreateProcess` and retain the returned process handle. This should be fixed independently of wildcard binding.
+- Hurd log evidence: the server prints `READY`, the client emits repeated INIT attempts through `lowlevel_output`, and no successful association response arrives; after six retransmission errors it reports `SCTP_CANT_STR_ASSOC` / connection timeout. This establishes packet-path/UDP encapsulation failure after listener setup, not a bind failure. Next diagnostics should log the server's actual UDP encapsulation receive path and local/remote UDP port values, plus packet counters at both endpoints. Verify the Hurd loopback UDP path and whether the library's internal UDP encapsulation socket receives the client's packets. Keep negative wrong-port cases from being counted as valid until the corresponding positive case passes.
+
+### QNX job pause
+
+The QNX build and CTest jobs both passed on `a357664`. They are now retained but disabled with job-level `if: false` on implementation commits `ba4bbbba1dfaab6de82fa0190a08766db649b126` (build job) and `c2562dc367adaeaa258fad006c38331bdd13b998` (test job). The latest workflow set after these commits is a fresh run; QNX should be skipped there.
