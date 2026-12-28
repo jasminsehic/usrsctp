@@ -2384,9 +2384,15 @@ finish_express_del:
 		sctp_reset_in_stream(stcb, liste->number_entries, liste->list_of_streams);
 		TAILQ_REMOVE(&asoc->resetHead, liste, next_resp);
 		sctp_send_deferred_reset_response(stcb, liste, SCTP_STREAM_RESET_RESULT_PERFORMED);
-		SCTP_FREE(liste, SCTP_M_STRESET);
+		/* Save the next queue entry before releasing the current one. */
+		{
+			struct sctp_stream_reset_list *next_liste;
+
+			next_liste = TAILQ_FIRST(&asoc->resetHead);
+			SCTP_FREE(liste, SCTP_M_STRESET);
+			liste = next_liste;
+		}
 		/*sa_ignore FREED_MEMORY*/
-		liste = TAILQ_FIRST(&asoc->resetHead);
 		if (TAILQ_EMPTY(&asoc->resetHead)) {
 			/* All can be removed */
 			TAILQ_FOREACH_SAFE(control, &asoc->pending_reply_queue, next, ncontrol) {
