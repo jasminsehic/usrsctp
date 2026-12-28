@@ -157,14 +157,14 @@ start_child(const char *executable, const char *const arguments[],
     for (argument_index = 0; argv[argument_index] != NULL; argument_index++) {
         if (argument_index > 0) {
             if (command_line_length + 1 >= sizeof(command_line)) {
-                fprintf(stderr, "Command line too long for %s\\n", executable);
+                fprintf(stderr, "Command line too long for %s\n", executable);
                 return (-1);
             }
             command_line[command_line_length++] = ' ';
         }
         if (append_windows_argument(command_line, sizeof(command_line),
                                     &command_line_length, argv[argument_index]) != 0) {
-            fprintf(stderr, "Command line too long for %s\\n", executable);
+            fprintf(stderr, "Command line too long for %s\n", executable);
             return (-1);
         }
     }
@@ -175,7 +175,7 @@ start_child(const char *executable, const char *const arguments[],
     startup_info.cb = sizeof(startup_info);
     if (!CreateProcessA(executable, command_line, NULL, NULL, FALSE, 0,
                         NULL, NULL, &startup_info, &process_info)) {
-        fprintf(stderr, "CreateProcess failed for %s (error %lu)\\n",
+        fprintf(stderr, "CreateProcess failed for %s (error %lu)\n",
                 executable, GetLastError());
         return (-1);
     }
