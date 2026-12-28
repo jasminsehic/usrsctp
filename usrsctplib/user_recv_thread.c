@@ -1302,6 +1302,7 @@ recv_thread_init(void)
 			SCTPDBG(SCTP_DEBUG_USR, "Can't create socket for SCTP/UDP/IPv4 (errno = %d).\n", WSAGetLastError());
 #else
 			SCTPDBG(SCTP_DEBUG_USR, "Can't create socket for SCTP/UDP/IPv4 (errno = %d).\n", errno);
+			SCTP_INTEGRATION_LOG("IPv4 UDP socket creation failed errno=%d", errno);
 #endif
 		} else {
 #if defined(IP_PKTINFO)
@@ -1319,8 +1320,10 @@ recv_thread_init(void)
 #else
 #if defined(IP_PKTINFO)
 				SCTPDBG(SCTP_DEBUG_USR, "Can't set IP_PKTINFO on socket for SCTP/UDP/IPv4 (errno = %d).\n", errno);
+				SCTP_INTEGRATION_LOG("IPv4 UDP IP_PKTINFO setup failed fd=%d errno=%d", SCTP_BASE_VAR(userspace_udpsctp), errno);
 #else
 				SCTPDBG(SCTP_DEBUG_USR, "Can't set IP_RECVDSTADDR on socket for SCTP/UDP/IPv4 (errno = %d).\n", errno);
+				SCTP_INTEGRATION_LOG("IPv4 UDP IP_RECVDSTADDR setup failed fd=%d errno=%d", SCTP_BASE_VAR(userspace_udpsctp), errno);
 #endif
 				close(SCTP_BASE_VAR(userspace_udpsctp));
 #endif
@@ -1331,6 +1334,7 @@ recv_thread_init(void)
 				closesocket(SCTP_BASE_VAR(userspace_udpsctp));
 #else
 				SCTPDBG(SCTP_DEBUG_USR, "Can't set timeout on socket for SCTP/UDP/IPv4 (errno = %d).\n", errno);
+				SCTP_INTEGRATION_LOG("IPv4 UDP receive timeout setup failed fd=%d errno=%d", SCTP_BASE_VAR(userspace_udpsctp), errno);
 				close(SCTP_BASE_VAR(userspace_udpsctp));
 #endif
 				SCTP_BASE_VAR(userspace_udpsctp) = -1;
@@ -1348,6 +1352,7 @@ recv_thread_init(void)
 					closesocket(SCTP_BASE_VAR(userspace_udpsctp));
 #else
 					SCTPDBG(SCTP_DEBUG_USR, "Can't bind socket for SCTP/UDP/IPv4 (errno = %d).\n", errno);
+					SCTP_INTEGRATION_LOG("IPv4 UDP bind failed fd=%d port=%u errno=%d", SCTP_BASE_VAR(userspace_udpsctp), SCTP_BASE_SYSCTL(sctp_udp_tunneling_port), errno);
 					close(SCTP_BASE_VAR(userspace_udpsctp));
 #endif
 					SCTP_BASE_VAR(userspace_udpsctp) = -1;
@@ -1440,6 +1445,7 @@ recv_thread_init(void)
 			SCTPDBG(SCTP_DEBUG_USR, "Can't create socket for SCTP/UDP/IPv6 (errno = %d).\n", WSAGetLastError());
 #else
 			SCTPDBG(SCTP_DEBUG_USR, "Can't create socket for SCTP/UDP/IPv6 (errno = %d).\n", errno);
+			SCTP_INTEGRATION_LOG("IPv6 UDP socket creation failed errno=%d", errno);
 #endif
 		}
 #if defined(IPV6_RECVPKTINFO)
@@ -1449,6 +1455,7 @@ recv_thread_init(void)
 			closesocket(SCTP_BASE_VAR(userspace_udpsctp6));
 #else
 			SCTPDBG(SCTP_DEBUG_USR, "Can't set IPV6_RECVPKTINFO on socket for SCTP/UDP/IPv6 (errno = %d).\n", errno);
+			SCTP_INTEGRATION_LOG("IPv6 UDP IPV6_RECVPKTINFO setup failed fd=%d errno=%d", SCTP_BASE_VAR(userspace_udpsctp6), errno);
 			close(SCTP_BASE_VAR(userspace_udpsctp6));
 #endif
 			SCTP_BASE_VAR(userspace_udpsctp6) = -1;
@@ -1460,6 +1467,7 @@ recv_thread_init(void)
 			closesocket(SCTP_BASE_VAR(userspace_udpsctp6));
 #else
 			SCTPDBG(SCTP_DEBUG_USR, "Can't set IPV6_PKTINFO on socket for SCTP/UDP/IPv6 (errno = %d).\n", errno);
+			SCTP_INTEGRATION_LOG("IPv6 UDP IPV6_PKTINFO setup failed fd=%d errno=%d", SCTP_BASE_VAR(userspace_udpsctp6), errno);
 			close(SCTP_BASE_VAR(userspace_udpsctp6));
 #endif
 			SCTP_BASE_VAR(userspace_udpsctp6) = -1;
@@ -1478,6 +1486,7 @@ recv_thread_init(void)
 				closesocket(SCTP_BASE_VAR(userspace_udpsctp6));
 #else
 				SCTPDBG(SCTP_DEBUG_USR, "Can't set timeout on socket for SCTP/UDP/IPv6 (errno = %d).\n", errno);
+				SCTP_INTEGRATION_LOG("IPv6 UDP receive timeout setup failed fd=%d errno=%d", SCTP_BASE_VAR(userspace_udpsctp6), errno);
 				close(SCTP_BASE_VAR(userspace_udpsctp6));
 #endif
 				SCTP_BASE_VAR(userspace_udpsctp6) = -1;
@@ -1495,6 +1504,7 @@ recv_thread_init(void)
 					closesocket(SCTP_BASE_VAR(userspace_udpsctp6));
 #else
 					SCTPDBG(SCTP_DEBUG_USR, "Can't bind socket for SCTP/UDP/IPv6 (errno = %d).\n", errno);
+					SCTP_INTEGRATION_LOG("IPv6 UDP bind failed fd=%d port=%u errno=%d", SCTP_BASE_VAR(userspace_udpsctp6), SCTP_BASE_SYSCTL(sctp_udp_tunneling_port), errno);
 					close(SCTP_BASE_VAR(userspace_udpsctp6));
 #endif
 					SCTP_BASE_VAR(userspace_udpsctp6) = -1;
