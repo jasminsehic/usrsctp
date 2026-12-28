@@ -162,7 +162,7 @@ jobs:
           prepare: |
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
-          run: CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh integration make
+          run: CFLAGS="-D_GNU_SOURCE -pthread -DSCTP_INTEGRATION_TRACE" sh .github/scripts/cmake-feature-matrix.sh integration make
 
   windows-msvc:
     name: Windows - MSVC local integration tests (x64/x86)
