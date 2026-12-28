@@ -35,7 +35,6 @@
 
 #if defined(SCTP_INTEGRATION_TRACE)
 #include <stdio.h>
-#include <arpa/inet.h>
 #define SCTP_INTEGRATION_LOG(...) do { \
 	fprintf(stderr, "INTEGRATION TRACE: "); \
 	fprintf(stderr, __VA_ARGS__); \
@@ -440,12 +439,10 @@ recv_function_raw(void *arg)
 		src.sin_addr = iphdr->ip_src;
 		src.sin_port = sh->src_port;
 
-		{
-			char destination[INET_ADDRSTRLEN];
-			if (inet_ntop(AF_INET, &dst.sin_addr, destination, sizeof(destination)) == NULL)
-				strcpy(destination, "<unknown>");
-			SCTP_INTEGRATION_LOG("IPv4 UDP destination metadata family=%d address=%s",
-			                     dst.sin_family, destination);
+{
+			const unsigned char *address = (const unsigned char *)&dst.sin_addr;
+			SCTP_INTEGRATION_LOG("IPv4 UDP destination metadata family=%d address=%u.%u.%u.%u",
+			                     dst.sin_family, address[0], address[1], address[2], address[3]);
 		}
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN_MULTICAST(ntohl(dst.sin_addr.s_addr))) {
@@ -637,12 +634,14 @@ recv_function_raw6(void *arg)
 			}
 		}
 
-		{
-			char destination[INET6_ADDRSTRLEN];
-			if (inet_ntop(AF_INET6, &dst.sin6_addr, destination, sizeof(destination)) == NULL)
-				strcpy(destination, "<unknown>");
-			SCTP_INTEGRATION_LOG("IPv6 UDP destination metadata family=%d address=%s",
-			                     dst.sin6_family, destination);
+{
+			const unsigned char *address = (const unsigned char *)&dst.sin6_addr;
+			SCTP_INTEGRATION_LOG("IPv6 UDP destination metadata family=%d address=%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x",
+			                     dst.sin6_family,
+			                     address[0], address[1], address[2], address[3],
+			                     address[4], address[5], address[6], address[7],
+			                     address[8], address[9], address[10], address[11],
+			                     address[12], address[13], address[14], address[15]);
 		}
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN6_IS_ADDR_MULTICAST(&dst.sin6_addr)) {
@@ -801,12 +800,11 @@ recv_function_udp(void *arg)
 		}
 		ncounter = (unsigned int)res;
 		n = (int)res;
-		{
-			char source[INET_ADDRSTRLEN];
-			if (inet_ntop(AF_INET, &src.sin_addr, source, sizeof(source)) == NULL)
-				strcpy(source, "<unknown>");
-			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%s:%u flags=0x%x control_length=%zu",
-			                     SCTP_BASE_VAR(userspace_udpsctp), n, source,
+{
+			const unsigned char *address = (const unsigned char *)&src.sin_addr;
+			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%u.%u.%u.%u:%u flags=0x%x control_length=%zu",
+			                     SCTP_BASE_VAR(userspace_udpsctp), n,
+			                     address[0], address[1], address[2], address[3],
 			                     (unsigned int)ntohs(src.sin_port), msg.msg_flags,
 			                     (size_t)msg.msg_controllen);
 		}
@@ -1033,12 +1031,14 @@ recv_function_udp6(void *arg)
 		}
 		ncounter = (unsigned int)res;
 		n = (int)res;
-		{
-			char source[INET6_ADDRSTRLEN];
-			if (inet_ntop(AF_INET6, &src.sin6_addr, source, sizeof(source)) == NULL)
-				strcpy(source, "<unknown>");
-			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%s]:%u flags=0x%x control_length=%zu",
-			                     SCTP_BASE_VAR(userspace_udpsctp6), n, source,
+{
+			const unsigned char *address = (const unsigned char *)&src.sin6_addr;
+			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x]:%u flags=0x%x control_length=%zu",
+			                     SCTP_BASE_VAR(userspace_udpsctp6), n,
+			                     address[0], address[1], address[2], address[3],
+			                     address[4], address[5], address[6], address[7],
+			                     address[8], address[9], address[10], address[11],
+			                     address[12], address[13], address[14], address[15],
 			                     (unsigned int)ntohs(src.sin6_port), msg.msg_flags,
 			                     (size_t)msg.msg_controllen);
 		}
