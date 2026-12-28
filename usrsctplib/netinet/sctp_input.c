@@ -61,35 +61,6 @@
 #include <minmax.h>
 #endif
 
-#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
-#include <stdio.h>
-#define SCTP_SHUTDOWN_STATE_TRACE(event, stcb) \
-	fprintf(stderr, "SCTP_SHUTDOWN_STATE event=%s stcb=%p endpoint=%p socket=%p state=0x%x refcnt=%u ep_flags=0x%08x\n", \
-	        (event), (void *)(stcb), (void *)(stcb)->sctp_ep, \
-	        (void *)(stcb)->sctp_socket, (unsigned int)(stcb)->asoc.state, \
-	        (unsigned int)(stcb)->asoc.refcnt, \
-	        (unsigned int)(stcb)->sctp_ep->sctp_flags)
-#else
-#define SCTP_SHUTDOWN_STATE_TRACE(event, stcb) ((void)0)
-#endif
-
-#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
-#define SCTP_SHUTDOWN_INPUT_TRACE(event, inp, stcb, ch, netp, handler) do { \
-	if ((ch)->chunk_type == SCTP_SHUTDOWN || \
-	    (ch)->chunk_type == SCTP_SHUTDOWN_ACK || \
-	    (ch)->chunk_type == SCTP_SHUTDOWN_COMPLETE) { \
-		fprintf(stderr, "SCTP_SHUTDOWN_INPUT event=%s endpoint=%p stcb=%p state=0x%x chunk=%u length=%u net=%p handler=%s\n", \
-		        (event), (void *)(inp), (void *)(stcb), \
-		        (stcb) != NULL ? (unsigned int)(stcb)->asoc.state : 0U, \
-		        (unsigned int)(ch)->chunk_type, \
-		        (unsigned int)ntohs((ch)->chunk_length), \
-		        ((netp) != NULL) ? (void *)(*(netp)) : NULL, (handler)); \
-	} \
-} while (0)
-#else
-#define SCTP_SHUTDOWN_INPUT_TRACE(event, inp, stcb, ch, netp, handler) ((void)0)
-#endif
-
 static void
 sctp_stop_all_cookie_timers(struct sctp_tcb *stcb)
 {
@@ -989,7 +960,6 @@ sctp_handle_shutdown(struct sctp_shutdown_chunk *cp,
 	SCTPDBG(SCTP_DEBUG_INPUT2, "sctp_handle_shutdown: handling SHUTDOWN\n");
 	if (stcb == NULL)
 		return;
-	SCTP_SHUTDOWN_STATE_TRACE("sctp_handle_shutdown-enter", stcb);
 	if ((SCTP_GET_STATE(stcb) == SCTP_STATE_COOKIE_WAIT) ||
 	    (SCTP_GET_STATE(stcb) == SCTP_STATE_COOKIE_ECHOED)) {
 		return;
@@ -1045,10 +1015,8 @@ sctp_handle_shutdown(struct sctp_shutdown_chunk *cp,
 		}
 		if (SCTP_GET_STATE(stcb) != SCTP_STATE_SHUTDOWN_ACK_SENT) {
 			SCTP_SET_STATE(stcb, SCTP_STATE_SHUTDOWN_ACK_SENT);
-			SCTP_SHUTDOWN_STATE_TRACE("shutdown-ack-state", stcb);
 			sctp_stop_timers_for_shutdown(stcb);
 			sctp_send_shutdown_ack(stcb, net);
-			SCTP_SHUTDOWN_STATE_TRACE("shutdown-ack-sent", stcb);
 			sctp_timer_start(SCTP_TIMER_TYPE_SHUTDOWNACK,
 			                 stcb->sctp_ep, stcb, net);
 		} else if (old_state == SCTP_STATE_SHUTDOWN_ACK_SENT) {
@@ -1073,7 +1041,6 @@ sctp_handle_shutdown_ack(struct sctp_shutdown_ack_chunk *cp SCTP_UNUSED,
 	if (stcb == NULL) {
 		return;
 	}
-	SCTP_SHUTDOWN_STATE_TRACE("sctp_handle_shutdown_ack-enter", stcb);
 
 	/* process according to association state */
 	if ((SCTP_GET_STATE(stcb) == SCTP_STATE_COOKIE_WAIT) ||
@@ -1086,7 +1053,6 @@ sctp_handle_shutdown_ack(struct sctp_shutdown_ack_chunk *cp SCTP_UNUSED,
 	if ((SCTP_GET_STATE(stcb) != SCTP_STATE_SHUTDOWN_SENT) &&
 	    (SCTP_GET_STATE(stcb) != SCTP_STATE_SHUTDOWN_ACK_SENT)) {
 		/* unexpected SHUTDOWN-ACK... so ignore... */
-		SCTP_SHUTDOWN_STATE_TRACE("shutdown-ack-ignored", stcb);
 		SCTP_TCB_UNLOCK(stcb);
 		return;
 	}
@@ -1106,7 +1072,6 @@ sctp_handle_shutdown_ack(struct sctp_shutdown_ack_chunk *cp SCTP_UNUSED,
 	                SCTP_FROM_SCTP_INPUT + SCTP_LOC_10);
 	/* send SHUTDOWN-COMPLETE */
 	sctp_send_shutdown_complete(stcb, net, 0);
-	SCTP_SHUTDOWN_STATE_TRACE("shutdown-complete-sent", stcb);
 	/* notify upper layer protocol */
 	if (stcb->sctp_socket) {
 		if ((stcb->sctp_ep->sctp_flags & SCTP_PCB_FLAGS_TCPTYPE) ||
@@ -3457,12 +3422,10 @@ sctp_handle_shutdown_complete(struct sctp_shutdown_complete_chunk *cp SCTP_UNUSE
 		"sctp_handle_shutdown_complete: handling SHUTDOWN-COMPLETE\n");
 	if (stcb == NULL)
 		return;
-	SCTP_SHUTDOWN_STATE_TRACE("sctp_handle_shutdown_complete-enter", stcb);
 
 	/* process according to association state */
 	if (SCTP_GET_STATE(stcb) != SCTP_STATE_SHUTDOWN_ACK_SENT) {
 		/* unexpected SHUTDOWN-COMPLETE... so ignore... */
-		SCTP_SHUTDOWN_STATE_TRACE("shutdown-complete-ignored", stcb);
 		SCTPDBG(SCTP_DEBUG_INPUT2,
 			"sctp_handle_shutdown_complete: not in SCTP_STATE_SHUTDOWN_ACK_SENT --- ignore\n");
 		SCTP_TCB_UNLOCK(stcb);
@@ -3494,7 +3457,6 @@ sctp_handle_shutdown_complete(struct sctp_shutdown_complete_chunk *cp SCTP_UNUSE
 	SCTP_TCB_LOCK(stcb);
 	atomic_subtract_int(&stcb->asoc.refcnt, 1);
 #endif
-	SCTP_SHUTDOWN_STATE_TRACE("shutdown-complete-free-assoc", stcb);
 	(void)sctp_free_assoc(stcb->sctp_ep, stcb, SCTP_NORMAL_PROC,
 	                      SCTP_FROM_SCTP_INPUT + SCTP_LOC_25);
 #if defined(__APPLE__) && !defined(__Userspace__)
@@ -4923,7 +4885,6 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 			}
 		}
 		if (stcb == NULL) {
-			SCTP_SHUTDOWN_INPUT_TRACE("association-lookup-miss", inp, stcb, ch, netp, "none");
 			SCTP_SNPRINTF(msg, sizeof(msg), "OOTB, %s:%d at %s", __FILE__, __LINE__, __func__);
 			op_err = sctp_generate_cause(SCTP_BASE_SYSCTL(sctp_diag_info_code),
 			                             msg);
@@ -5020,7 +4981,6 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 			*offset = length;
 			return (stcb);
 		}
-		SCTP_SHUTDOWN_INPUT_TRACE("chunk-dispatch", inp, stcb, ch, netp,
 		                          ch->chunk_type == SCTP_SHUTDOWN ? "sctp_handle_shutdown" :
 		                          ch->chunk_type == SCTP_SHUTDOWN_ACK ? "sctp_handle_shutdown_ack" :
 		                          ch->chunk_type == SCTP_SHUTDOWN_COMPLETE ? "sctp_handle_shutdown_complete" : "other");
