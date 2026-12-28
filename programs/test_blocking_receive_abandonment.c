@@ -339,7 +339,7 @@ established(struct socket *so)
 static int
 receive_shutdown_complete(struct socket *sock)
 {
-	uint8_t buffer[sizeof(union sctp_notification)];
+	union sctp_notification notification;
 	struct sockaddr_conn from;
 	struct sctp_rcvinfo rcvinfo;
 	socklen_t fromlen = sizeof(from);
@@ -350,7 +350,7 @@ receive_shutdown_complete(struct socket *sock)
 
 	memset(&from, 0, sizeof(from));
 	memset(&rcvinfo, 0, sizeof(rcvinfo));
-	n = usrsctp_recvv(sock, buffer, sizeof(buffer),
+	n = usrsctp_recvv(sock, &notification, sizeof(notification),
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
 	if (n < 0) {
@@ -363,11 +363,8 @@ receive_shutdown_complete(struct socket *sock)
 	}
 	if ((flags & MSG_NOTIFICATION) != 0 &&
 	    (size_t)n >= sizeof(struct sctp_assoc_change)) {
-		union sctp_notification *notification =
-		    (union sctp_notification *)buffer;
-
-		if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
-		    notification->sn_assoc_change.sac_state == SCTP_SHUTDOWN_COMP) {
+		if (notification.sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+		    notification.sn_assoc_change.sac_state == SCTP_SHUTDOWN_COMP) {
 			tracef("SCTP_SHUTDOWN_COMP received socket=%p", (void *)sock);
 			return (1);
 		}
