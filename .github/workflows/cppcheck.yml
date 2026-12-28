@@ -36,7 +36,7 @@ jobs:
           - platform: unix64
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 -DINET -DINET6"
           - platform: unix32
-            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
+            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 -DINET -DINET6"
           - platform: win32A
             compiler: i686-w64-mingw32-gcc
             defines: "-D__Userspace__"
@@ -47,7 +47,7 @@ jobs:
             compiler: x86_64-w64-mingw32-gcc
             defines: "-D__Userspace__ -DUNICODE -D_UNICODE"
           - platform: mips32
-            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
+            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 -DINET -DINET6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Install Cppcheck and platform headers
