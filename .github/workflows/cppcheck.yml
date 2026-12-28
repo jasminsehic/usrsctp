@@ -34,7 +34,7 @@ jobs:
       matrix:
         include:
           - platform: unix64
-            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
+            defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1 -DINET -DINET6"
           - platform: unix32
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
           - platform: win32A
