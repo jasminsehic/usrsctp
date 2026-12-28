@@ -1253,3 +1253,39 @@ The Unix Cppcheck matrix initially omitted `INET` and `INET6` from its explicit 
 
 
 Cppcheck configuration follow-up: a verification read-back caught that the first workflow edit had changed only the first matching Unix definition (unix64), not unix32 and mips32. The follow-up commit `9bc1120a7615e1c4b76a0c254ecfede5dbb8b887` updates the remaining two entries. The intended final state is now all three Unix models explicitly defining both `INET` and `INET6`. The initial validation run `52211070278` was superseded/cancelled by the subsequent PR synchronize event; use the new Cppcheck run for commit `9bc1120a7615e1c4b76a0c254ecfede5dbb8b887` as the validation run.
+
+
+### Remaining static-analysis issues from PR #64 validation (2026-12-28)
+
+The corrected Unix Cppcheck configuration exposed/isolated the remaining Windows-model diagnostics, while the separate Clang scan-build job continues to report four unresolved findings. These are tracked as follow-up work; none should be treated as fixed or dismissed until reproduced against the current source and investigated.
+
+#### Cppcheck: Windows 32-bit models
+
+**Evidence:** [run 52211143566](https://github.com/jasminsehic/usrsctp/actions/runs/52211143566), jobs [win32A 161455120342](https://github.com/jasminsehic/usrsctp/actions/runs/52211143566/job/161455120342) and [win32W 161455120799](https://github.com/jasminsehic/usrsctp/actions/runs/52211143566/job/161455120799). The win32A job analysed 62/62 files and exited 1 because Cppcheck reported findings; this was an analysis-gate failure, not a Windows compile or test failure.
+
+Outstanding diagnostics:
+
+- `usrsctplib/netinet/sctp_asconf.c:2788-2789`: `p_size`, `addr_ptr` and `addr_size` reported as uninitialised. The likely cause is incomplete `INET`/`INET6` feature definitions in the Windows Cppcheck model, analogous to the Unix configuration issue already corrected. Verify the effective predefined macros and rerun before changing production code.
+- `programs/http_client_upcall.c:135` and `programs/tsctp_upcall.c:266,275`: `%zd` format diagnostics; Cppcheck infers the corresponding arguments as signed `int`, while `%zd` requires `ssize_t`. Inspect the actual declarations and Windows compiler types. Correct a genuine format/type mismatch; do not suppress without proving the types are compatible.
+- `programs/test_blocking_receive_abandonment.c:403`, `programs/test_close_race.c:422`, `programs/test_forward_tsn_callback_race.c:401` and `programs/test_partial_delivery_race.c:324`: `setvbuf()` mode reported invalid because MinGW's `_IONBF` is modelled as value 4 while Cppcheck expects 0–2. Verify the MinGW headers/runtime definition and determine whether this is only a Cppcheck platform-model mismatch. Avoid changing valid platform code just to satisfy an incorrect model.
+- MinGW system header `winnt.h`: redundant self-assignment diagnostic. This is a third-party header finding; first confirm whether it is inside the analysed project scope and whether the configured system include handling can exclude system-header diagnostics without hiding project findings.
+
+The win32W job showed the same classes of findings. Compare both models after any configuration correction; do not assume win32A and win32W are identical without checking their full logs.
+
+#### Clang scan-build: unresolved findings
+
+**Evidence:** [run 52211143438](https://github.com/jasminsehic/usrsctp/actions/runs/52211143438), [scan-build job 161455223790](https://github.com/jasminsehic/usrsctp/actions/runs/52211143438/job/161455223790). The job failed because scan-build was run with `--status-bugs` and reported:
+
+- `usrsctplib/netinet/sctp_indata.c:2385` and `:2427`: possible use-after-free while accessing `liste->tsn` during reset-list processing. Trace the list lifetime and confirm that the next node is saved before freeing the current node on every relevant path.
+- `usrsctplib/netinet/sctp_output.c:4320` and `:4821`: possible route leaks. Trace temporary IPv4/IPv6 route ownership and all early-return paths, distinguishing temporary routes from persistent `net->ro_rt` ownership. Do not suppress these findings until ownership and cleanup are proven.
+
+#### Action order / acceptance criteria
+
+1. Correct or explicitly model the missing Windows address-family feature definitions for both 32-bit Cppcheck models, then rerun the complete Cppcheck matrix.
+2. Resolve the two `%zd` format findings from actual declarations and compiler type semantics.
+3. Validate the MinGW `_IONBF` value against the real toolchain; use only a narrowly scoped platform-model adjustment if Cppcheck's model is demonstrably wrong.
+4. Exclude or narrowly handle the MinGW system-header self-assignment only if it is confirmed to be outside project code.
+5. Investigate and fix the scan-build reset-list lifetime and route-cleanup findings; retain `--status-bugs` so genuine findings continue to fail the gate.
+6. Rerun Cppcheck and scan-build on the same final source revision. Close each item only with clean logs or a documented, evidence-backed false-positive determination.
+
+No Windows Cppcheck fixes, production-code changes, or scan-build suppressions are recorded as completed by this entry. The Unix `INET`/`INET6` correction is separately recorded above.
