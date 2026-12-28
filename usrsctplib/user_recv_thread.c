@@ -33,6 +33,19 @@
  *
  */
 
+#if defined(SCTP_INTEGRATION_TRACE)
+#include <stdio.h>
+#include <arpa/inet.h>
+#define SCTP_INTEGRATION_LOG(...) do { \
+	fprintf(stderr, "INTEGRATION TRACE: "); \
+	fprintf(stderr, __VA_ARGS__); \
+	fputc('\n', stderr); \
+	fflush(stderr); \
+} while (0)
+#else
+#define SCTP_INTEGRATION_LOG(...) do { } while (0)
+#endif
+
 #if defined(INET) || defined(INET6)
 #include <sys/types.h>
 #if !defined(_WIN32)
@@ -716,6 +729,7 @@ recv_function_udp(void *arg)
 #endif
 
 	sctp_userspace_set_threadname("SCTP/UDP/IP4 rcv");
+	SCTP_INTEGRATION_LOG("IPv4 UDP receive thread started fd=%d", SCTP_BASE_VAR(userspace_udpsctp));
 
 	udprecvmbuf = malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
 	if (udprecvmbuf == NULL) {
@@ -767,11 +781,21 @@ recv_function_udp(void *arg)
 			if (errno == EAGAIN || errno == EINTR) {
 				continue;
 			} else {
+				SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d failed errno=%d", SCTP_BASE_VAR(userspace_udpsctp), errno);
 				break;
 			}
 		}
 		ncounter = (unsigned int)res;
 		n = (int)res;
+		{
+			char source[INET_ADDRSTRLEN];
+			if (inet_ntop(AF_INET, &src.sin_addr, source, sizeof(source)) == NULL)
+				strcpy(source, "<unknown>");
+			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%s:%u flags=0x%x control_length=%zu",
+			                     SCTP_BASE_VAR(userspace_udpsctp), n, source,
+			                     (unsigned int)ntohs(src.sin_port), msg.msg_flags,
+			                     (size_t)msg.msg_controllen);
+		}
 #else
 		nResult = WSAIoctl(SCTP_BASE_VAR(userspace_udpsctp), SIO_GET_EXTENSION_FUNCTION_POINTER,
 		 &WSARecvMsg_GUID, sizeof WSARecvMsg_GUID,
@@ -937,6 +961,7 @@ recv_function_udp6(void *arg)
 #endif
 
 	sctp_userspace_set_threadname("SCTP/UDP/IP6 rcv");
+	SCTP_INTEGRATION_LOG("IPv6 UDP receive thread started fd=%d", SCTP_BASE_VAR(userspace_udpsctp6));
 
 	udprecvmbuf6 = malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
 	if (udprecvmbuf6 == NULL) {
@@ -988,11 +1013,21 @@ recv_function_udp6(void *arg)
 			if (errno == EAGAIN || errno == EINTR) {
 				continue;
 			} else {
+				SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d failed errno=%d", SCTP_BASE_VAR(userspace_udpsctp6), errno);
 				break;
 			}
 		}
 		ncounter = (unsigned int)res;
 		n = (int)res;
+		{
+			char source[INET6_ADDRSTRLEN];
+			if (inet_ntop(AF_INET6, &src.sin6_addr, source, sizeof(source)) == NULL)
+				strcpy(source, "<unknown>");
+			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%s]:%u flags=0x%x control_length=%zu",
+			                     SCTP_BASE_VAR(userspace_udpsctp6), n, source,
+			                     (unsigned int)ntohs(src.sin6_port), msg.msg_flags,
+			                     (size_t)msg.msg_controllen);
+		}
 #else
 		nResult = WSAIoctl(SCTP_BASE_VAR(userspace_udpsctp6), SIO_GET_EXTENSION_FUNCTION_POINTER,
 		                   &WSARecvMsg_GUID, sizeof WSARecvMsg_GUID,
@@ -1317,6 +1352,7 @@ recv_thread_init(void)
 #endif
 					SCTP_BASE_VAR(userspace_udpsctp) = -1;
 				} else {
+					SCTP_INTEGRATION_LOG("IPv4 UDP receive socket bound fd=%d port=%u", SCTP_BASE_VAR(userspace_udpsctp), SCTP_BASE_SYSCTL(sctp_udp_tunneling_port));
 					setReceiveBufferSize(SCTP_BASE_VAR(userspace_udpsctp), SB_RAW); /* 128K */
 					setSendBufferSize(SCTP_BASE_VAR(userspace_udpsctp), SB_RAW); /* 128K Is this setting net.inet.raw.maxdgram value? Should it be set to 64K? */
 				}
@@ -1463,6 +1499,7 @@ recv_thread_init(void)
 #endif
 					SCTP_BASE_VAR(userspace_udpsctp6) = -1;
 				} else {
+					SCTP_INTEGRATION_LOG("IPv6 UDP receive socket bound fd=%d port=%u", SCTP_BASE_VAR(userspace_udpsctp6), SCTP_BASE_SYSCTL(sctp_udp_tunneling_port));
 					setReceiveBufferSize(SCTP_BASE_VAR(userspace_udpsctp6), SB_RAW); /* 128K */
 					setSendBufferSize(SCTP_BASE_VAR(userspace_udpsctp6), SB_RAW); /* 128K Is this setting net.inet.raw.maxdgram value? Should it be set to 64K? */
 				}
