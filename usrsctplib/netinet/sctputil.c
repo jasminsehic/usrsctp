@@ -53,7 +53,6 @@
 #define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
 #define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
 
-
 #if defined(__Userspace__)
 /*
  * Receive callbacks must not run while packet processing is using stream or
@@ -73,6 +72,9 @@
 
 #if defined(SCTP_SHUTDOWN_TRACE)
 #include <stdio.h>
+#undef SCTP_RECV_REF_INCR
+#undef SCTP_RECV_REF_DECR
+#undef SCTP_RECV_CALLBACK_TRACE
 #define SCTP_RECV_REF_INCR(event, stcb) do { \
 	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, 1); \
 	fprintf(stderr, "SCTP_RECV_REF event=%s action=acquire thread=%llu stcb=%p refcnt=%u->%u\n", \
