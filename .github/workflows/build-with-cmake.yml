@@ -61,6 +61,7 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
+    if: ${{ false }} # Temporarily disabled after successful build and CTest validation; restore when persistent QNX cache is ready.
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
