@@ -73,13 +73,13 @@
 
 #if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
 #include <stdio.h>
-#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) \
+#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb, from) \
 	fprintf(stderr, "SCTP_FREE_ASSOC event=%s inp=%p stcb=%p socket=%p state=0x%x refcnt=%u inp_flags=0x%08x from=%d\n", \
 	        (event), (void *)(inp), (void *)(stcb), (void *)(stcb)->sctp_socket, \
 	        (unsigned int)(stcb)->asoc.state, (unsigned int)(stcb)->asoc.refcnt, \
-	        (unsigned int)(inp)->sctp_flags, from_location)
+	        (unsigned int)(inp)->sctp_flags, (from))
 #else
-#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) ((void)0)
+#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb, from) ((void)0)
 #endif
 
 #if !defined(__FreeBSD__) || defined(__Userspace__)
@@ -3837,8 +3837,8 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate, int from)
 					 */
 					SCTP_CLEAR_SUBSTATE(stcb, SCTP_STATE_IN_ACCEPT_QUEUE);
 					sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
-			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
-			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
 				}
 				SCTP_TCB_UNLOCK(stcb);
 				continue;
@@ -5382,7 +5382,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 #endif
 
 	asoc = &stcb->asoc;
-	SCTP_FREE_ASSOC_TRACE("enter", inp, stcb);
+	SCTP_FREE_ASSOC_TRACE("enter", inp, stcb, from_location);
 	if ((inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_ALLGONE) ||
 	    (inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE))
 		/* nothing around */
@@ -5404,7 +5404,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		if (stcb->asoc.refcnt) {
 			/* nope, reader or writer in the way */
 			sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
-			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
 			/* no asoc destroyed */
 			SCTP_TCB_UNLOCK(stcb);
 #ifdef SCTP_LOG_CLOSING
@@ -5418,7 +5418,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 	/* Now the read queue needs to be cleaned up (only once) */
 	if ((stcb->asoc.state & SCTP_STATE_ABOUT_TO_BE_FREED) == 0) {
 		SCTP_ADD_SUBSTATE(stcb, SCTP_STATE_ABOUT_TO_BE_FREED);
-		SCTP_FREE_ASSOC_TRACE("marked-about-to-be-freed", inp, stcb);
+		SCTP_FREE_ASSOC_TRACE("marked-about-to-be-freed", inp, stcb, from_location);
 		SCTP_INP_READ_LOCK(inp);
 		TAILQ_FOREACH(sq, &inp->read_queue, next) {
 			if (sq->stcb == stcb) {
@@ -5451,7 +5451,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		}
 	}
 	if ((stcb->asoc.refcnt) || (stcb->asoc.state & SCTP_STATE_IN_ACCEPT_QUEUE)) {
-		SCTP_FREE_ASSOC_TRACE("deferred-for-reference-or-accept", inp, stcb);
+		SCTP_FREE_ASSOC_TRACE("deferred-for-reference-or-accept", inp, stcb, from_location);
 		/* Someone holds a reference OR the socket is unaccepted yet.
 		*/
 		if ((stcb->asoc.refcnt) ||
@@ -5459,7 +5459,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		    (inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE)) {
 			SCTP_CLEAR_SUBSTATE(stcb, SCTP_STATE_IN_ACCEPT_QUEUE);
 			sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
-			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
 		}
 		if ((inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_ALLGONE) ||
 		    (inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE))
@@ -5551,7 +5551,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 	if (stcb->asoc.refcnt) {
 		SCTP_CLEAR_SUBSTATE(stcb, SCTP_STATE_IN_ACCEPT_QUEUE);
 		sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
-		SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
+		SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb, from_location);
 		if (from_inpcbfree == SCTP_NORMAL_PROC) {
 			SCTP_INP_INFO_WUNLOCK();
 			SCTP_INP_WUNLOCK(inp);
