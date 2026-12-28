@@ -333,5 +333,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ctest --test-dir build-switch-cmake-ipv4-invariants --output-on-failure
-          ctest --test-dir build-switch-cmake-ipv4-standard -L smoke --output-on-failure
+          ctest --test-dir build-switch-cmake-ipv4-invariants --output-on-failure --verbose
+          ctest --test-dir build-switch-cmake-ipv4-standard -L smoke --output-on-failure --verbose
