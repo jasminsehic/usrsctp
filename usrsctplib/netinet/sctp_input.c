@@ -73,6 +73,23 @@
 #define SCTP_SHUTDOWN_STATE_TRACE(event, stcb) ((void)0)
 #endif
 
+#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
+#define SCTP_SHUTDOWN_INPUT_TRACE(event, inp, stcb, ch, netp, handler) do { \
+	if ((ch)->chunk_type == SCTP_SHUTDOWN || \
+	    (ch)->chunk_type == SCTP_SHUTDOWN_ACK || \
+	    (ch)->chunk_type == SCTP_SHUTDOWN_COMPLETE) { \
+		fprintf(stderr, "SCTP_SHUTDOWN_INPUT event=%s endpoint=%p inp=%p stcb=%p state=0x%x chunk=%u length=%u net=%p handler=%s\\n", \
+		        (event), (void *)(inp), (void *)(inp), (void *)(stcb), \
+		        (stcb) != NULL ? (unsigned int)(stcb)->asoc.state : 0U, \
+		        (unsigned int)(ch)->chunk_type, \
+		        (unsigned int)ntohs((ch)->chunk_length), \
+		        ((netp) != NULL) ? (void *)(*(netp)) : NULL, (handler)); \
+	} \
+} while (0)
+#else
+#define SCTP_SHUTDOWN_INPUT_TRACE(event, inp, stcb, ch, netp, handler) ((void)0)
+#endif
+
 static void
 sctp_stop_all_cookie_timers(struct sctp_tcb *stcb)
 {
@@ -4906,6 +4923,7 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 			}
 		}
 		if (stcb == NULL) {
+			SCTP_SHUTDOWN_INPUT_TRACE("association-lookup-miss", inp, stcb, ch, netp, "none");
 			SCTP_SNPRINTF(msg, sizeof(msg), "OOTB, %s:%d at %s", __FILE__, __LINE__, __func__);
 			op_err = sctp_generate_cause(SCTP_BASE_SYSCTL(sctp_diag_info_code),
 			                             msg);
@@ -5002,6 +5020,10 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 			*offset = length;
 			return (stcb);
 		}
+		SCTP_SHUTDOWN_INPUT_TRACE("chunk-dispatch", inp, stcb, ch, netp,
+		                          ch->chunk_type == SCTP_SHUTDOWN ? "sctp_handle_shutdown" :
+		                          ch->chunk_type == SCTP_SHUTDOWN_ACK ? "sctp_handle_shutdown_ack" :
+		                          ch->chunk_type == SCTP_SHUTDOWN_COMPLETE ? "sctp_handle_shutdown_complete" : "other");
 
 		num_chunks++;
 		/* Save off the last place we got a control from */
