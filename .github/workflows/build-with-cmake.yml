@@ -391,7 +391,7 @@ jobs:
               --clean-first
 
   devkitpro-build:
-    name: devkitPro - build Switch library and CTest applications
+    name: devkitPro - build library and CTest applications
     runs-on: ubuntu-24.04-arm
     container:
       image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
@@ -399,22 +399,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build Switch library and test applications
+      - name: Build library and test applications
         shell: bash
         run: |
           set -euo pipefail
-          export DEVKITPRO=/opt/devkitpro
-          CMAKE_CROSS_BUILD_DIR=build-switch-ipv4-invariants \
-            CMAKE_CROSS_INSTALL_PREFIX=build-switch-ipv4-invariants/install \
-            SWITCH_TEST_BUILD_DIR=build-switch-tests-ipv4-invariants \
-            SWITCH_INET=ON SWITCH_INET6=OFF SWITCH_INVARIANTS=ON \
-            SWITCH_TEST_LABEL=all sh .github/scripts/build-devkitpro.sh
-          CMAKE_CROSS_BUILD_DIR=build-switch-ipv4-standard \
-            CMAKE_CROSS_INSTALL_PREFIX=build-switch-ipv4-standard/install \
-            SWITCH_TEST_BUILD_DIR=build-switch-tests-ipv4-standard \
-            SWITCH_INET=ON SWITCH_INET6=OFF SWITCH_INVARIANTS=OFF \
-            SWITCH_TEST_LABEL=smoke sh .github/scripts/build-devkitpro.sh
-
           export DEVKITPRO=/opt/devkitpro
           SWITCH_CFLAGS="-Wno-pedantic -D__SWITCH__ -D_DEFAULT_SOURCE=1 -I$DEVKITPRO/libnx/include -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE"
           build_cmake_switch() {
@@ -440,23 +428,16 @@ jobs:
           build_cmake_switch build-switch-cmake-ipv4-invariants "$PWD/build-switch-cmake-tests-ipv4-invariants" ON all
           build_cmake_switch build-switch-cmake-ipv4-standard "$PWD/build-switch-cmake-tests-ipv4-standard" OFF smoke
 
-          diff -u build-switch-tests-ipv4-invariants/manifest.tsv build-switch-cmake-tests-ipv4-invariants/manifest.tsv
-          diff -u build-switch-tests-ipv4-standard/manifest.tsv build-switch-cmake-tests-ipv4-standard/manifest.tsv
-
-          total=$(( $(wc -l < build-switch-tests-ipv4-invariants/manifest.tsv) + $(wc -l < build-switch-tests-ipv4-standard/manifest.tsv) ))
+          total=$(( $(wc -l < build-switch-cmake-tests-ipv4-invariants/manifest.tsv) + $(wc -l < build-switch-cmake-tests-ipv4-standard/manifest.tsv) ))
           if [ "$total" -ne 35 ]; then
-            echo "::error::Expected 35 Switch CTest applications, built $total"
+            echo "::error::Expected 35 CTest applications, built $total"
             exit 1
           fi
-      - name: Upload Switch test applications
+      - name: Upload CTest applications
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: switch-test-applications
+          name: devkitpro-test-applications
           path: |
-            build-switch-tests-ipv4-invariants/apps/*.nro
-            build-switch-tests-ipv4-invariants/manifest.tsv
-            build-switch-tests-ipv4-standard/apps/*.nro
-            build-switch-tests-ipv4-standard/manifest.tsv
             build-switch-cmake-tests-ipv4-invariants/apps/*.nro
             build-switch-cmake-tests-ipv4-invariants/manifest.tsv
             build-switch-cmake-tests-ipv4-standard/apps/*.nro
@@ -465,7 +446,7 @@ jobs:
           retention-days: 1
 
   devkitpro-test:
-    name: devkitPro - execute Switch CTest applications
+    name: devkitPro - execute CTest applications
     needs: devkitpro-build
     runs-on: ubuntu-24.04-arm
     container:
@@ -478,10 +459,10 @@ jobs:
           repository: ctj01/switch2pc
           ref: d6233d0504bbb40efac4c872eae0068faca44c85
           path: switch2pc
-      - name: Download Switch test applications
+      - name: Download CTest applications
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: switch-test-applications
+          name: devkitpro-test-applications
       - name: Build switch2pc once
         shell: bash
         working-directory: switch2pc
@@ -489,7 +470,7 @@ jobs:
           set -euo pipefail
           scripts/setup_arm64_native.sh
           S2PC_NO_TESTS=1 scripts/build.sh
-      - name: Run Switch CTest applications
+      - name: Run CTest applications
         shell: bash
         run: |
           set -euo pipefail
@@ -520,7 +501,7 @@ jobs:
           run_manifest ipv4-invariants build-switch-cmake-tests-ipv4-invariants/manifest.tsv build-switch-cmake-tests-ipv4-invariants/apps
           run_manifest ipv4-standard build-switch-cmake-tests-ipv4-standard/manifest.tsv build-switch-cmake-tests-ipv4-standard/apps
           if [ "$total" -ne 35 ]; then
-            echo "::error::Expected 35 Switch CTest invocations, ran $total"
+            echo "::error::Expected 35 CTest invocations, ran $total"
             exit 1
           fi
           printf '\n%s%% tests passed, %d tests failed out of %d\n' "$((passed * 100 / total))" "$failed" "$total"
