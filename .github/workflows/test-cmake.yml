@@ -71,7 +71,7 @@ jobs:
         with:
           parameters: .github/parameters/macports-build.yml
       - name: Install universal prebuilt CMake
-        run: sh .github/scripts/install-cmake-macos.sh
+        run: bash .github/scripts/install-cmake-macos.sh
       - name: Build and test Debug feature matrix
         run: TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test gmake
       - name: Build and test RelWithDebInfo CTest matrix
