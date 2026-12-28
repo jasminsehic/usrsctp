@@ -36,6 +36,7 @@ The CI work is part of release readiness, not a separate exercise in workflow ti
 - **Independent quality gates should fail independently.** ABI, static analysis and fuzzing should not be silently suppressed by an unrelated build/test failure.
 - **Do not overstate coverage.** Report skipped, unsupported, build-only and test-executed configurations distinctly.
 - **Keep this register current.** Each task needs status, evidence and an explicit DoD. Record decisions and rationale here when they change.
+- **Approval before adding workflow YAML files.** Before creating any additional `.yml` or `.yaml` workflow files under `.github/workflows/` (or otherwise expanding the workflow-file count), ask Jasmin for explicit approval. Do not add another workflow file until that approval is given; first consider whether the change belongs in an existing workflow.
 
 ## 3. Current-state baseline and findings
 
@@ -197,8 +198,7 @@ A successful Ubuntu full-feature Debug CMake matrix job in run 51777187909 execu
 #### Program and executable classification
 
 | Classification | Programs / tests | Actual CI treatment |
-|---|---|---|
-| Local smoke | ekr_loop, ekr_loop_upcall | CTest smoke on POSIX and Windows CMake; directly invoked by NMake. Also included in the Switch CTest-derived manifest. |
+|---|---|---|| Local smoke | ekr_loop, ekr_loop_upcall | CTest smoke on POSIX and Windows CMake; directly invoked by NMake. Also included in the Switch CTest-derived manifest. |
 | SCTP communication clients | st_client, http_client, http_client_upcall | Built as ordinary program targets. Invoked only by the opt-in FreeBSD remote-lab job; not part of normal always-on smoke coverage. Their server-side counterparts and the exact historical service implementation need to be resolved; see Section 3.8. |
 | CTest address/API test | test_getaddrs | Registered by CMake on POSIX when IPv4 is enabled; registered in Autotools and Meson. Current CI does not invoke make check or meson test, so those registrations do not imply execution there. |
 | CTest regression | The 25 labelled cases and three unlabelled cases listed above | Built and registered only on POSIX CMake configurations; all 28 are executed by unfiltered POSIX CTest, but only 25 are executed by the helper's -L regression command. |
@@ -397,8 +397,7 @@ The separation is by responsibility, not by operating system alone. Platform-spe
 | `.github/workflows/build-meson.yml` | Meson compatibility and its existing smoke suite | Meson runs on Ubuntu and Debian Forky, matching the fork base branch. It configures/compiles and runs the two-test `smoke` suite. Upstream `sctplab/usrsctp:master` does not currently have a Meson workflow. |
 | `.github/workflows/test-cmake.yml` | Native CTest smoke/regression testing | Builds binaries in the same job that runs them. Smoke runs across the six feature configurations; the regression label runs in the canonical full-feature configuration. Preserves MSVC, NMake and MinGW paths. Switch remains in `build-with-cmake.yml`. |
 | `.github/workflows/test-integration.yml` | Local and optional external SCTP integration testing | Runs the local server/client harness across supported native CMake platforms and Windows MSVC/MinGW. Retains the external lab job as a separately gated, non-local test. |
-| `.github/workflows/abi-check.yml` | ABI compatibility | Uses libabigail `abidiff` against the fixed 0.9.5.0 baseline, public installed headers and reviewed internal-symbol suppressions. This intentionally replaces the base branch's `abi-dumper`/`abi-compliance-checker` HTML report. |
-| `.github/workflows/cppcheck.yml` | Cppcheck static analysis | Runs the six OS/architecture data models listed in Section 3.11. The `unix64` model retains the original compile-database scan; the additional models are direct source scans. A project suppression file is used only for reviewed analyzer limitations in the additional models. These are analysis models, not cross-compiled builds. |
+| `.github/workflows/abi-check.yml` | ABI compatibility | Uses libabigail `abidiff` against the fixed 0.9.5.0 baseline, public installed headers and reviewed internal-symbol suppressions. This intentionally replaces the base branch's `abi-dumper`/`abi-compliance-checker` HTML report. || `.github/workflows/cppcheck.yml` | Cppcheck static analysis | Runs the six OS/architecture data models listed in Section 3.11. The `unix64` model retains the original compile-database scan; the additional models are direct source scans. A project suppression file is used only for reviewed analyzer limitations in the additional models. These are analysis models, not cross-compiled builds. |
 | `.github/workflows/scan-build.yml` | Clang static analysis | Runs scan-build with compiler interception established during CMake configuration and build; uploads logs/reports. |
 | `.github/workflows/cifuzz.yml` | Fuzzing quality gate | Retains the five existing OSS-Fuzz/CIFuzz/ASan/TSan jobs. |
 
@@ -597,8 +596,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 
 **Why:** These are distinct build environments with different compatibility and runtime constraints. A passing MinGW regression run does not prove MSVC or NMake ran the same suite.
 
-**Definition of done**
-- [ ] MinGW test discovery and execution are inventoried, with a documented path to the broad regression suite (target approximately 43 tests where supported).
+**Definition of done**- [ ] MinGW test discovery and execution are inventoried, with a documented path to the broad regression suite (target approximately 43 tests where supported).
 - [ ] Required Windows compatibility headers/helpers are reviewed for correct ownership and reuse; do not move code into `platform_helpers.h` merely for superficial consolidation.
 - [ ] MSVC's current two-test smoke scope is explicit and either retained with rationale or expanded based on demonstrated compatibility.
 - [ ] NMake build and its two smoke tests are separately reported.
@@ -797,8 +795,7 @@ Update this section as work lands. Prefer commit and workflow-run links over pro
 | 2026-12-27 | Completed Task 1 live inventory and evidence reconciliation | [PR #782](https://github.com/sctplab/usrsctp/pull/782), head de062d2; [Cross-platform CI run 51777187909](https://github.com/sctplab/usrsctp/actions/runs/51777187909); [ABI run 51777187847](https://github.com/sctplab/usrsctp/actions/runs/51777187847); [CIFuzz run 51777187865](https://github.com/sctplab/usrsctp/actions/runs/51777187865) | Corrected CTest count/labels, Windows and Meson execution claims, Switch result, QNX/remote-lab gates, static analysis/ABI/fuzz evidence and historical Buildbot mapping. Task 1 marked Done; Task 2 remains Not started. |
 | 2026-12-28 | Restored base-branch smoke coverage and corrected workflow ownership | Branch-head workflow files and run 52142661596 | NMake x86/x64 smoke targets remain; Meson smoke is restored on Ubuntu/Debian; Switch remains in build-with-cmake; QNX hard-disable removed; remote lab moved to test-integration; obsolete combined helper deleted. |
 | 2026-12-28 | Expanded Cppcheck and corrected scan-build invocation | Cppcheck run 52142661732; scan-build run 52142661526 | Six Cppcheck platform models added. The first direct-model run exposed missing system defines/headers and Cppcheck 2.13 parser errors. The unix64 command was restored to the base workflow's exact compile-database flags; the additional models now include queue/time headers, a timercmp compatibility header and narrow suppressions for verified switch-default, localtime_s and internalAstError false positives. The latest branch-head run must verify the corrected matrix. The earlier scan-build result had no reports; corrected run 52144322580 intercepted compilation and produced 14 findings. The gate is implemented but not clean until findings are triaged. |
-| 2026-12-28 | Added local SCTP integration peer, process runner and multi-platform workflow | [Integration workflow run 52142661637](https://github.com/jasminsehic/usrsctp/actions/runs/52142661637) | Ubuntu and Debian local integration tests passed (1/1 CTest each, five scenarios per test). Other platform jobs were in progress; opt-in external lab skipped. |
-| 2026-12-28 | Enabled QNX CTest job and marked Switch builds explicitly | [CMake workflow run 52142661596](https://github.com/jasminsehic/usrsctp/actions/runs/52142661596) | QNX is no longer guarded by `if: false`; actual execution still depends on QNX secrets and `ACCEPT_QNX_LICENSE=true`. Switch helper passes `SCTP_SWITCH=ON` so process-based integration targets are excluded. |
+| 2026-12-28 | Added local SCTP integration peer, process runner and multi-platform workflow | [Integration workflow run 52142661637](https://github.com/jasminsehic/usrsctp/actions/runs/52142661637) | Ubuntu and Debian local integration tests passed (1/1 CTest each, five scenarios per test). Other platform jobs were in progress; opt-in external lab skipped. || 2026-12-28 | Enabled QNX CTest job and marked Switch builds explicitly | [CMake workflow run 52142661596](https://github.com/jasminsehic/usrsctp/actions/runs/52142661596) | QNX is no longer guarded by `if: false`; actual execution still depends on QNX secrets and `ACCEPT_QNX_LICENSE=true`. Switch helper passes `SCTP_SWITCH=ON` so process-based integration targets are excluded. |
 | 2026-12-28 | Recorded prior completed workflow evidence and current verification gaps | [CMake build run 52127703846](https://github.com/jasminsehic/usrsctp/actions/runs/52127703846); [CTest run 52127703821](https://github.com/jasminsehic/usrsctp/actions/runs/52127703821); [Autotools run 52127703520](https://github.com/jasminsehic/usrsctp/actions/runs/52127703520); [Meson run 52127703513](https://github.com/jasminsehic/usrsctp/actions/runs/52127703513); [ABI run 52127703579](https://github.com/jasminsehic/usrsctp/actions/runs/52127703579); [CIFuzz run 52127703498](https://github.com/jasminsehic/usrsctp/actions/runs/52127703498) | CMake build/test and Autotools runs had cancellations (not build failures) and are not green; Meson 2/2 jobs and ABI passed; CIFuzz 5/5 passed. |
 
 | 2026-12-28 | Consolidated the implementation-branch register into the canonical register branch | [canonical register update](https://github.com/jasminsehic/usrsctp/commit/de1ccabcbe8be6148c218d6c36fb0f2bbb49a4ba); [implementation-branch register removal](https://github.com/jasminsehic/usrsctp/commit/329b11fa171702cbb92ffdaba70f669981516aae) | The duplicate `CI-REGISTER.md` was removed from `ci/separate-build-test-workflows`; this `ci-register` branch is the sole register location. |
@@ -998,7 +995,6 @@ CIFuzz was retained and expanded with additional fuzz and sanitizer checks. Wind
 These scripts are not intrinsically required by CMake. The first two could be inlined into workflow YAML, but their repeated logic is clearer and more consistent when shared. The Switch script performs platform-specific work that cannot be expressed by ordinary CMake build/test commands alone.
 
 ### Static-analysis triage
-
 Clang scan-build findings from run `52192107291` were reviewed against the source at the same branch head:
 
 - `user_mbuf.c:226` (`m_free`): **false positive, high confidence**. The function saves `m->m_next` into local `n` before freeing `m`, then returns the saved pointer. This is the conventional mbuf free-and-advance contract; it does not dereference the freed object.
@@ -1197,7 +1193,6 @@ No workflow or shell helper now explicitly enables or consumes CMake's compile_c
 - .github/workflows/cppcheck.yml (the compile-database approach was replaced entirely).
 
 Cppcheck now performs direct source analysis for all six models. The Windows models install MinGW-w64 only when needed, extract predefined macros using the selected compiler, obtain its real system include search paths using -E -v, and pass those to Cppcheck with the matching win32A, win32W, or win64 data model. No CMake cross-configuration or compilation database is involved. The first validation run is still required; this is a workflow design change, not yet evidence that all Windows parser errors are resolved.
-
 The main CMake matrix retains the CMake install target for all 96 configurations. The other platform-specific CMake jobs retain their existing build-only role unless explicitly configured otherwise.
 
 #### Pull-request trigger behaviour for upstream PR #782
@@ -1397,8 +1392,7 @@ Implementation on `ci/separate-build-test-workflows`:
 
 Clang scan-build changes:
 
-- In `sctp_indata.c`, capture the next reset-list entry with `TAILQ_NEXT` before removing/freeing the current entry, then compare pending-reply TSNs against the saved next entry. This avoids using the current list pointer after it has been freed.
-- In `sctp_output.c`, added a temporary-route cleanup helper and release locally owned IPv4/IPv6 routes on early exits after route selection (source-selection failure, disabled UDP encapsulation port, IPv6 scope-recovery failure, and output-header allocation failure). Cleanup is guarded by `net == NULL`; persistent `net->ro` routes are not freed.
+- In `sctp_indata.c`, capture the next reset-list entry with `TAILQ_NEXT` before removing/freeing the current entry, then compare pending-reply TSNs against the saved next entry. This avoids using the current list pointer after it has been freed.- In `sctp_output.c`, added a temporary-route cleanup helper and release locally owned IPv4/IPv6 routes on early exits after route selection (source-selection failure, disabled UDP encapsulation port, IPv6 scope-recovery failure, and output-header allocation failure). Cleanup is guarded by `net == NULL`; persistent `net->ro` routes are not freed.
 - The analyzer gate remains `scan-build --status-bugs`; no blanket Clang suppressions were added.
 
 Validation:
