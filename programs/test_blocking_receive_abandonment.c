@@ -141,16 +141,18 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 	struct endpoint *to = from->peer;
 	struct packet *packet;
 	int drop = 0;
+	int has_forward_tsn = 0;
+	int has_data = 0;
 
 	(void)tos;
 	(void)set_df;
 	if ((to == NULL) || (length > MAX_PACKET_SIZE)) {
+		tracef("conn_output invalid destination=%p len=%zu", (void *)to, length);
 		return (EINVAL);
 	}
 	if (from == &a) {
-		int has_forward_tsn = packet_has_chunk(buf, length, 192);
-		int has_data = packet_has_chunk(buf, length, 0);
-
+		has_forward_tsn = packet_has_chunk(buf, length, 192);
+		has_data = packet_has_chunk(buf, length, 0);
 		pthread_mutex_lock(&mutex);
 		if (filter_data && has_data && !allow_message_b && !has_forward_tsn) {
 			if (!first_data_delivered) {
@@ -165,7 +167,6 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 			pthread_cond_broadcast(&cond);
 		}
 		pthread_mutex_unlock(&mutex);
-	}
 		tracef("conn_output A->B len=%zu DATA=%d FORWARD-TSN=%d drop=%d",
 		       length, has_data, has_forward_tsn, drop);
 	} else {
@@ -189,7 +190,6 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 	pthread_mutex_unlock(&to->mutex);
 	return (0);
 }
-
 static int
 pop_packet(struct endpoint *ep, struct packet *packet)
 {
