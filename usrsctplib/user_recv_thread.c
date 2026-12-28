@@ -440,6 +440,13 @@ recv_function_raw(void *arg)
 		src.sin_addr = iphdr->ip_src;
 		src.sin_port = sh->src_port;
 
+		{
+			char destination[INET_ADDRSTRLEN];
+			if (inet_ntop(AF_INET, &dst.sin_addr, destination, sizeof(destination)) == NULL)
+				strcpy(destination, "<unknown>");
+			SCTP_INTEGRATION_LOG("IPv4 UDP destination metadata family=%d address=%s",
+			                     dst.sin_family, destination);
+		}
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN_MULTICAST(ntohl(dst.sin_addr.s_addr))) {
 			m_freem(recvmbuf[0]);
@@ -630,6 +637,13 @@ recv_function_raw6(void *arg)
 			}
 		}
 
+		{
+			char destination[INET6_ADDRSTRLEN];
+			if (inet_ntop(AF_INET6, &dst.sin6_addr, destination, sizeof(destination)) == NULL)
+				strcpy(destination, "<unknown>");
+			SCTP_INTEGRATION_LOG("IPv6 UDP destination metadata family=%d address=%s",
+			                     dst.sin6_family, destination);
+		}
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN6_IS_ADDR_MULTICAST(&dst.sin6_addr)) {
 			m_freem(recvmbuf6[0]);
