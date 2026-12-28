@@ -1363,7 +1363,7 @@ Implementation commits on `ci/separate-build-test-workflows`:
 - `dd10b8bb41741c4af3a4158e6ddaf2b9ed50536d` — expose UDP receive-socket setup failures before debug initialisation.
 - `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7` — log destination ancillary metadata.
 
-The final commit triggered PR validation: [SCTP integration tests run 52216544446](https://github.com/jasminsehic/usrsctp/actions/runs/52216544446). At the time of this register update, the run was queued; no GNU Hurd diagnostic result is yet available.
+The diagnostic work was extended after the initial PR validation event to add explicit UDP receive-thread creation failure messages. Final implementation head: `85cae4f79a952768b3da6c17f1976238c065a4e6`. The earlier validation run [52216544446](https://github.com/jasminsehic/usrsctp/actions/runs/52216544446) targeted the immediately preceding commit `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7` and is superseded; wait for a run against the final head before interpreting results.
 
 The diagnostics are intended to distinguish:
 1. UDP receive-socket initialisation failure (socket, packet-info option, timeout, bind or thread creation);
