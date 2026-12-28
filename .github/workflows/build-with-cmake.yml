@@ -358,7 +358,12 @@ jobs:
 
     - name: Install universal prebuilt CMake (macOS)
       if: ${{ runner.os == 'macOS' }}
-      run: bash .github/scripts/install-cmake-macos.sh
+      run: |
+        curl -fsSL https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz -o "$RUNNER_TEMP/cmake.tar.gz"
+        tar -xzf "$RUNNER_TEMP/cmake.tar.gz" -C "$RUNNER_TEMP"
+        cmake_bin="$(find "$RUNNER_TEMP" -type d -path '*/CMake.app/Contents/bin' -print -quit)"
+        test -n "$cmake_bin"
+        echo "$cmake_bin" >> "$GITHUB_PATH"
 
     - name: Verify Ninja (macOS)
       if: ${{ runner.os == 'macOS' }}
