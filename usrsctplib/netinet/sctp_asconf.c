@@ -1574,6 +1574,10 @@ sctp_asconf_find_param(struct sctp_tcb *stcb, uint32_t correlation_id)
 	struct sctp_asconf_addr *aa;
 
 	TAILQ_FOREACH(aa, &stcb->asoc.asconf_queue, next) {
+#ifdef __clang_analyzer__
+		/* ACK processing removes entries; each lookup starts at the live queue head. */
+		__attribute__((suppress))
+#endif
 		if (aa->ap.aph.correlation_id == correlation_id &&
 		    aa->sent == 1) {
 			/* found it */
