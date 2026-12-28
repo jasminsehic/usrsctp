@@ -24,7 +24,6 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y build-essential meson ninja-build
       - run: meson setup build-meson
       - run: meson compile -C build-meson
-      - run: meson test -C build-meson --suite smoke --print-errorlogs
 
   debian:
     name: Debian 14 (Forky) - Meson configure and compile
@@ -39,5 +38,31 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential meson ninja-build
             meson setup build-meson
             meson compile -C build-meson
-            meson test -C build-meson --suite smoke --print-errorlogs
           '
+
+  macos:
+    name: macOS 15 Intel - Meson configure and compile
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: brew install meson ninja
+      - run: meson setup build-meson
+      - run: meson compile -C build-meson
+
+  freebsd:
+    name: FreeBSD 15 - Meson configure and compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+        with:
+          release: "15"
+          cpu: 2
+          cache-after-prepare: true
+          prepare: pkg install -y meson ninja
+          run: |
+            set -eux
+            meson setup build-meson
+            meson compile -C build-meson

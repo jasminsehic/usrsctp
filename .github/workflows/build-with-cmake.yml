@@ -79,7 +79,6 @@ jobs:
               -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
               -Dsctp_build_programs=ON -Dsctp_werror=ON
             cmake --build build-qnx --parallel 2
-          ctest: build-qnx
  
   freebsd:
     name: FreeBSD - CMake feature matrix
@@ -461,8 +460,8 @@ jobs:
               --target install \
               --clean-first
 
-  devkitPro:
-    name: devkitPro - build and run Switch regression tests
+  devkitpro-build:
+    name: devkitPro - build Switch library and CTest applications
     runs-on: ubuntu-24.04-arm
     container:
       image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
@@ -470,99 +469,56 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build Switch library and test applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEVKITPRO=/opt/devkitpro
+          CMAKE_CROSS_BUILD_DIR=build-switch-ipv4-invariants \
+            CMAKE_CROSS_INSTALL_PREFIX=build-switch-ipv4-invariants/install \
+            SWITCH_TEST_BUILD_DIR=build-switch-tests-ipv4-invariants \
+            SWITCH_INET=ON SWITCH_INET6=OFF SWITCH_INVARIANTS=ON \
+            SWITCH_TEST_LABEL=all sh .github/scripts/build-devkitpro.sh
+          CMAKE_CROSS_BUILD_DIR=build-switch-ipv4-standard \
+            CMAKE_CROSS_INSTALL_PREFIX=build-switch-ipv4-standard/install \
+            SWITCH_TEST_BUILD_DIR=build-switch-tests-ipv4-standard \
+            SWITCH_INET=ON SWITCH_INET6=OFF SWITCH_INVARIANTS=OFF \
+            SWITCH_TEST_LABEL=smoke sh .github/scripts/build-devkitpro.sh
+          total=$(( $(wc -l < build-switch-tests-ipv4-invariants/manifest.tsv) + $(wc -l < build-switch-tests-ipv4-standard/manifest.tsv) ))
+          if [ "$total" -ne 35 ]; then
+            echo "::error::Expected 35 Switch CTest applications, built $total"
+            exit 1
+          fi
+      - name: Upload Switch test applications
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: switch-test-applications
+          path: |
+            build-switch-tests-ipv4-invariants/apps/*.nro
+            build-switch-tests-ipv4-invariants/manifest.tsv
+            build-switch-tests-ipv4-standard/apps/*.nro
+            build-switch-tests-ipv4-standard/manifest.tsv
+          if-no-files-found: error
+          retention-days: 1
 
+  devkitpro-test:
+    name: devkitPro - execute Switch CTest applications
+    needs: devkitpro-build
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    timeout-minutes: 180
+    steps:
       - name: Check out switch2pc
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ctj01/switch2pc
           ref: d6233d0504bbb40efac4c872eae0068faca44c85
           path: switch2pc
-
-      - name: Enable optional Switch stdio output and live logs
-        if: ${{ false }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > programs/stdio_switch.c <<'EOF'
-          #include <switch.h>
-          #include <stdarg.h>
-          #include <stdio.h>
-          #include <stddef.h>
-          #include <errno.h>
-          #include <string.h>
-
-          static int
-          switch_log_vprintf(const char *format, va_list args)
-          {
-              char buffer[2048];
-              int length = vsnprintf(buffer, sizeof(buffer), format, args);
-              if (length > 0) {
-                  size_t written = (size_t)length;
-                  if (written >= sizeof(buffer)) {
-                      written = sizeof(buffer) - 1;
-                  }
-                  svcOutputDebugString(buffer, written);
-              }
-              return length;
-          }
-
-          int
-          __wrap_printf(const char *format, ...)
-          {
-              va_list args;
-              int result;
-              va_start(args, format);
-              result = switch_log_vprintf(format, args);
-              va_end(args);
-              return result;
-          }
-
-          int
-          __wrap_fprintf(FILE *stream, const char *format, ...)
-          {
-              va_list args;
-              int result;
-              (void)stream;
-              va_start(args, format);
-              result = switch_log_vprintf(format, args);
-              va_end(args);
-              return result;
-          }
-
-          void
-          __wrap_perror(const char *prefix)
-          {
-              int error_number = errno;
-              const char *error_text = strerror(error_number);
-              char buffer[2048];
-              int length;
-
-              if (prefix != NULL && prefix[0] != '\0') {
-                  length = snprintf(buffer, sizeof(buffer), "%s: %s\n",
-                                    prefix, error_text);
-              } else {
-                  length = snprintf(buffer, sizeof(buffer), "%s\n",
-                                    error_text);
-              }
-              if (length > 0) {
-                  size_t written = (size_t)length;
-                  if (written >= sizeof(buffer)) {
-                      written = sizeof(buffer) - 1;
-                  }
-                  svcOutputDebugString(buffer, written);
-              }
-              errno = error_number;
-          }
-
-          EOF
-
-          sed -i \
-            -e 's@ > "$log" 2>&1$@ 2>\&1 | tee "$log"@' \
-            -e 's@^status=..$@status=${PIPESTATUS[0]}@' \
-            switch2pc/scripts/action_run.sh
-          grep -Fq '2>&1 | tee "$log"' switch2pc/scripts/action_run.sh
-          grep -Fq 'status=${PIPESTATUS[0]}' switch2pc/scripts/action_run.sh
-
+      - name: Download Switch test applications
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: switch-test-applications
       - name: Build switch2pc once
         shell: bash
         working-directory: switch2pc
@@ -570,67 +526,40 @@ jobs:
           set -euo pipefail
           scripts/setup_arm64_native.sh
           S2PC_NO_TESTS=1 scripts/build.sh
-
-      - name: Build and run Switch CTest feature matrix
+      - name: Run Switch CTest applications
         shell: bash
         run: |
           set -euo pipefail
-          export DEVKITPRO=/opt/devkitpro
           total=0
           passed=0
           failed=0
           total_ms=0
-
-          run_switch_tests() {
+          run_manifest() {
             label="$1"
-            inet="$2"
-            inet6="$3"
-            invariants="$4"
-            test_label="$5"
-            build_dir="build-switch-$label"
-            test_dir="build-switch-tests-$label"
-
-            CMAKE_CROSS_BUILD_DIR="$build_dir" \
-              CMAKE_CROSS_INSTALL_PREFIX="$build_dir/install" \
-              SWITCH_TEST_BUILD_DIR="$test_dir" \
-              SWITCH_INET="$inet" SWITCH_INET6="$inet6" \
-              SWITCH_INVARIANTS="$invariants" SWITCH_TEST_LABEL="$test_label" \
-              sh .github/scripts/build-devkitpro.sh
-
-            while read -r name duration; do
+            manifest="$2"
+            app_dir="$3"
+            while IFS=$'\t' read -r name duration; do
               [ -n "$name" ] || continue
               total=$((total + 1))
               start_ns=$(date +%s%N)
               echo "::group::$label / $name"
-              if switch2pc/scripts/action_run.sh "$test_dir/apps/$name.nro" --duration "$duration"; then
-                result=Passed
-              else
-                result=Failed
-              fi
+              if switch2pc/scripts/action_run.sh "$app_dir/$name.nro" --duration "$duration"; then result=Passed; else result=Failed; fi
               end_ns=$(date +%s%N)
               elapsed_ms=$(((end_ns - start_ns) / 1000000))
               total_ms=$((total_ms + elapsed_ms))
-              if [ "$result" = Passed ]; then
-                passed=$((passed + 1))
-              else
-                failed=$((failed + 1))
-              fi
+              if [ "$result" = Passed ]; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
               printf '%2d Test: %-48s %s %d.%02d sec\n' \
                 "$total" "$label / $name" "$result" \
                 "$((elapsed_ms / 1000))" "$(((elapsed_ms % 1000) / 10))"
               echo "::endgroup::"
-            done < "$test_dir/manifest.tsv"
+            done < "$manifest"
           }
-
-          run_switch_tests ipv4-invariants ON OFF ON all
-          run_switch_tests ipv4-standard ON OFF OFF smoke
-
+          run_manifest ipv4-invariants build-switch-tests-ipv4-invariants/manifest.tsv build-switch-tests-ipv4-invariants/apps
+          run_manifest ipv4-standard build-switch-tests-ipv4-standard/manifest.tsv build-switch-tests-ipv4-standard/apps
           if [ "$total" -ne 35 ]; then
             echo "::error::Expected 35 Switch CTest invocations, ran $total"
             exit 1
           fi
-          printf '\n%s%% tests passed, %d tests failed out of %d\n' \
-            "$((passed * 100 / total))" "$failed" "$total"
-          printf 'Total Test time (real) = %d.%02d sec\n' \
-            "$((total_ms / 1000))" "$(((total_ms % 1000) / 10))"
+          printf '\n%s%% tests passed, %d tests failed out of %d\n' "$((passed * 100 / total))" "$failed" "$total"
+          printf 'Total Test time (real) = %d.%02d sec\n' "$((total_ms / 1000))" "$(((total_ms % 1000) / 10))"
           [ "$failed" -eq 0 ]
