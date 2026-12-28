@@ -71,6 +71,17 @@
 #endif
 #endif
 
+#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
+#include <stdio.h>
+#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) \
+	fprintf(stderr, "SCTP_FREE_ASSOC event=%s inp=%p stcb=%p socket=%p state=0x%x refcnt=%u inp_flags=0x%08x from=%d\n", \
+	        (event), (void *)(inp), (void *)(stcb), (void *)(stcb)->sctp_socket, \
+	        (unsigned int)(stcb)->asoc.state, (unsigned int)(stcb)->asoc.refcnt, \
+	        (unsigned int)(inp)->sctp_flags, from_location)
+#else
+#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) ((void)0)
+#endif
+
 #if !defined(__FreeBSD__) || defined(__Userspace__)
 struct sctp_base_info system_base_info;
 
@@ -5324,17 +5335,6 @@ sctp_clean_up_stream(struct sctp_tcb *stcb, struct sctp_readhead *rh)
  * it unlocks it. It will return NON-zero if it either destroyed the
  * association OR the association is already destroyed.
  */
-#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
-#include <stdio.h>
-#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) \
-	fprintf(stderr, "SCTP_FREE_ASSOC event=%s inp=%p stcb=%p socket=%p state=0x%x refcnt=%u inp_flags=0x%08x from=%d\n", \
-	        (event), (void *)(inp), (void *)(stcb), (void *)(stcb)->sctp_socket, \
-	        (unsigned int)(stcb)->asoc.state, (unsigned int)(stcb)->asoc.refcnt, \
-	        (unsigned int)(inp)->sctp_flags, from_location)
-#else
-#define SCTP_FREE_ASSOC_TRACE(event, inp, stcb) ((void)0)
-#endif
-
 int
 sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfree, int from_location)
 {
@@ -5404,6 +5404,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		if (stcb->asoc.refcnt) {
 			/* nope, reader or writer in the way */
 			sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
 			/* no asoc destroyed */
 			SCTP_TCB_UNLOCK(stcb);
 #ifdef SCTP_LOG_CLOSING
@@ -5458,6 +5459,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 		    (inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE)) {
 			SCTP_CLEAR_SUBSTATE(stcb, SCTP_STATE_IN_ACCEPT_QUEUE);
 			sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
+			SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
 		}
 		if ((inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_ALLGONE) ||
 		    (inp->sctp_flags & SCTP_PCB_FLAGS_SOCKET_GONE))
@@ -5549,6 +5551,7 @@ sctp_free_assoc(struct sctp_inpcb *inp, struct sctp_tcb *stcb, int from_inpcbfre
 	if (stcb->asoc.refcnt) {
 		SCTP_CLEAR_SUBSTATE(stcb, SCTP_STATE_IN_ACCEPT_QUEUE);
 		sctp_timer_start(SCTP_TIMER_TYPE_ASOCKILL, inp, stcb, NULL);
+		SCTP_FREE_ASSOC_TRACE("asockill-timer-started", inp, stcb);
 		if (from_inpcbfree == SCTP_NORMAL_PROC) {
 			SCTP_INP_INFO_WUNLOCK();
 			SCTP_INP_WUNLOCK(inp);
