@@ -899,3 +899,18 @@ Cppcheck run `52192107296` is using Ubuntu 24.04's packaged Cppcheck `2.13.0-2ub
 - `sctp_timer.c:544:34`: internal AST error, `now` has no parent.
 - `http_client_upcall.c:135` and `tsctp_upcall.c:266,275`: `%zd` argument type reported as signed int rather than `ssize_t`.
 - `test_reset_unordered.c:241`: `%c` argument type reported as `__END_DECLS`, strongly suggesting Linux host-header contamination in the Windows model.
+
+
+### Follow-up run status (2026-12-28, run 521921...)
+
+- The Switch build job completed successfully: 35 NRO applications were generated across the invariants and standard configurations. The dependent Switch test job was queued at the last check; execution of all 35 apps is not yet confirmed.
+- Meson passed on Ubuntu 24.04, Debian Forky and FreeBSD 15. The new macOS 15 Intel job was still queued.
+- ABI check passed.
+- The new QNX build-only job and QNX CTest job were still queued. The QNX CTest move is therefore not yet validated.
+- CMake tests and integration jobs were still running/queued. Do not infer success from job creation.
+- Cppcheck win32W reproduced the three AST errors and three Windows-model format diagnostics using Ubuntu's Cppcheck 2.13.0 package. Other matrix models were pending at the last check.
+- Clang scan-build reproduced the same 16 warnings and failed at the `--status-bugs` gate.
+
+### Buildbot provenance clarification
+
+The upstream README historically linked to the public Buildbot console at `http://buildbot.nplab.de:18010/#/console`. Together with PR #305 and the historical commits above, this confirms the old Buildbot service and its testing activity existed. It still does not identify the private IPv4/IPv6 lab endpoints now used as defaults in the fork's opt-in workflow.
