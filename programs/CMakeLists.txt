@@ -35,6 +35,19 @@
 
 include(CheckIncludeFile)
 
+include(CMakeParseArguments)
+
+# Preserve each test's command as CMake metadata for platform-specific runners.
+function(sctp_add_test)
+	cmake_parse_arguments(SCTP_TEST "" "NAME" "COMMAND" ${ARGN})
+	if (NOT SCTP_TEST_NAME OR NOT SCTP_TEST_COMMAND)
+		message(FATAL_ERROR "sctp_add_test requires NAME and COMMAND")
+	endif ()
+	add_test(NAME ${SCTP_TEST_NAME} COMMAND ${SCTP_TEST_COMMAND})
+	set_property(GLOBAL APPEND PROPERTY SCTP_REGISTERED_TESTS "${SCTP_TEST_NAME}")
+	set_property(GLOBAL PROPERTY "SCTP_TEST_COMMAND_${SCTP_TEST_NAME}" "${SCTP_TEST_COMMAND}")
+endfunction ()
+
 
 #################################################
 # CHECK INCLUDES
@@ -176,34 +189,34 @@ if (NOT WIN32 OR MINGW)
 endif ()
 
 if (sctp_inet)
-	add_test(NAME test_getaddrs COMMAND test_getaddrs)
+	sctp_add_test(NAME test_getaddrs COMMAND test_getaddrs)
 	set_tests_properties(test_getaddrs PROPERTIES LABELS "regression" TIMEOUT 60)
 endif ()
 
 # Library lifecycle and timer/address-management tests.
-add_test(NAME test_libmgmt COMMAND test_libmgmt)
-add_test(NAME test_timer COMMAND test_timer)
+sctp_add_test(NAME test_libmgmt COMMAND test_libmgmt)
+sctp_add_test(NAME test_timer COMMAND test_timer)
 set_tests_properties(test_libmgmt PROPERTIES LABELS "regression" TIMEOUT 300)
 set_tests_properties(test_timer PROPERTIES LABELS "regression" TIMEOUT 60)
 
 # Keep the CMake test suite as the canonical regression-test runner.
-add_test(NAME test_ekr_loop COMMAND ekr_loop)
-add_test(NAME test_ekr_loop_upcall COMMAND ekr_loop_upcall)
+sctp_add_test(NAME test_ekr_loop COMMAND ekr_loop)
+sctp_add_test(NAME test_ekr_loop_upcall COMMAND ekr_loop_upcall)
 set_tests_properties(test_ekr_loop test_ekr_loop_upcall
 	PROPERTIES LABELS "smoke" TIMEOUT 300)
 
 # Portable AF_CONN regressions run on Windows and POSIX.
-add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
-add_test(NAME test_reset_multiple COMMAND test_reset_multiple)
-add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
-add_test(NAME test_unaccepted_callback COMMAND test_unaccepted_callback)
+sctp_add_test(NAME test_reset_unordered COMMAND test_reset_unordered)
+sctp_add_test(NAME test_reset_multiple COMMAND test_reset_multiple)
+sctp_add_test(NAME test_sync_conninput_reentrancy COMMAND test_sync_conninput_reentrancy)
+sctp_add_test(NAME test_unaccepted_callback COMMAND test_unaccepted_callback)
 
 foreach(mode getsockopt get_events assoc_down)
-	add_test(NAME test_callback_reentrancy_${mode}
+	sctp_add_test(NAME test_callback_reentrancy_${mode}
 		COMMAND test_callback_reentrancy ${mode})
 endforeach ()
 
-add_test(NAME test_reset_multiple_thresholds COMMAND test_reset_multiple thresholds)
+sctp_add_test(NAME test_reset_multiple_thresholds COMMAND test_reset_multiple thresholds)
 set_tests_properties(test_reset_unordered test_reset_multiple test_reset_multiple_thresholds test_unaccepted_callback
 	PROPERTIES LABELS "regression" TIMEOUT 30)
 set_tests_properties(test_sync_conninput_reentrancy
@@ -219,35 +232,35 @@ set_tests_properties(
 if (NOT WIN32 OR MINGW)
 
 	foreach(mode input timer listen)
-		add_test(NAME test_close_race_${mode}
+		sctp_add_test(NAME test_close_race_${mode}
 			COMMAND test_close_race 1000 ${mode})
 	endforeach ()
 
-	add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
-	add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
-	add_test(NAME test_forward_tsn_accounting COMMAND test_forward_tsn_accounting)
-	add_test(NAME test_iforward_tsn_accounting_r1 COMMAND test_forward_tsn_accounting_idata_collision)
-	add_test(NAME test_iforward_tsn_accounting_r2 COMMAND test_forward_tsn_accounting_idata_partial_delivery)
+	sctp_add_test(NAME test_recv_callback_deadlock COMMAND test_recv_callback_deadlock)
+	sctp_add_test(NAME test_forward_tsn_callback_race COMMAND test_forward_tsn_callback_race)
+	sctp_add_test(NAME test_forward_tsn_accounting COMMAND test_forward_tsn_accounting)
+	sctp_add_test(NAME test_iforward_tsn_accounting_r1 COMMAND test_forward_tsn_accounting_idata_collision)
+	sctp_add_test(NAME test_iforward_tsn_accounting_r2 COMMAND test_forward_tsn_accounting_idata_partial_delivery)
 	set_tests_properties(
 		test_forward_tsn_accounting
 		test_iforward_tsn_accounting_r1
 		test_iforward_tsn_accounting_r2
 		PROPERTIES LABELS "regression" TIMEOUT 30)
-	add_test(NAME test_iterator_callback_dispatch COMMAND test_iterator_callback_dispatch)
-	add_test(NAME test_unaccepted_callback_close_race_nothreads COMMAND test_unaccepted_callback_close_race)
-	add_test(NAME test_unaccepted_callback_close_race_threaded COMMAND test_unaccepted_callback_close_race threaded)
-	add_test(NAME test_unaccepted_callback_close_child_nothreads COMMAND test_unaccepted_callback_close_race close-child)
-	add_test(NAME test_unaccepted_callback_close_unaccepted_child_nothreads COMMAND test_unaccepted_callback_close_race close-unaccepted-child)
-	add_test(NAME test_unaccepted_callback_close_unaccepted_child_threaded COMMAND test_unaccepted_callback_close_race threaded close-unaccepted-child)
-	add_test(NAME test_unaccepted_callback_listener_close_then_child_close_nothreads COMMAND test_unaccepted_callback_close_race listener-close-then-child-close)
-	add_test(NAME test_unaccepted_callback_listener_close_then_child_close_threaded COMMAND test_unaccepted_callback_close_race threaded listener-close-then-child-close)
-	add_test(NAME test_blocking_receive_abandonment_interleave_zero COMMAND test_blocking_receive_abandonment)
+	sctp_add_test(NAME test_iterator_callback_dispatch COMMAND test_iterator_callback_dispatch)
+	sctp_add_test(NAME test_unaccepted_callback_close_race_nothreads COMMAND test_unaccepted_callback_close_race)
+	sctp_add_test(NAME test_unaccepted_callback_close_race_threaded COMMAND test_unaccepted_callback_close_race threaded)
+	sctp_add_test(NAME test_unaccepted_callback_close_child_nothreads COMMAND test_unaccepted_callback_close_race close-child)
+	sctp_add_test(NAME test_unaccepted_callback_close_unaccepted_child_nothreads COMMAND test_unaccepted_callback_close_race close-unaccepted-child)
+	sctp_add_test(NAME test_unaccepted_callback_close_unaccepted_child_threaded COMMAND test_unaccepted_callback_close_race threaded close-unaccepted-child)
+	sctp_add_test(NAME test_unaccepted_callback_listener_close_then_child_close_nothreads COMMAND test_unaccepted_callback_close_race listener-close-then-child-close)
+	sctp_add_test(NAME test_unaccepted_callback_listener_close_then_child_close_threaded COMMAND test_unaccepted_callback_close_race threaded listener-close-then-child-close)
+	sctp_add_test(NAME test_blocking_receive_abandonment_interleave_zero COMMAND test_blocking_receive_abandonment)
 
-	add_test(NAME test_partial_delivery_race_ordered
+	sctp_add_test(NAME test_partial_delivery_race_ordered
 		COMMAND test_partial_delivery_race 20000 ordered)
-	add_test(NAME test_partial_delivery_race_unordered
+	sctp_add_test(NAME test_partial_delivery_race_unordered
 		COMMAND test_partial_delivery_race 20000 unordered)
-	add_test(NAME test_partial_delivery_race_blocking
+	sctp_add_test(NAME test_partial_delivery_race_blocking
 		COMMAND test_partial_delivery_race 100 blocking)
 
 	set_tests_properties(
@@ -287,7 +300,7 @@ endif ()
 # Reproduce the historical SCTP client/server paths locally on loopback.
 # Switch (CMAKE_SYSTEM_NAME=Generic) cannot spawn peer processes from an NRO.
 if (sctp_inet AND sctp_inet6 AND NOT SCTP_SWITCH)
-	add_test(NAME test_integration_clients
+	sctp_add_test(NAME test_integration_clients
 		COMMAND test_integration_runner
 			$<TARGET_FILE:test_integration_server>
 			$<TARGET_FILE:st_client>
@@ -295,4 +308,9 @@ if (sctp_inet AND sctp_inet6 AND NOT SCTP_SWITCH)
 			$<TARGET_FILE:http_client_upcall>)
 	set_tests_properties(test_integration_clients
 		PROPERTIES LABELS "integration" TIMEOUT 1200)
+endif ()
+
+
+if (SCTP_SWITCH)
+	include(CMakeLists-devkitPro.cmake)
 endif ()
