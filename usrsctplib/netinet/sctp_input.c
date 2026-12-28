@@ -1069,6 +1069,7 @@ sctp_handle_shutdown_ack(struct sctp_shutdown_ack_chunk *cp SCTP_UNUSED,
 	if ((SCTP_GET_STATE(stcb) != SCTP_STATE_SHUTDOWN_SENT) &&
 	    (SCTP_GET_STATE(stcb) != SCTP_STATE_SHUTDOWN_ACK_SENT)) {
 		/* unexpected SHUTDOWN-ACK... so ignore... */
+		SCTP_SHUTDOWN_STATE_TRACE("shutdown-ack-ignored", stcb);
 		SCTP_TCB_UNLOCK(stcb);
 		return;
 	}
