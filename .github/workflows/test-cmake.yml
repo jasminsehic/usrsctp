@@ -30,6 +30,7 @@ jobs:
           '
 
   qnx:
+    if: ${{ false }} # Temporarily disabled after successful build and CTest validation; restore when persistent QNX cache is ready.
     name: QNX 8.0 - CTest smoke and regression suite (GitHub-hosted QEMU)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
