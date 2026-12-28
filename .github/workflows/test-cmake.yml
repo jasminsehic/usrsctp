@@ -271,3 +271,70 @@ jobs:
             ctest --test-dir "$build_dir" --output-on-failure -L smoke
             if [[ "$inet $inet6 $invariants" == "ON ON ON" ]]; then ctest --test-dir "$build_dir" --output-on-failure -L regression; fi
           done
+
+  devkitpro-test:
+    name: DevkitPro - CTest smoke and regression matrix
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    timeout-minutes: 180
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out switch2pc
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ctj01/switch2pc
+          ref: d6233d0504bbb40efac4c872eae0068faca44c85
+          path: switch2pc
+      - name: Build CMake test applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEVKITPRO=/opt/devkitpro
+          SWITCH_CFLAGS="-Wno-pedantic -D__SWITCH__ -D_DEFAULT_SOURCE=1 -I$DEVKITPRO/libnx/include -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE"
+          build_cmake_switch_tests() {
+            build_dir="$1"
+            output_dir="$2"
+            invariants="$3"
+            label="$4"
+            cmake -S . -B "$build_dir" -G "Unix Makefiles" \
+              -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+              -DCMAKE_C_COMPILER="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" \
+              -DCMAKE_AR="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-ar" \
+              -DCMAKE_RANLIB="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-ranlib" \
+              -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+              -DCMAKE_C_FLAGS_INIT="$SWITCH_CFLAGS" -DCMAKE_BUILD_TYPE=Debug \
+              -Dsctp_build_shared_lib=OFF -Dsctp_build_programs=ON -DSCTP_SWITCH=ON \
+              -DSCTP_SWITCH_STDIO=ON \
+              -Dsctp_build_fuzzer=OFF -Dsctp_werror=OFF -Dsctp_pedantic=OFF \
+              -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=OFF \
+              -Dsctp_invariants="$invariants" -DSCTP_USE_MBEDTLS_SHA1=OFF \
+              -DSWITCH_TEST_LABEL="$label" -DSWITCH_TEST_OUTPUT_DIR="$output_dir" \
+              -DSWITCH2PC_RUNNER="$PWD/switch2pc/scripts/action_run.sh"
+            cmake --build "$build_dir" --target devkitpro-test-apps --parallel 2
+          }
+          build_cmake_switch_tests build-switch-cmake-ipv4-invariants "$PWD/build-switch-cmake-ipv4-invariants" ON all
+          build_cmake_switch_tests build-switch-cmake-ipv4-standard "$PWD/build-switch-cmake-ipv4-standard" OFF smoke
+      - name: Build switch2pc once
+        shell: bash
+        working-directory: switch2pc
+        run: |
+          set -euo pipefail
+          scripts/setup_arm64_native.sh
+          S2PC_NO_TESTS=1 scripts/build.sh
+      - name: Enable live Switch stdio logging
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i \
+            -e 's@ > "$log" 2>&1$@ 2>\&1 | tee "$log"@' \
+            -e 's@^status=\$?$@status=${PIPESTATUS[0]}@' \
+            switch2pc/scripts/action_run.sh
+          grep -Fq '2>&1 | tee "$log"' switch2pc/scripts/action_run.sh
+      - name: Run CTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctest --test-dir build-switch-cmake-ipv4-invariants --output-on-failure
+          ctest --test-dir build-switch-cmake-ipv4-standard -L smoke --output-on-failure
