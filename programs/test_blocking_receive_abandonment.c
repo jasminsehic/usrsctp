@@ -140,6 +140,40 @@ packet_has_chunk(const void *buf, size_t length, uint8_t type)
 	return (0);
 }
 
+static void
+trace_packet_chunks(const char *event, const char *endpoint,
+                    const void *data, size_t length)
+{
+	const uint8_t *p = data;
+	size_t offset = 12;
+	char chunks[96];
+	size_t used = 0;
+
+	while ((offset + 4 <= length) && (used < sizeof(chunks) - 8)) {
+		uint16_t chunk_length;
+		int written;
+
+		memcpy(&chunk_length, p + offset + 2, sizeof(chunk_length));
+		chunk_length = ntohs(chunk_length);
+		if ((chunk_length < 4) || (offset + chunk_length > length)) {
+			break;
+		}
+		written = snprintf(chunks + used, sizeof(chunks) - used,
+		                   "%s%u", used == 0 ? "" : ",",
+		                   (unsigned int)p[offset]);
+		if (written < 0) {
+			break;
+		}
+		used += (size_t)written;
+		offset += (chunk_length + 3U) & ~3U;
+	}
+	if (used == 0) {
+		(void)snprintf(chunks, sizeof(chunks), "none");
+	}
+	tracef("%s endpoint=%s len=%zu chunks=%s", event, endpoint, length,
+	       chunks);
+}
+
 static int
 conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 {
@@ -179,6 +213,7 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 	} else {
 		tracef("conn_output B->A len=%zu", length);
 	}
+	trace_packet_chunks("packet-output", to == &a ? "A" : "B", buf, length);
 	if (drop) {
 		return (0);
 	}
@@ -225,6 +260,8 @@ deliver(struct endpoint *ep)
 		       ep == &a ? "A" : "B", count + 1, packet.length,
 		       packet_has_chunk(packet.data, packet.length, 0),
 		       packet_has_chunk(packet.data, packet.length, 192));
+		trace_packet_chunks("packet-input", ep == &a ? "A" : "B",
+		                    packet.data, packet.length);
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
 		count++;
 	}
