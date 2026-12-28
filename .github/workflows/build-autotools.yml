@@ -42,10 +42,10 @@ jobs:
             ./configure --prefix=/usr/local --enable-pkg-config
             make -j2
             make install
-              pkg-config --exists usrsctp
-              pkg-config --modversion usrsctp
-              pkg-config --cflags usrsctp
-              pkg-config --libs usrsctp
+            pkg-config --exists usrsctp
+            pkg-config --modversion usrsctp
+            pkg-config --cflags usrsctp
+            pkg-config --libs usrsctp
             '
 
   macos:
@@ -203,7 +203,6 @@ jobs:
           run: |
             set -eux
             export CFLAGS="-D_GNU_SOURCE -pthread"
-            set -eux
             ./bootstrap
             ./configure
             make -j2
