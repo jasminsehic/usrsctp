@@ -1236,3 +1236,6 @@ The workflow triggers on `ci/separate-build-test-workflows` were aligned with th
 Implementation branch: `ci/separate-build-test-workflows`. Workflow trigger changes were committed as separate file updates on 2026-12-28. No public PR comments or reviews were created.
 
 Operational note: GitHub path-filtered workflows can be skipped when no paths match. If Cppcheck is configured as a required branch-protection check, confirm that the repository's required-check policy does not leave a skipped Cppcheck workflow blocking unrelated PRs. This is the same trade-off present in libtorrent's path-filter strategy.
+
+
+Trigger implementation follow-up: the CIFuzz job-level conditions that still mentioned push and schedule events were removed after the workflow-level triggers were changed to PR/manual only. This prevents stale, unreachable event logic from obscuring the actual policy. The implementation branch contains the final cleanup at `d074fdaf74d42f2b6d4e9ad132053a3c1f047386`.
