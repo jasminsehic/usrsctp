@@ -66,6 +66,32 @@
 #define SCTP_RECV_CALLBACK_THREAD_EQUAL(a, b) pthread_equal((a), (b))
 #endif
 
+#if defined(SCTP_SHUTDOWN_TRACE)
+#include <stdio.h>
+#define SCTP_RECV_REF_INCR(event, stcb) do { \
+	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, 1); \
+	fprintf(stderr, "SCTP_RECV_REF event=%s action=acquire thread=%llu stcb=%p refcnt=%u->%u\\n", \
+	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
+	        (void *)(stcb), old_refcnt, old_refcnt + 1); \
+} while (0)
+#define SCTP_RECV_REF_DECR(event, stcb) do { \
+	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, -1); \
+	fprintf(stderr, "SCTP_RECV_REF event=%s action=release thread=%llu stcb=%p refcnt=%u->%u\\n", \
+	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
+	        (void *)(stcb), old_refcnt, old_refcnt - 1); \
+} while (0)
+#define SCTP_RECV_CALLBACK_TRACE(event, stcb) \
+	fprintf(stderr, "SCTP_RECV_CALLBACK event=%s thread=%llu stcb=%p active=%u head=%p tail=%p callback_inp=%p\\n", \
+	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
+	        (void *)(stcb), (unsigned int)(stcb)->recv_callback_active, \
+	        (void *)(stcb)->recv_callback_head, (void *)(stcb)->recv_callback_tail, \
+	        (void *)(stcb)->recv_callback_inp)
+#else
+#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
+#endif
+
 struct sctp_recv_callback {
 	struct sctp_recv_callback *next;
 	struct socket *so;
@@ -124,13 +150,15 @@ sctp_queue_recv_callback(struct sctp_tcb *stcb, struct socket *so,
 		stcb->recv_callback_head = event;
 	}
 	stcb->recv_callback_tail = event;
+	SCTP_RECV_CALLBACK_TRACE("queued", stcb);
 
 	if (stcb->recv_callback_active == 0) {
 		stcb->recv_callback_active = 1;
 		stcb->recv_callback_thread = SCTP_RECV_CALLBACK_THREAD_ID();
 		stcb->recv_callback_inp = stcb->sctp_ep;
 		SCTP_INP_INCR_REF(stcb->recv_callback_inp);
-		atomic_add_int(&stcb->asoc.refcnt, 1);
+		SCTP_RECV_REF_INCR("callback-queue", stcb);
+		SCTP_RECV_CALLBACK_TRACE("queue-activated", stcb);
 		/* The pending-list lock is released before taking any TCB lock. */
 		ACCEPT_LOCK();
 		TAILQ_INSERT_TAIL(&sctp_recv_callback_pending, stcb,
@@ -146,6 +174,7 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 	struct sctp_recv_callback *event;
 
 	SCTP_TCB_LOCK(stcb);
+	SCTP_RECV_CALLBACK_TRACE("dispatch-start", stcb);
 	for (;;) {
 		event = stcb->recv_callback_head;
 		if (event == NULL) {
@@ -155,8 +184,9 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 			stcb->recv_callback_active = 0;
 			inp = stcb->recv_callback_inp;
 			stcb->recv_callback_inp = NULL;
+			SCTP_RECV_CALLBACK_TRACE("queue-drained", stcb);
 			SCTP_INP_DECR_REF(inp);
-			atomic_subtract_int(&stcb->asoc.refcnt, 1);
+			SCTP_RECV_REF_DECR("callback-queue", stcb);
 			SCTP_TCB_UNLOCK(stcb);
 			return;
 		}
@@ -172,6 +202,7 @@ sctp_dispatch_one_recv_callback_queue(struct sctp_tcb *stcb)
 		 */
 		SOCK_LOCK(event->so);
 		if (atomic_fetchadd_int(&stcb->recv_callback_inp->recv_callback_closing, 0) != 0) {
+			SCTP_RECV_CALLBACK_TRACE("callback-skipped-close", stcb);
 			SOCK_UNLOCK(event->so);
 			SCTP_TCB_UNLOCK(stcb);
 			free(event->buffer);
@@ -6869,7 +6900,7 @@ sctp_sorecvmsg(struct socket *so,
 				SCTP_PRINTF("refcnt already incremented?\n");
 #endif
 			} else {
-				atomic_add_int(&stcb->asoc.refcnt, 1);
+				SCTP_RECV_REF_INCR("sorecvmsg-control", stcb);
 				freecnt_applied = 1;
 			}
 			/*
@@ -7201,7 +7232,7 @@ sctp_sorecvmsg(struct socket *so,
 				}
 				sctp_user_rcvd(rcvd_stcb, &freed_so_far, 0, rwnd_req);
 				if (freecnt_applied) {
-					atomic_subtract_int(&rcvd_stcb->asoc.refcnt, 1);
+					SCTP_RECV_REF_DECR("sorecvmsg-window-update", rcvd_stcb);
 					freecnt_applied = 0;
 				}
 				stcb = NULL;
@@ -7323,7 +7354,7 @@ sctp_sorecvmsg(struct socket *so,
 			}
 			sctp_user_rcvd(rcvd_stcb, &freed_so_far, 0, rwnd_req);
 			if (freecnt_applied) {
-				atomic_subtract_int(&rcvd_stcb->asoc.refcnt, 1);
+				SCTP_RECV_REF_DECR("sorecvmsg-window-update", rcvd_stcb);
 				freecnt_applied = 0;
 			}
 			stcb = NULL;
@@ -7352,7 +7383,7 @@ sctp_sorecvmsg(struct socket *so,
 		if (hold_rlock == 0) {
 			if (freecnt_applied) {
 				atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
-				atomic_subtract_int(&stcb->asoc.refcnt, 1);
+				SCTP_RECV_REF_DECR("sorecvmsg-restart-unlocked", stcb);
 				freecnt_applied = 0;
 			}
 			stcb = NULL;
@@ -7388,7 +7419,7 @@ sctp_sorecvmsg(struct socket *so,
 			if (error) {
 				if (freecnt_applied) {
 					atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
-					atomic_subtract_int(&stcb->asoc.refcnt, 1);
+					SCTP_RECV_REF_DECR("sorecvmsg-sbwait-error", stcb);
 					freecnt_applied = 0;
 				}
 				stcb = NULL;
@@ -7410,7 +7441,7 @@ sctp_sorecvmsg(struct socket *so,
 		 */
 		if (freecnt_applied) {
 			atomic_add_int(&stcb->freed_by_sorcv_sincelast, freed_so_far);
-			atomic_subtract_int(&stcb->asoc.refcnt, 1);
+			SCTP_RECV_REF_DECR("sorecvmsg-wakeup-restart", stcb);
 			freecnt_applied = 0;
 		}
 		stcb = NULL;
@@ -7612,7 +7643,7 @@ sctp_sorecvmsg(struct socket *so,
 		}
 		/* Save the value back for next time */
 		stcb->freed_by_sorcv_sincelast = freed_so_far;
-		atomic_subtract_int(&stcb->asoc.refcnt, 1);
+		SCTP_RECV_REF_DECR("sorecvmsg-release", stcb);
 	}
 	if (SCTP_BASE_SYSCTL(sctp_logging_level) &SCTP_RECV_RWND_LOGGING_ENABLE) {
 		if (stcb) {
