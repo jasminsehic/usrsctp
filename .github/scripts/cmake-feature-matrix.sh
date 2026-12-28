@@ -84,7 +84,6 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
     -Dsctp_inet6="$inet6" \
     -Dsctp_build_programs=ON \
     -Dsctp_build_fuzzer=OFF \
-    -Dsctp_shutdown_trace="${SCTP_SHUTDOWN_TRACE:-OFF}"
   run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake build $build_dir" cmake --build "$build_dir" --parallel 2
 
   if [ "$MODE" = test ]; then
