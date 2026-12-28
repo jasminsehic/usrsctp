@@ -225,7 +225,6 @@ deliver(struct endpoint *ep)
 		       ep == &a ? "A" : "B", count + 1, packet.length,
 		       packet_has_chunk(packet.data, packet.length, 0),
 		       packet_has_chunk(packet.data, packet.length, 192));
-		                    packet.data, packet.length);
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
 		count++;
 	}
