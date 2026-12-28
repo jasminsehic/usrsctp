@@ -883,3 +883,19 @@ Latest workflow restructuring commit: `a35766403476f1b7e35f64c8d162ce6401a68b77`
 ### Current validation status
 
 Commit `1d8fe4a49716b36c9e143a86ee9758933713d64f` introduced the workflow split and removal decisions. Commit `a35766403476f1b7e35f64c8d162ce6401a68b77` clarified the QNX build-only job label. Workflow runs for the latter commit were queued/in progress when recorded; do not mark the new Switch split, QNX move, Meson expansion or NMake removal as validated until those runs complete.
+
+
+### Diagnostic line-level detail
+
+The latest scan-build run `52192107291` reproduced all 16 warning diagnostics:
+- Use-after-free: `sctp_asconf.c:1577`, `sctp_indata.c:2377`, `sctp_indata.c:2413`, `user_mbuf.c:226`.
+- Null dereference: `sctp_input.c:5039`, `5480`, `5811`, `5880`; `sctp_output.c:8224`, `8232`; `programs/test_callback_reentrancy.c:190`.
+- Potential leak: `sctp_indata.c:920`, `953`; `sctp_output.c:4320`, `4821`.
+- Dead store: `programs/test_getaddrs.c:82`.
+
+Cppcheck run `52192107296` is using Ubuntu 24.04's packaged Cppcheck `2.13.0-2ubuntu3` (version 2.13.0). The win32W job reproduced:
+- `sctp_indata.c:2616:22`: internal AST error, `asoc` has no parent.
+- `sctp_input.c:2722:5`: internal AST error, `if` has no two operands at `timercmp(&now, &time_entered, <)`.
+- `sctp_timer.c:544:34`: internal AST error, `now` has no parent.
+- `http_client_upcall.c:135` and `tsctp_upcall.c:266,275`: `%zd` argument type reported as signed int rather than `ssize_t`.
+- `test_reset_unordered.c:241`: `%c` argument type reported as `__END_DECLS`, strongly suggesting Linux host-header contamination in the Windows model.
