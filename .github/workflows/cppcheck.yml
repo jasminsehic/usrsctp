@@ -97,7 +97,7 @@ jobs:
           exit "$status"
 
       - name: Run Cppcheck with native platform headers
-        if: "!startsWith(matrix.platform, 'win')"
+        if: ${{ !startsWith(matrix.platform, 'win') }}
         shell: bash
         run: |
           set -euo pipefail
