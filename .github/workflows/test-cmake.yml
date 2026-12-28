@@ -77,7 +77,7 @@ jobs:
       - name: Build and test Debug feature matrix
         run: TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test make
       - name: Build and test RelWithDebInfo CTest matrix
-        run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test gmake
+        run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test make
 
   freebsd:
     name: FreeBSD 15 - CTest smoke and regression matrix
