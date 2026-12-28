@@ -38,10 +38,6 @@
 #include <netinet/sctp_var.h>
 #include <netinet/sctp_sysctl.h>
 #ifdef INET6
-#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
-#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
-#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
-
 #if defined(__Userspace__) || defined(__FreeBSD__)
 #include <netinet6/sctp6_var.h>
 #endif
@@ -52,6 +48,11 @@
 #include <netinet/sctp_timer.h>
 #include <netinet/sctp_indata.h>
 #include <netinet/sctp_auth.h>
+
+#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
+
 
 #if defined(__Userspace__)
 /*
@@ -70,7 +71,7 @@
 #define SCTP_RECV_CALLBACK_THREAD_EQUAL(a, b) pthread_equal((a), (b))
 #endif
 
-#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
+#if defined(SCTP_SHUTDOWN_TRACE)
 #include <stdio.h>
 #define SCTP_RECV_REF_INCR(event, stcb) do { \
 	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, 1); \
@@ -90,10 +91,6 @@
 	        (void *)(stcb), (unsigned int)(stcb)->recv_callback_active, \
 	        (void *)(stcb)->recv_callback_head, (void *)(stcb)->recv_callback_tail, \
 	        (void *)(stcb)->recv_callback_inp)
-#else
-#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
-#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
-#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
 #endif
 
 struct sctp_recv_callback {
