@@ -38,6 +38,10 @@
 #include <netinet/sctp_var.h>
 #include <netinet/sctp_sysctl.h>
 #ifdef INET6
+#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
+
 #if defined(__Userspace__) || defined(__FreeBSD__)
 #include <netinet6/sctp6_var.h>
 #endif
@@ -64,6 +68,32 @@
 #else
 #define SCTP_RECV_CALLBACK_THREAD_ID() pthread_self()
 #define SCTP_RECV_CALLBACK_THREAD_EQUAL(a, b) pthread_equal((a), (b))
+#endif
+
+#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
+#include <stdio.h>
+#define SCTP_RECV_REF_INCR(event, stcb) do { \
+	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, 1); \
+	fprintf(stderr, "SCTP_RECV_REF event=%s action=acquire thread=%llu stcb=%p refcnt=%u->%u\n", \
+	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
+	        (void *)(stcb), old_refcnt, old_refcnt + 1); \
+} while (0)
+#define SCTP_RECV_REF_DECR(event, stcb) do { \
+	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, -1); \
+	fprintf(stderr, "SCTP_RECV_REF event=%s action=release thread=%llu stcb=%p refcnt=%u->%u\n", \
+	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
+	        (void *)(stcb), old_refcnt, old_refcnt - 1); \
+} while (0)
+#define SCTP_RECV_CALLBACK_TRACE(event, stcb) \
+	fprintf(stderr, "SCTP_RECV_CALLBACK event=%s thread=%llu stcb=%p active=%u head=%p tail=%p callback_inp=%p\n", \
+	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
+	        (void *)(stcb), (unsigned int)(stcb)->recv_callback_active, \
+	        (void *)(stcb)->recv_callback_head, (void *)(stcb)->recv_callback_tail, \
+	        (void *)(stcb)->recv_callback_inp)
+#else
+#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
+#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
 #endif
 
 struct sctp_recv_callback {
@@ -244,32 +274,6 @@ sctp_dispatch_recv_callbacks(void)
 		sctp_dispatch_one_recv_callback_queue(stcb);
 	}
 }
-#endif
-
-#if defined(SCTP_SHUTDOWN_TRACE) && defined(__Userspace__)
-#include <stdio.h>
-#define SCTP_RECV_REF_INCR(event, stcb) do { \
-	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, 1); \
-	fprintf(stderr, "SCTP_RECV_REF event=%s action=acquire thread=%llu stcb=%p refcnt=%u->%u\n", \
-	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
-	        (void *)(stcb), old_refcnt, old_refcnt + 1); \
-} while (0)
-#define SCTP_RECV_REF_DECR(event, stcb) do { \
-	uint32_t old_refcnt = atomic_fetchadd_int(&(stcb)->asoc.refcnt, -1); \
-	fprintf(stderr, "SCTP_RECV_REF event=%s action=release thread=%llu stcb=%p refcnt=%u->%u\n", \
-	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
-	        (void *)(stcb), old_refcnt, old_refcnt - 1); \
-} while (0)
-#define SCTP_RECV_CALLBACK_TRACE(event, stcb) \
-	fprintf(stderr, "SCTP_RECV_CALLBACK event=%s thread=%llu stcb=%p active=%u head=%p tail=%p callback_inp=%p\n", \
-	        (event), (unsigned long long)SCTP_RECV_CALLBACK_THREAD_ID(), \
-	        (void *)(stcb), (unsigned int)(stcb)->recv_callback_active, \
-	        (void *)(stcb)->recv_callback_head, (void *)(stcb)->recv_callback_tail, \
-	        (void *)(stcb)->recv_callback_inp)
-#else
-#define SCTP_RECV_REF_INCR(event, stcb) atomic_add_int(&(stcb)->asoc.refcnt, 1)
-#define SCTP_RECV_REF_DECR(event, stcb) atomic_subtract_int(&(stcb)->asoc.refcnt, 1)
-#define SCTP_RECV_CALLBACK_TRACE(event, stcb) ((void)0)
 #endif
 
 #include <netinet/sctp_asconf.h>
