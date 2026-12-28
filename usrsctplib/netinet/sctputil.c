@@ -8231,8 +8231,7 @@ sctp_bindx_add_address(struct socket *so, struct sctp_inpcb *inp,
 			return;
 		}
 #endif
-		// cppcheck-suppress uninitvar ; the default address-family case returns before addr_to_use is consumed.
-		*error = sctp_inpcb_bind(so, addr_to_use, NULL, p);
+				*error = sctp_inpcb_bind(so, addr_to_use, NULL, p);
 		return;
 	}
 	/* Validate the incoming port. */
@@ -8351,8 +8350,7 @@ sctp_bindx_delete_address(struct sctp_inpcb *inp,
 		return;
 	}
 	/* No lock required mgmt_ep_sa does its own locking. */
-	// cppcheck-suppress uninitvar ; the default address-family case returns before addr_to_use is consumed.
-	*error = sctp_addr_mgmt_ep_sa(inp, addr_to_use, SCTP_DEL_IP_ADDRESS,
+		*error = sctp_addr_mgmt_ep_sa(inp, addr_to_use, SCTP_DEL_IP_ADDRESS,
 	                              vrf_id);
 }
 
