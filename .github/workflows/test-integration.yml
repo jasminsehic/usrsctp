@@ -46,7 +46,7 @@ jobs:
         with:
           parameters: .github/parameters/macports-build.yml
       - name: Install universal prebuilt CMake
-        run: sh .github/scripts/install-cmake-macos.sh
+        run: bash .github/scripts/install-cmake-macos.sh
       - run: sh .github/scripts/cmake-feature-matrix.sh integration gmake
 
   freebsd:
