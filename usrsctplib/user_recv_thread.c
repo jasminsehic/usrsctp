@@ -441,9 +441,8 @@ recv_function_raw(void *arg)
 
 #if defined(SCTP_INTEGRATION_TRACE)
 {
-			const unsigned char *address = (const unsigned char *)&dst.sin_addr;
 			SCTP_INTEGRATION_LOG("IPv4 UDP destination metadata family=%d address=%u.%u.%u.%u",
-			                     dst.sin_family, address[0], address[1], address[2], address[3]);
+			                     dst.sin_family, ((const unsigned char *)&dst.sin_addr)[0], ((const unsigned char *)&dst.sin_addr)[1], ((const unsigned char *)&dst.sin_addr)[2], ((const unsigned char *)&dst.sin_addr)[3]);
 		}
 #endif
 		/* SCTP does not allow broadcasts or multicasts */
@@ -638,13 +637,12 @@ recv_function_raw6(void *arg)
 
 #if defined(SCTP_INTEGRATION_TRACE)
 {
-			const unsigned char *address = (const unsigned char *)&dst.sin6_addr;
 			SCTP_INTEGRATION_LOG("IPv6 UDP destination metadata family=%d address=%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x",
 			                     dst.sin6_family,
-			                     address[0], address[1], address[2], address[3],
-			                     address[4], address[5], address[6], address[7],
-			                     address[8], address[9], address[10], address[11],
-			                     address[12], address[13], address[14], address[15]);
+			                     ((const unsigned char *)&dst.sin6_addr)[0], ((const unsigned char *)&dst.sin6_addr)[1], ((const unsigned char *)&dst.sin6_addr)[2], ((const unsigned char *)&dst.sin6_addr)[3],
+			                     ((const unsigned char *)&dst.sin6_addr)[4], ((const unsigned char *)&dst.sin6_addr)[5], ((const unsigned char *)&dst.sin6_addr)[6], ((const unsigned char *)&dst.sin6_addr)[7],
+			                     ((const unsigned char *)&dst.sin6_addr)[8], ((const unsigned char *)&dst.sin6_addr)[9], ((const unsigned char *)&dst.sin6_addr)[10], ((const unsigned char *)&dst.sin6_addr)[11],
+			                     ((const unsigned char *)&dst.sin6_addr)[12], ((const unsigned char *)&dst.sin6_addr)[13], ((const unsigned char *)&dst.sin6_addr)[14], ((const unsigned char *)&dst.sin6_addr)[15]);
 		}
 #endif
 		/* SCTP does not allow broadcasts or multicasts */
@@ -806,7 +804,6 @@ recv_function_udp(void *arg)
 		n = (int)res;
 #if defined(SCTP_INTEGRATION_TRACE)
 {
-			const unsigned char *address = (const unsigned char *)&src.sin_addr;
 			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%u.%u.%u.%u:%u flags=0x%x control_length=%zu",
 			                     SCTP_BASE_VAR(userspace_udpsctp), n,
 			                     address[0], address[1], address[2], address[3],
@@ -1039,7 +1036,6 @@ recv_function_udp6(void *arg)
 		n = (int)res;
 #if defined(SCTP_INTEGRATION_TRACE)
 {
-			const unsigned char *address = (const unsigned char *)&src.sin6_addr;
 			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x]:%u flags=0x%x control_length=%zu",
 			                     SCTP_BASE_VAR(userspace_udpsctp6), n,
 			                     address[0], address[1], address[2], address[3],
