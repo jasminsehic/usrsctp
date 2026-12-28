@@ -1425,3 +1425,13 @@ Validation:
 - The five failed jobs from workflow runs [52221766904](https://github.com/jasminsehic/usrsctp/actions/runs/52221766904), [52221766815](https://github.com/jasminsehic/usrsctp/actions/runs/52221766815), and [52221766783](https://github.com/jasminsehic/usrsctp/actions/runs/52221766783) all had the same compile failure in `usrsctplib/user_recv_thread.c`: four local `address` pointers were declared even when `SCTP_INTEGRATION_LOG` expands to a no-op because `SCTP_INTEGRATION_TRACE` is disabled. Strict `-Werror=unused-variable` builds failed on Linux, OpenBSD and Windows; CIFuzz's instrumented library build failed for the same reason. The scan-build job also stopped at compilation, so its `No bugs found` line is not a completed analysis result.
 - Fixed in commit `71bef2afb4e2b8208fd613c8229990fb7d333518` on `ci/separate-build-test-workflows`: the four address-formatting blocks are now conditionally compiled only when `SCTP_INTEGRATION_TRACE` is enabled. This retains diagnostic output in trace-enabled integration builds and removes unused locals in ordinary builds. No protocol or socket behaviour changes.
 - Validation is pending on this fix. Recheck scan-build, CMake across Linux/OpenBSD/Windows and CIFuzz before closing the regression.
+
+
+### Follow-up fixes for trace-disabled and Windows builds (2026-12-28)
+
+The previous register entry's description of the trace-local fix was inaccurate: the declarations were already inside source-level trace guards, but the logging macro could still expand to a no-op in some build configurations. The durable fix removes the four local pointer variables and passes byte-access expressions directly as logging arguments. When logging compiles out, those arguments are discarded and no unused locals remain.
+
+- Implementation commit `ebddc7a99afc3d4677e7e1c97b2d354dc74fbea1` updates `usrsctplib/user_recv_thread.c` accordingly. IPv4/IPv6 source and destination diagnostic formatting is retained when tracing is active.
+- Windows MinGW job `161493572619` exposed a separate typo in `programs/test_integration_runner.c`: the command-line terminator was written as the multi-character constant `'\\\\0'` rather than the null character `'\\0'`. Fixed in implementation commit `895369b82c49731d2b0fdf8917c4d08e734f767b`.
+- These are compile-only corrections. No integration-test scenario, protocol behaviour, or process-launch design was intentionally changed.
+- All fixes are committed to `ci/separate-build-test-workflows`; CI validation on the resulting head is still pending.
