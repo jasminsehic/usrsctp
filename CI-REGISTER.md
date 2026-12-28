@@ -1405,3 +1405,16 @@ Validation:
 - The previous Cppcheck matrix run [52217964417](https://github.com/jasminsehic/usrsctp/actions/runs/52217964417) and Clang scan-build run [52217964586](https://github.com/jasminsehic/usrsctp/actions/runs/52217964586) were cancelled when the branch advanced.
 - Final-head Cppcheck run [52218950815](https://github.com/jasminsehic/usrsctp/actions/runs/52218950815) and Clang scan-build run [52218950820](https://github.com/jasminsehic/usrsctp/actions/runs/52218950820) were queued. No results are recorded yet.
 - Reassess all findings from these final-head logs. In particular, confirm the Windows feature defines eliminate the `sctp_asconf.c`/`sctputil.c` false positives, that the path-specific MinGW suppressions match only third-party headers, and that scan-build no longer reports the reset-list use-after-free or temporary-route leaks.
+
+
+### Integration trace portability and reset-list lifetime follow-up (2026-12-28)
+
+Implementation on `ci/separate-build-test-workflows`:
+
+- Commit `cc1e93e0653d6335f284127c68bc97b8017aa332` replaces the four trace-only `inet_ntop()` calls in `user_recv_thread.c` with direct formatting of the address bytes. IPv4 is logged in dotted-decimal form; IPv6 is logged as eight hexadecimal groups. This avoids dependence on feature-test macros and libc declarations for `inet_ntop()` under strict C99. Removed the now-unneeded `arpa/inet.h` include. Runtime socket behaviour is unchanged; the formatting remains inside the existing `SCTP_INTEGRATION_TRACE` blocks.
+- Commit `4b90779f0a13de9914f130f6cd68727fff46bae3` makes reset-list traversal explicit in `sctp_indata.c`: initialise the current entry from `TAILQ_FIRST`, save its next entry before processing/removal/free, and advance to that saved pointer after processing. The loop no longer re-reads the queue head after freeing the prior entry.
+- Ownership check: `sctp_send_deferred_reset_response()` reads the reset entry's sequence number to construct the response and does not free or retain the entry. The caller removes the entry, calls the response helper, and frees it. The next queue entry remains separately linked and live. This supports retaining caller ownership and freeing the current entry after the response helper returns.
+- The pending-reply comparison continues to use the saved next entry's TSN; no access to the freed current entry is required after `SCTP_FREE(liste, ...)`.
+
+Validation:
+- These changes are committed to the PR branch, but no CI result has yet validated the trace portability fix or confirmed that Clang scan-build no longer reports the reset-list warning. Recheck the CMake, Autotools and scan-build jobs on the new PR head before treating either issue as closed.
