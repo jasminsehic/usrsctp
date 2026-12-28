@@ -844,3 +844,42 @@ Do not resolve these questions by assumption. Record the evidence and decision i
 - Keep this document focused on the 0.9.6.0 release-candidate CI mission. Do not turn it into a general project roadmap.
 - Keep this file on the `ci-register` branch; do not add a copy to implementation branches.
 - The register is a design and progress record; it does not itself implement, enable or merge any CI changes.
+
+
+## Follow-up decisions and evidence (2026-12-28)
+
+Implementation branch: `ci/separate-build-test-workflows`.
+
+Latest workflow restructuring commit: `a35766403476f1b7e35f64c8d162ce6401a68b77`.
+
+### Build and test ownership changes
+
+- NMake is build-only. Removed the fork-added `test:` target from `programs/Makefile.nmake` and removed the NMake x86/x64 test job from `test-cmake.yml`. NMake build steps remain in `build-with-cmake.yml`.
+- Meson is build-only. Removed `meson test` from both Linux jobs and added macOS 15 Intel and FreeBSD 15 build jobs. The Meson matrix now covers Ubuntu, Debian Forky, macOS and FreeBSD.
+- QNX build remains in `build-with-cmake.yml`, but CTest ownership moved to a dedicated QNX job in `test-cmake.yml`. It retains the same QNX 8.0 toolchain, Debug + INVARIANTS + IPv4 + IPv6 configuration, build, and CTest execution. The preceding successful run on QNX discovered 34 tests and passed all 34, including `test_integration_clients`.
+- Switch remains excluded from `test-integration.yml`. The devkitPro workflow is now split into a build job that cross-compiles the library and creates CTest-derived NRO applications, and a dependent test job that downloads those artifacts and executes them with `switch2pc`. The test job enforces the existing total of 35 invocations. Artifacts are retained for one day only.
+- Removed the opt-in `remote-lab-tests` job from `test-integration.yml`. Upstream `sctplab/usrsctp` master has only `build-with-cmake.yml` and `cifuzz.yml` in `.github/workflows`; its recursive repository tree has no Buildbot or external-lab configuration paths. The external lab job and its private IP/port defaults were introduced in this fork's integration workflow, not carried over from an upstream Buildbot job. Do not restore it without a separately documented lab requirement.
+
+### Static analysis findings from run 52147506049 / 52147506113
+
+- scan-build intercepted Clang compilation and completed its analysis. It emitted 14 findings; the job failed because `--status-bugs` returns non-zero when findings exist. This is a findings gate, not an analyzer setup failure.
+- scan-build reported potential use-after-free in `sctp_asconf.c`, `sctp_indata.c` and `user_mbuf.c`; potential null dereferences in `sctp_input.c`, `sctp_output.c` and `programs/test_callback_reentrancy.c`; potential leaks in `sctp_indata.c` and `sctp_output.c`; and one dead store in `programs/test_getaddrs.c`. These are untriaged analyzer reports, not confirmed defects. Review ownership/refcount paths before fixes or suppressions. The new `test_callback_reentrancy.c` null-pointer report needs explicit review.
+- Cppcheck unix64, unix32 and mips32 passed. win32A, win32W and win64 each completed 62-file scans and reported the same three internal AST errors: `sctp_indata.c:2616` (AST parent for `asoc`), `sctp_input.c:2722` (three-operand `timercmp` expression) and `sctp_timer.c:544` (AST parent for `now`). These are parser failures under Linux-hosted Windows platform models, not proof that the C source is invalid. Windows-model format diagnostics in `http_client_upcall.c` and `tsctp_upcall.c` (`%zd` with an `int`) require separate type review. Do not broadly suppress or change SCTP code to silence parser failures.
+- The Cppcheck Windows scans use Linux-hosted `sys/queue.h` and `sys/time.h` headers plus `.github/cppcheck/compat.h`; they are platform-model scans, not native Windows compiler runs. Next diagnostic step is to record the exact Cppcheck version and isolate the parser errors with corrected platform-compatible headers/macros.
+
+### Integration failures from run 52147506066
+
+- MSVC x64 and MinGW x64 both failed in `test_integration_clients` before meaningful protocol coverage. The runner calls `_spawnv(_P_NOWAIT)`, then `OpenProcess`; `OpenProcess` returned Windows error 87 (`ERROR_INVALID_PARAMETER`) for the server executable. The subsequent IPv4/IPv6 bind failures and client timeouts are downstream symptoms of the server not being managed/started correctly. Both jobs timed out before their x86 phase, so no x86 integration result is available. Fix the Windows process harness first; do not classify this as an SCTP protocol failure.
+- GNU Hurd's integration run completed the local build and launched the tests, but positive IPv4/IPv6 HTTP client scenarios timed out after the server printed `READY` and the client emitted INIT packets. Negative wrong-port scenarios passed only because they also timed out, so those results do not demonstrate correct negative-path behavior. The Hurd integration result is invalid until positive loopback UDP-encapsulated SCTP connectivity works. The Hurd CMake build job is separate and does not establish integration success.
+- The Windows and Hurd failures are harness/platform-integration investigations, not reasons to remove those platforms from build coverage.
+
+### QNX persistent cache investigation
+
+- The pinned `big14way/setup-qnx` action currently supports only its encrypted GitHub Actions cache. It stores `sdp.tar.zst.enc` and its HMAC sidecar under a fixed key `setup-qnx-sdp-800-${arch}-v1`. It does not expose an S3, Azure Blob or other external cache backend.
+- The cached SDP archive is encrypted (AES-256) and HMAC-checked using `cache-passphrase`. The action restores it from GitHub Actions cache, otherwise downloads/installs the SDP and saves the encrypted archive. GitHub cache eviction is therefore the likely reason repeated QNX installs occur; changing the CTest job placement alone will not fix it.
+- Candidate durable backend: a private S3-compatible object store (AWS S3 or Cloudflare R2), with versioning, restricted workflow access and the already-encrypted archive only. Prefer GitHub OIDC to short-lived cloud credentials where supported. Keep the passphrase in GitHub Secrets. Do not store an unencrypted QNX SDP or publish the archive as a public artifact. Confirm QNX licence terms for persistent third-party storage before implementation.
+- Implementing this requires a small fork/extension of `setup-qnx` (or a wrapper around its pack/unpack scripts) because the current action has no external-cache inputs. Preserve the current GitHub cache as an optional fallback until the external cache is proven reliable.
+
+### Current validation status
+
+Commit `1d8fe4a49716b36c9e143a86ee9758933713d64f` introduced the workflow split and removal decisions. Commit `a35766403476f1b7e35f64c8d162ce6401a68b77` clarified the QNX build-only job label. Workflow runs for the latter commit were queued/in progress when recorded; do not mark the new Switch split, QNX move, Meson expansion or NMake removal as validated until those runs complete.
