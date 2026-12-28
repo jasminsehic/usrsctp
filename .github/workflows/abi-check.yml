@@ -1,12 +1,9 @@
 name: ABI check
 
 on:
-  push:
-    branches: [master, ci/separate-build-test-workflows]
   pull_request:
     branches: [master]
   workflow_dispatch:
-
 permissions:
   contents: read
 
