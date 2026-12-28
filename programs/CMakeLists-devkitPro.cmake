@@ -26,7 +26,7 @@ if (NOT SWITCH_TEST_LABEL STREQUAL "all" AND NOT SWITCH_TEST_LABEL STREQUAL "smo
 	message(FATAL_ERROR "SWITCH_TEST_LABEL must be all or smoke")
 endif ()
 
-set(SWITCH_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/switch-test-apps" CACHE PATH
+set(SWITCH_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/devkitpro-test-apps" CACHE PATH
 	"Directory for packaged Switch NRO applications")
 set(_switch_apps_dir "${SWITCH_TEST_OUTPUT_DIR}/apps")
 set(_switch_elf_dir "${CMAKE_CURRENT_BINARY_DIR}/switch-elf")
@@ -171,5 +171,5 @@ if (NOT _switch_count)
 	message(FATAL_ERROR "No tests matched SWITCH_TEST_LABEL=${SWITCH_TEST_LABEL}")
 endif ()
 
-add_custom_target(switch-test-apps DEPENDS ${_switch_outputs})
+add_custom_target(devkitpro-test-apps DEPENDS ${_switch_outputs})
 message(STATUS "Configured ${_switch_count} Switch NRO applications (label: ${SWITCH_TEST_LABEL})")
