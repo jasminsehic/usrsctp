@@ -75,7 +75,6 @@ for config in "ON ON ON" "ON ON OFF" "ON OFF ON" "ON OFF OFF" "OFF ON ON" "OFF O
   run_with_timeout "$BUILD_TIMEOUT_SECONDS" "CMake configure $build_dir" cmake -S . -B "$build_dir" -G "Unix Makefiles" \
     -DCMAKE_MAKE_PROGRAM="$MAKE_PROGRAM" \
     -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Debug}" \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DCMAKE_AR="$CMAKE_AR_PROGRAM" \
     -DCMAKE_RANLIB="$CMAKE_RANLIB_PROGRAM" \
