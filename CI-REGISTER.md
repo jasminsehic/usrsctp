@@ -1239,3 +1239,14 @@ Operational note: GitHub path-filtered workflows can be skipped when no paths ma
 
 
 Trigger implementation follow-up: the CIFuzz job-level conditions that still mentioned push and schedule events were removed after the workflow-level triggers were changed to PR/manual only. This prevents stale, unreachable event logic from obscuring the actual policy. The implementation branch contains the final cleanup at `d074fdaf74d42f2b6d4e9ad132053a3c1f047386`.
+
+
+### Cppcheck Unix address-family configuration correction (2026-12-28)
+
+The Unix Cppcheck matrix initially omitted `INET` and `INET6` from its explicit preprocessor definitions. The normal CMake userspace build enables both by default (`sctp_inet=1`, `sctp_inet6=1`), so the static-analysis configuration did not match the actual Linux build configuration.
+
+- Updated the `unix32`, `unix64`, and `mips32` Cppcheck matrix definitions to include `-DINET -DINET6`.
+- No production source change or broad suppression was made at this stage. Reassess the three `sctp_asconf.c` uninitialized-variable diagnostics after the corrected configuration runs; only add defensive initialization/guarding if they persist, and only consider a narrow suppression if the corrected analysis still demonstrably cannot follow the switch.
+- Implementation commit: `6af36b1a77dd90dfbd5e570417d05e0750f6f610` (`Align Unix Cppcheck address-family defines`).
+- The new PR #64 Cppcheck run is `52211070278`; all six platform jobs (unix32, unix64, mips32, win32A, win32W, win64) must complete before the matrix is considered validated.
+- The earlier run `52209500547` had unix32 fail with the three diagnostics in `sctp_asconf.c`; at the last check, win32A was still running and the other four jobs were queued. Those results belong to the old, mismatched configuration and should not be treated as final matrix validation.
