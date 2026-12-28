@@ -254,6 +254,7 @@ input_worker(void *unused)
 			sctp_test_sched_yield();
 		}
 	}
+	tracef("input worker: stop requested and packet queues drained; exiting");
 	return (NULL);
 }
 
@@ -644,14 +645,42 @@ main(void)
 		return (EXIT_FAILURE);
 	}
 
+	tracef("cleanup: closing endpoint A socket");
 	usrsctp_close(a.sock);
+	tracef("cleanup: endpoint A socket closed");
+
+	tracef("cleanup: closing endpoint B socket");
 	usrsctp_close(b.sock);
+	tracef("cleanup: endpoint B socket closed");
+
+	tracef("cleanup: closing listener socket");
 	usrsctp_close(listener);
+	tracef("cleanup: listener socket closed");
+
+	tracef("cleanup: deregistering endpoint A address");
 	usrsctp_deregister_address(&a);
+	tracef("cleanup: endpoint A address deregistered");
+
+	tracef("cleanup: deregistering endpoint B address");
 	usrsctp_deregister_address(&b);
+	tracef("cleanup: endpoint B address deregistered");
+
+	tracef("cleanup: requesting input worker stop");
 	atomic_store(&stop_input, 1);
+	tracef("cleanup: joining input worker");
 	pthread_join(input_thread_id, NULL);
-	for (elapsed = 0; usrsctp_finish() != 0; elapsed += 100) {
+	tracef("cleanup: input worker joined");
+
+	for (elapsed = 0;; elapsed += 100) {
+		int finish_rc;
+
+		tracef("cleanup: calling usrsctp_finish elapsed=%d ms", elapsed);
+		finish_rc = usrsctp_finish();
+		tracef("cleanup: usrsctp_finish returned=%d elapsed=%d ms",
+		       finish_rc, elapsed);
+		if (finish_rc == 0) {
+			break;
+		}
 		if (elapsed >= 10000) {
 			fprintf(stderr, "usrsctp_finish() did not complete\n");
 			return (EXIT_FAILURE);
