@@ -1107,3 +1107,18 @@ The Windows Cppcheck matrix has been changed to install MinGW-w64 cross compiler
 ### Latest workflow validation state
 
 After the Hurd instrumentation, Cppcheck MinGW toolchain change and analyzer-driven source edits, branch head is `23003fb24c2cba1bf194ee0f38516954626da122`. Workflow runs at the last check were pending/queued/in progress; no validation claim is made for these latest changes yet.
+
+
+### Targeted Clang false-positive suppressions (2026-12-28)
+
+Correction to the preceding note about suppression support: Clang Static Analyzer supports the statement-level __attribute__((suppress)) annotation. The source now uses it only under #ifdef __clang_analyzer__, so normal compiler builds are unaffected.
+
+- sctp_asconf.c: suppress the queue-lookup use-after-free diagnostic at the queue traversal condition. The preceding ACK processing removes the entry, and each lookup starts at the current queue head.
+- sctp_indata.c: suppress the two leak diagnostics at the return paths where nc remains owned by the unordered stream queue or control remains owned by the read-queue/callback path.
+- user_mbuf.c: suppress the use-after-free diagnostic at the return of the saved m_next pointer; the next pointer is captured before the current mbuf is freed.
+
+These are narrow, source-local annotations, not checker-wide or file-wide exclusions. The unix.Malloc checker remains enabled, so the potential temporary route leak in sctp_output.c remains visible. The two reset-list UAF warnings are expected to be addressed by the prior next-pointer-before-free restructuring; confirm in the next scan-build report.
+
+The earlier statement that scan-build has no reliable per-line suppression mechanism is superseded by this correction. The implementation uses Clang's supported suppression attribute as documented by LLVM.
+
+Latest implementation branch head after these annotations: d30aef9eb4e29d30e6c911edf19bebc3d2a3ed51. The corresponding Cppcheck, scan-build, integration, build and test workflows have started; results are pending. Earlier runs triggered by intermediate commits were cancelled by concurrency and are not validation evidence.
