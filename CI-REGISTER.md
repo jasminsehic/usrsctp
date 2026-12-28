@@ -1345,7 +1345,7 @@ The PR #64 head now contains the agreed Windows `CreateProcessA` implementation 
 
 - The implementation was already present at commit `a96b2123d984d38404179ec9260af36bcc536546` (`Fix Windows process launch diagnostics`).
 - The earlier MSVC and MinGW failure at run `52211143472` predates this implementation and is not evidence against it.
-- The current PR #64 head is `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7`. Its PR-triggered Windows x64/x86 MSVC and MinGW integration jobs must complete before the process-runner correction is considered validated.
+- At the time of this register entry, PR #64 head was `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7`. Subsequent Windows validation must be checked against the latest PR head before considering the process-runner correction validated.
 - The separate `EADDRNOTAVAIL` loopback bind issue remains unconfirmed and must be reassessed using the new run. Do not change bind addresses or stack address-registration behaviour without evidence.
 
 #### GNU Hurd integration diagnostics
@@ -1363,7 +1363,7 @@ Implementation commits on `ci/separate-build-test-workflows`:
 - `dd10b8bb41741c4af3a4158e6ddaf2b9ed50536d` — expose UDP receive-socket setup failures before debug initialisation.
 - `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7` — log destination ancillary metadata.
 
-The diagnostic work was extended after the initial PR validation event to add explicit UDP receive-thread creation failure messages. Final implementation head: `85cae4f79a952768b3da6c17f1976238c065a4e6`. The earlier validation run [52216544446](https://github.com/jasminsehic/usrsctp/actions/runs/52216544446) targeted the immediately preceding commit `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7` and is superseded; final-head validation is now queued as [SCTP integration tests run 52216624413](https://github.com/jasminsehic/usrsctp/actions/runs/52216624413), alongside the other PR checks. No GNU Hurd diagnostic result is available yet.
+The diagnostic work was extended after the initial PR validation event to add explicit UDP receive-thread creation failure messages. Final implementation head before the Cppcheck cleanup: `85cae4f79a952768b3da6c17f1976238c065a4e6`. The earlier validation run [52216544446](https://github.com/jasminsehic/usrsctp/actions/runs/52216544446) targeted the immediately preceding commit `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7` and is superseded; final-head validation is now queued as [SCTP integration tests run 52216624413](https://github.com/jasminsehic/usrsctp/actions/runs/52216624413), alongside the other PR checks. No GNU Hurd diagnostic result is available yet.
 
 The diagnostics are intended to distinguish:
 1. UDP receive-socket initialisation failure (socket, packet-info option, timeout, bind or thread creation);
@@ -1373,3 +1373,12 @@ The diagnostics are intended to distinguish:
 5. successful receive metadata followed by SCTP input-processing failure.
 
 No GNU Hurd root cause has been established and no functional workaround has been applied. Reassess from the next Hurd log before changing production behaviour.
+
+
+### Cppcheck compatibility header and suppressions cleanup
+
+- Removed `.github/cppcheck/compat.h`. Its only definition was a fallback for `timercmp`, which is not referenced by the analysed usrsctp source. The Unix Cppcheck workflow no longer injects this header or watches the now-removed directory.
+- Moved the five source-specific `uninitvar` suppressions from `.cppcheck-suppressions` to inline `// cppcheck-suppress` annotations beside the affected uses in `sctp_asconf.c`, `sctputil.c` and `user_socket.c`. Each annotation includes the reason.
+- Retained `.cppcheck-suppressions` for the four Win32 `internalAstError` file-level suppressions caused by Cppcheck 2.13's BSD queue-macro parsing limitations. Those files remain covered by the Unix scan.
+- The workflow already enabled `--inline-suppr`; no change to Cppcheck's suppression mode was needed.
+- Implementation commit: `26b236603c17c13158902ce1bd3e351821a810cc` (`Move Cppcheck suppressions inline`). PR #64 now points to this commit; Cppcheck must be rerun on this head to validate the cleanup.
