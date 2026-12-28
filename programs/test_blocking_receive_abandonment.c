@@ -18,7 +18,6 @@
 #include "pthread_helper.h"
 #include <errno.h>
 #include <pthread.h>
-#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -59,7 +58,6 @@ static pthread_t input_thread_id;
 static atomic_int stop_input;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
-static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int filter_data;
 static int allow_message_b;
 static int first_data_delivered;
@@ -74,46 +72,11 @@ static int third_receive_valid;
 static int receive_failed;
 static int receive_errno;
 
-static void
-trace_output(const char *tag, const char *format, va_list ap)
-{
-	struct timespec now;
-	char message[2048];
-	int length;
 
-	sctp_test_clock_gettime(CLOCK_MONOTONIC, &now);
-	length = vsnprintf(message, sizeof(message), format, ap);
-	if (length < 0) {
-		message[0] = '\0';
-	} else {
-		message[sizeof(message) - 1] = '\0';
-	}
-	pthread_mutex_lock(&log_mutex);
-	/* fprintf is redirected to Switch debug output by the test runtime. */
-	fprintf(stderr, "[+%lld.%03ld] [%s] %s\n", (long long)now.tv_sec,
-	        now.tv_nsec / 1000000L, tag, message);
-	pthread_mutex_unlock(&log_mutex);
-}
 
-static void
-tracef(const char *format, ...)
-{
-	va_list ap;
 
-	va_start(ap, format);
-	trace_output("test", format, ap);
-	va_end(ap);
-}
 
-static void
-debug_printf(const char *format, ...)
-{
-	va_list ap;
 
-	va_start(ap, format);
-	trace_output("usrsctp", format, ap);
-	va_end(ap);
-}
 
 static int
 packet_has_chunk(const void *buf, size_t length, uint8_t type)
@@ -154,7 +117,7 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 	(void)tos;
 	(void)set_df;
 	if ((to == NULL) || (length > MAX_PACKET_SIZE)) {
-		tracef("conn_output invalid destination=%p len=%zu", (void *)to, length);
+		
 		return (EINVAL);
 	}
 	if (from == &a) {
@@ -174,26 +137,23 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 			pthread_cond_broadcast(&cond);
 		}
 		pthread_mutex_unlock(&mutex);
-		tracef("conn_output A->B len=%zu DATA=%d FORWARD-TSN=%d drop=%d",
-		       length, has_data, has_forward_tsn, drop);
+		
 	} else {
-		tracef("conn_output B->A len=%zu", length);
+		
 	}
 	if (drop) {
 		return (0);
 	}
 	pthread_mutex_lock(&to->mutex);
 	if (to->count == MAX_PACKETS) {
-		tracef("conn_output queue full destination=%s len=%zu",
-		       to == &a ? "A" : "B", length);
+		
 		pthread_mutex_unlock(&to->mutex);
 		return (ENOBUFS);
 	}
 	packet = &to->queue[to->count++];
 	packet->length = length;
 	memcpy(packet->data, buf, length);
-	tracef("queued packet destination=%s depth=%u",
-	       to == &a ? "A" : "B", to->count);
+	
 	pthread_mutex_unlock(&to->mutex);
 	return (0);
 }
@@ -221,10 +181,7 @@ deliver(struct endpoint *ep)
 	int count = 0;
 
 	while (pop_packet(ep, &packet)) {
-		tracef("conninput endpoint=%s packet=%d len=%zu DATA=%d FORWARD-TSN=%d",
-		       ep == &a ? "A" : "B", count + 1, packet.length,
-		       packet_has_chunk(packet.data, packet.length, 0),
-		       packet_has_chunk(packet.data, packet.length, 192));
+		
 		usrsctp_conninput(ep, packet.data, packet.length, 0);
 		count++;
 	}
@@ -320,15 +277,14 @@ receive_shutdown_complete(struct socket *sock)
 		if (errno == EWOULDBLOCK || errno == EAGAIN) {
 			return (0);
 		}
-		tracef("shutdown receive failed socket=%p errno=%d",
-		       (void *)sock, errno);
+		
 		return (-1);
 	}
 	if ((flags & MSG_NOTIFICATION) != 0 &&
 	    (size_t)n >= sizeof(struct sctp_assoc_change)) {
 		if (notification.sn_header.sn_type == SCTP_ASSOC_CHANGE &&
 		    notification.sn_assoc_change.sac_state == SCTP_SHUTDOWN_COMP) {
-			tracef("SCTP_SHUTDOWN_COMP received socket=%p", (void *)sock);
+			
 			return (1);
 		}
 	}
@@ -360,13 +316,12 @@ wait_for_shutdown_complete(void)
 			server_complete = rc;
 		}
 		if (client_complete && server_complete) {
-			tracef("graceful shutdown completed on both endpoints");
+			
 			return (0);
 		}
 		sctp_test_usleep(10000);
 	}
-	tracef("timed out waiting for shutdown completion client=%d server=%d",
-	       client_complete, server_complete);
+	
 	return (-1);
 }
 
@@ -378,7 +333,7 @@ wait_for_flag(int *flag, const char *what)
 
 	sctp_test_clock_gettime(CLOCK_REALTIME, &deadline);
 	deadline.tv_sec += TEST_TIMEOUT_SECONDS;
-	tracef("waiting for %s (timeout=%d seconds)", what, TEST_TIMEOUT_SECONDS);
+	
 	pthread_mutex_lock(&mutex);
 	while (!*flag && !receive_failed && rc == 0) {
 		rc = pthread_cond_timedwait(&cond, &mutex, &deadline);
@@ -388,16 +343,14 @@ wait_for_flag(int *flag, const char *what)
 		int saved_errno = receive_errno;
 		pthread_mutex_unlock(&mutex);
 		if (failed) {
-			tracef("receive worker failed before %s (errno=%d)", what,
-			       saved_errno);
+			
 		} else {
-			tracef("timed out waiting for %s (pthread_cond_timedwait rc=%d errno=%d)",
-			       what, rc, saved_errno);
+			
 		}
 		exit(EXIT_FAILURE);
 	}
 	pthread_mutex_unlock(&mutex);
-	tracef("wait complete: %s", what);
+	
 }
 
 static void *
@@ -420,15 +373,11 @@ receive_worker(void *unused)
 	infotype = 0;
 	flags = 0;
 	errno = 0;
-	tracef("receiver: blocking recv #1 begin; expect truncated partial record");
+	
 	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
-	tracef("receiver: recv #1 n=%zd errno=%d flags=0x%x fromlen=%u infolen=%u "
-	       "infotype=%u sid=%u ssn=%u tsn=%u ppid=%u assoc=%u",
-	       n, errno, flags, (unsigned int)fromlen, (unsigned int)infolen,
-	       infotype, rcvinfo.rcv_sid, rcvinfo.rcv_ssn, rcvinfo.rcv_tsn,
-	       rcvinfo.rcv_ppid, rcvinfo.rcv_assoc_id);
+	
 	pthread_mutex_lock(&mutex);
 	/* The blocked receive returns A as a truncated record when FORWARD-TSN aborts it. */
 	if (n <= 0 || n >= MESSAGE_SIZE ||
@@ -440,17 +389,14 @@ receive_worker(void *unused)
 		first_receive_valid = 1;
 		for (i = 0; i < (size_t)n; i++) {
 			if (buffer[i] != 0x5a) {
-				tracef("receiver: message A payload mismatch offset=%zu value=0x%02x",
-				       i, buffer[i]);
+				
 				first_receive_valid = 0;
 				break;
 			}
 		}
 	}
 	first_receive_done = 1;
-	tracef("receiver: first record valid=%d n=%zd flags=0x%x EOR=%d TRUNC=%d NOTIFICATION=%d",
-	       first_receive_valid, n, flags, !!(flags & MSG_EOR),
-	       !!(flags & MSG_TRUNC), !!(flags & MSG_NOTIFICATION));
+	
 	pthread_cond_broadcast(&cond);
 	pthread_mutex_unlock(&mutex);
 	if (!first_receive_valid) {
@@ -464,13 +410,11 @@ receive_worker(void *unused)
 	infotype = 0;
 	flags = 0;
 	errno = 0;
-	tracef("receiver: blocking recv #2 begin; expect PD-ABORTED notification");
+	
 	n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 	                  (struct sockaddr *)&from, &fromlen,
 	                  &rcvinfo, &infolen, &infotype, &flags);
-	tracef("receiver: recv #2 n=%zd errno=%d flags=0x%x fromlen=%u infolen=%u infotype=%u notification=%d",
-	       n, errno, flags, (unsigned int)fromlen, (unsigned int)infolen,
-	       infotype, !!(flags & MSG_NOTIFICATION));
+	
 	pthread_mutex_lock(&mutex);
 	if (n < (ssize_t)sizeof(struct pdapi_event_prefix) ||
 	    (flags & MSG_NOTIFICATION) == 0) {
@@ -479,9 +423,7 @@ receive_worker(void *unused)
 		const struct pdapi_event_prefix *event =
 		    (const struct pdapi_event_prefix *)buffer;
 
-		tracef("receiver: notification type=%u flags=0x%x length=%u indication=%u expected_type=%u expected_indication=%u",
-		       event->type, event->flags, event->length, event->indication,
-		       SCTP_PARTIAL_DELIVERY_EVENT, SCTP_PARTIAL_DELIVERY_ABORTED);
+		
 		if (event->length == (uint32_t)n &&
 		    event->type == SCTP_PARTIAL_DELIVERY_EVENT &&
 		    event->indication == SCTP_PARTIAL_DELIVERY_ABORTED) {
@@ -492,8 +434,7 @@ receive_worker(void *unused)
 		}
 	}
 	second_receive_done = 1;
-	tracef("receiver: PD-ABORTED validated=%d receive_failed=%d",
-	       notification_seen, receive_failed);
+	
 	pthread_cond_broadcast(&cond);
 	pthread_mutex_unlock(&mutex);
 	if (!notification_seen) {
@@ -513,8 +454,7 @@ receive_worker(void *unused)
 		n = usrsctp_recvv(b.sock, buffer, sizeof(buffer),
 		                  (struct sockaddr *)&from, &fromlen,
 		                  &rcvinfo, &infolen, &infotype, &flags);
-		tracef("receiver: recv #3 n=%zd errno=%d flags=0x%x total_before=%zu infotype=%u",
-		       n, errno, flags, total, infotype);
+		
 		if (n <= 0 || (flags & MSG_NOTIFICATION) != 0 ||
 		    total + (size_t)n > MESSAGE_SIZE) {
 			third_receive_valid = 0;
@@ -522,8 +462,7 @@ receive_worker(void *unused)
 		}
 		for (i = 0; i < (size_t)n; i++) {
 			if (buffer[i] != 0xa5) {
-				tracef("receiver: B payload mismatch offset=%zu value=0x%02x",
-				       total + i, buffer[i]);
+				
 				third_receive_valid = 0;
 				break;
 			}
@@ -534,8 +473,7 @@ receive_worker(void *unused)
 	} while ((flags & MSG_EOR) == 0 && total < MESSAGE_SIZE);
 	if (total != MESSAGE_SIZE || (flags & MSG_EOR) == 0)
 		third_receive_valid = 0;
-	tracef("receiver: message B valid=%d total=%zu final_flags=0x%x EOR=%d",
-	       third_receive_valid, total, flags, !!(flags & MSG_EOR));
+	
 	pthread_mutex_lock(&mutex);
 	third_receive_done = 1;
 	pthread_cond_broadcast(&cond);
@@ -556,16 +494,15 @@ main(void)
 
 	// cppcheck-suppress invalidFunctionArg ; MinGW defines _IONBF as 4, a valid CRT mode.
 	setvbuf(stderr, NULL, _IONBF, 0);
-	tracef("test start: fragment_interleave=0 message_size=%d partial_delivery_point=512 ttl_ms=%d",
-	       MESSAGE_SIZE, PR_TTL_MS);
+	
 	memset(&a, 0, sizeof(a));
 	memset(&b, 0, sizeof(b));
 	pthread_mutex_init(&a.mutex, NULL);
 	pthread_mutex_init(&b.mutex, NULL);
 	a.peer = &b;
 	b.peer = &a;
-	tracef("initializing usrsctp and AF_CONN endpoints");
-	usrsctp_init(0, conn_output, debug_printf);
+	
+	usrsctp_init(0, conn_output, NULL);
 	usrsctp_register_address(&a);
 	usrsctp_register_address(&b);
 	if (pthread_create(&input_thread_id, NULL, input_worker, NULL) != 0) {
@@ -604,7 +541,7 @@ main(void)
 		sctp_test_usleep(1000);
 	}
 	if (accepted == NULL) {
-		tracef("association setup failed: accept timed out");
+		
 		fprintf(stderr, "Association setup failed: accept timed out\n");
 		return (EXIT_FAILURE);
 	}
@@ -616,7 +553,7 @@ main(void)
 		sctp_test_usleep(1000);
 	}
 	if (!established(a.sock) || !established(b.sock)) {
-		tracef("association setup failed: status not established");
+		
 		fprintf(stderr, "Association setup failed: status not established\n");
 		return (EXIT_FAILURE);
 	}
@@ -663,7 +600,7 @@ main(void)
 			return (EXIT_FAILURE);
 		}
 	}
-	tracef("configured SCTP_FRAGMENT_INTERLEAVE=0; setting blocking receive mode");
+	
 	if (usrsctp_set_non_blocking(b.sock, 0) < 0) {
 		perror("set blocking receive");
 		return (EXIT_FAILURE);
@@ -682,12 +619,11 @@ main(void)
 	pthread_mutex_lock(&mutex);
 	filter_data = 1;
 	pthread_mutex_unlock(&mutex);
-	tracef("sending ordered message A with PR-SCTP TTL=%d ms bytes=%d",
-	       PR_TTL_MS, MESSAGE_SIZE);
+	
 	errno = 0;
 	rc = (int)usrsctp_sendv(a.sock, message, sizeof(message), NULL, 0, &spa,
 	                        sizeof(spa), SCTP_SENDV_SPA, 0);
-	tracef("send message A returned=%d errno=%d", rc, errno);
+	
 	if (rc != MESSAGE_SIZE) {
 		perror("send partial message A");
 		return (EXIT_FAILURE);
@@ -695,9 +631,7 @@ main(void)
 	wait_for_flag(&first_receive_done, "partial fragment of message A");
 	wait_for_flag(&forward_tsn_delivered, "FORWARD-TSN output");
 	wait_for_flag(&second_receive_done, "partial-delivery-aborted notification");
-	tracef("post-abandonment state: first_receive_valid=%d pd_aborted=%d dropped_data=%d forward_tsn=%d",
-	       first_receive_valid, notification_seen, later_data_dropped,
-	       forward_tsn_delivered);
+	
 	if (!first_receive_valid || !notification_seen || later_data_dropped == 0) {
 		fprintf(stderr, "R5 precondition failed: partial fragment, PD-ABORTED notification, or data filtering missing\n");
 		return (EXIT_FAILURE);
@@ -710,18 +644,18 @@ main(void)
 	pthread_mutex_lock(&mutex);
 	allow_message_b = 1;
 	pthread_mutex_unlock(&mutex);
-	tracef("sending intact ordered message B bytes=%d", MESSAGE_SIZE);
+	
 	errno = 0;
 	rc = (int)usrsctp_sendv(a.sock, message, sizeof(message), NULL, 0, &spa,
 	                        sizeof(spa), SCTP_SENDV_SPA, 0);
-	tracef("send message B returned=%d errno=%d", rc, errno);
+	
 	if (rc != MESSAGE_SIZE) {
 		perror("send message B");
 		return (EXIT_FAILURE);
 	}
 	wait_for_flag(&third_receive_done, "intact message B");
 	pthread_join(receiver, NULL);
-	tracef("post-message-B state: third_receive_valid=%d", third_receive_valid);
+	
 	if (!third_receive_valid) {
 		fprintf(stderr, "R5 receive sequence failed: message B was not intact\n");
 		return (EXIT_FAILURE);
@@ -731,7 +665,7 @@ main(void)
 		perror("set non-blocking mode for shutdown notification");
 		return (EXIT_FAILURE);
 	}
-	tracef("initiating one-sided graceful shutdown with SHUT_WR");
+	
 	if (usrsctp_shutdown(a.sock, SHUT_WR) < 0) {
 		perror("usrsctp_shutdown");
 		return (EXIT_FAILURE);
@@ -755,7 +689,7 @@ main(void)
 		}
 		sctp_test_usleep(100000);
 	}
-	tracef("test passed; dropped_data=%d", later_data_dropped);
+	
 	printf("Passed: abandoned A, PD-ABORTED notification, and intact B receive sequence\n");
 	return (EXIT_SUCCESS);
 }
