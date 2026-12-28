@@ -14,3 +14,11 @@ legacyUninitvar:*/avx512fintrin.h
 
 # Redundant self-assignment is in the MinGW Windows SDK header, not project code.
 selfAssignment:*/winnt.h
+
+# Cppcheck false positives in GCC 13 MinGW x86/x64 compiler intrinsic headers.
+invalidPointerCast:*/x86_64-w64-mingw32/13-win32/include/*intrin.h
+selfAssignment:*/x86_64-w64-mingw32/13-win32/include/*intrin.h
+shiftTooManyBitsSigned:*/x86_64-w64-mingw32/13-win32/include/*intrin.h
+invalidPointerCast:*/i686-w64-mingw32/13-win32/include/*intrin.h
+selfAssignment:*/i686-w64-mingw32/13-win32/include/*intrin.h
+shiftTooManyBitsSigned:*/i686-w64-mingw32/13-win32/include/*intrin.h
