@@ -298,7 +298,6 @@ if (NOT sctp_inet)
 endif ()
 
 # Reproduce the historical SCTP client/server paths locally on loopback.
-# Switch (CMAKE_SYSTEM_NAME=Generic) cannot spawn peer processes from an NRO.
 if (sctp_inet AND sctp_inet6 AND NOT SCTP_SWITCH)
 	sctp_add_test(NAME test_integration_clients
 		COMMAND test_integration_runner
