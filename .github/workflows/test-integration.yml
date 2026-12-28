@@ -42,9 +42,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: melusina-org/setup-macports@66fd4bdb47d9eb8033b1f2634479d1cc8c556b7f
-        with:
-          parameters: .github/parameters/macports-build.yml
+      - run: brew install cmake make
       - run: sh .github/scripts/cmake-feature-matrix.sh integration gmake
 
   freebsd:
