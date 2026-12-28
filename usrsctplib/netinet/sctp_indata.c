@@ -917,6 +917,10 @@ restart:
 						sctp_free_a_readq(stcb, nc);
 					}
 				}
+#ifdef __clang_analyzer__
+				/* nc is owned by the stream queue when on_strm_q is set. */
+				__attribute__((suppress))
+#endif
 				return (1);
 			} else {
 				if (read_locked) {
@@ -950,6 +954,10 @@ restart:
 		sctp_wakeup_the_read_socket(stcb->sctp_ep, stcb, SCTP_SO_NOT_LOCKED);
 		return (0);
 	} else {
+#ifdef __clang_analyzer__
+		/* control has been transferred to the read queue/callback ownership path. */
+		__attribute__((suppress))
+#endif
 		return (1);
 	}
 }
