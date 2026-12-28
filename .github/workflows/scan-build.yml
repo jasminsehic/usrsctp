@@ -2,11 +2,9 @@ name: Clang scan-build
 
 on:
   push:
-    branches: [master, ci/separate-build-test-workflows]
+    branches: [master, 'release/**']
   pull_request:
-    branches: [master]
   workflow_dispatch:
-
 permissions:
   contents: read
 
