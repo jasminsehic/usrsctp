@@ -1250,3 +1250,6 @@ The Unix Cppcheck matrix initially omitted `INET` and `INET6` from its explicit 
 - Implementation commit: `6af36b1a77dd90dfbd5e570417d05e0750f6f610` (`Align Unix Cppcheck address-family defines`).
 - The new PR #64 Cppcheck run is `52211070278`; all six platform jobs (unix32, unix64, mips32, win32A, win32W, win64) must complete before the matrix is considered validated.
 - The earlier run `52209500547` had unix32 fail with the three diagnostics in `sctp_asconf.c`; at the last check, win32A was still running and the other four jobs were queued. Those results belong to the old, mismatched configuration and should not be treated as final matrix validation.
+
+
+Cppcheck configuration follow-up: a verification read-back caught that the first workflow edit had changed only the first matching Unix definition (unix64), not unix32 and mips32. The follow-up commit `9bc1120a7615e1c4b76a0c254ecfede5dbb8b887` updates the remaining two entries. The intended final state is now all three Unix models explicitly defining both `INET` and `INET6`. The initial validation run `52211070278` was superseded/cancelled by the subsequent PR synchronize event; use the new Cppcheck run for commit `9bc1120a7615e1c4b76a0c254ecfede5dbb8b887` as the validation run.
