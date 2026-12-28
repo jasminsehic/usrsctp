@@ -388,7 +388,7 @@ jobs:
       run: |
         cmake --build cmake_build \
               --parallel 2 \
-              --config ${{ matrix.config.cmake_build_type }} \
+              --config ${{ matrix.cmake_build_type }} \
               --target install \
               --clean-first
 
