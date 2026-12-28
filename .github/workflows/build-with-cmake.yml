@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   debian:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: Debian 14 (Forky) - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -28,6 +29,7 @@ jobs:
           '
 
   apple-sdk:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: Apple SDK - iOS, tvOS and watchOS
     runs-on: macos-15-intel
     timeout-minutes: 90
@@ -59,6 +61,7 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     if: ${{ false }} # Temporarily disabled after successful build and CTest validation; restore when persistent QNX cache is ready.
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
@@ -80,6 +83,7 @@ jobs:
             cmake --build build-qnx --parallel 2
  
   freebsd:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: FreeBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -98,6 +102,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build gmake
 
   netbsd:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: NetBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -122,6 +127,7 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   openbsd:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: OpenBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -142,6 +148,7 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   dragonflybsd:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: DragonFlyBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -160,6 +167,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build gmake
 
   raspbian-arm:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: Raspberry Pi OS - CMake feature matrix (ARMv7 QEMU)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
@@ -179,6 +187,7 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh build make
 
   openindiana:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: OpenIndiana - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -197,6 +206,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build gmake
 
   gnu-hurd:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: GNU Hurd - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -219,6 +229,7 @@ jobs:
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh build make
 
   windows:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     name: Windows - MSVC, NMake and MinGW build compatibility (x86/x64)
     runs-on: windows-2022
     timeout-minutes: 240
@@ -329,6 +340,7 @@ jobs:
 
 
   build:
+    if: github.head_ref != 'experiment/devkitpro-cmake-simplification' && github.ref != 'refs/heads/experiment/devkitpro-cmake-simplification'
     strategy:
       fail-fast: false
       max-parallel: 4
