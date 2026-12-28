@@ -2381,8 +2381,8 @@ finish_express_del:
 		need_reasm_check = 0;
 	}
 	/* check the special flag for stream resets */
-	while (((liste = TAILQ_FIRST(&asoc->resetHead)) != NULL) &&
-	       SCTP_TSN_GE(asoc->cumulative_tsn, liste->tsn)) {
+	liste = TAILQ_FIRST(&asoc->resetHead);
+	while ((liste != NULL) && SCTP_TSN_GE(asoc->cumulative_tsn, liste->tsn)) {
 		/*
 		 * we have finished working through the backlogged TSN's now
 		 * time to reset streams. 1: call reset function. 2: free
@@ -2391,9 +2391,13 @@ finish_express_del:
 		 */
 		struct sctp_stream_reset_list *next_liste;
 
-		sctp_reset_in_stream(stcb, liste->number_entries, liste->list_of_streams);
-		/* Preserve the next entry before removing and freeing this one. */
+		/*
+		 * The queue owns liste until it is removed. Save the next live
+		 * entry before processing and freeing liste, then continue from
+		 * that saved entry rather than re-reading the queue head.
+		 */
 		next_liste = TAILQ_NEXT(liste, next_resp);
+		sctp_reset_in_stream(stcb, liste->number_entries, liste->list_of_streams);
 		TAILQ_REMOVE(&asoc->resetHead, liste, next_resp);
 		sctp_send_deferred_reset_response(stcb, liste, SCTP_STREAM_RESET_RESULT_PERFORMED);
 		SCTP_FREE(liste, SCTP_M_STRESET);
@@ -2447,6 +2451,7 @@ finish_express_del:
 				}
 			}
 		}
+		liste = next_liste;
 	}
 	return (1);
 }
