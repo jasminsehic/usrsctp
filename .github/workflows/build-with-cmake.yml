@@ -47,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Install universal prebuilt CMake
-        run: sh .github/scripts/install-cmake-macos.sh
+        run: bash .github/scripts/install-cmake-macos.sh
       - name: Configure Apple SDK build
         shell: bash
         run: |
@@ -353,7 +353,7 @@ jobs:
 
     - name: Install universal prebuilt CMake (macOS)
       if: ${{ runner.os == 'macOS' }}
-      run: sh .github/scripts/install-cmake-macos.sh
+      run: bash .github/scripts/install-cmake-macos.sh
 
     - name: Verify Ninja (macOS)
       if: ${{ runner.os == 'macOS' }}
