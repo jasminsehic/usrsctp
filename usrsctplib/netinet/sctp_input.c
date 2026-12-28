@@ -4981,9 +4981,6 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 			*offset = length;
 			return (stcb);
 		}
-		                          ch->chunk_type == SCTP_SHUTDOWN ? "sctp_handle_shutdown" :
-		                          ch->chunk_type == SCTP_SHUTDOWN_ACK ? "sctp_handle_shutdown_ack" :
-		                          ch->chunk_type == SCTP_SHUTDOWN_COMPLETE ? "sctp_handle_shutdown_complete" : "other");
 
 		num_chunks++;
 		/* Save off the last place we got a control from */
