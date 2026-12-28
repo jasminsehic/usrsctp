@@ -2,11 +2,21 @@ name: Cppcheck
 
 on:
   push:
-    branches: [master, ci/separate-build-test-workflows]
+    branches: [master, 'release/**']
   pull_request:
-    branches: [master]
+    paths:
+      - 'usrsctplib/**'
+      - 'programs/**'
+      - '.github/workflows/cppcheck.yml'
+      - '.github/cppcheck/**'
+      - '.cppcheck-suppressions'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'configure.ac'
+      - 'Makefile.am'
+      - 'programs/Makefile.am'
+      - 'meson.build'
   workflow_dispatch:
-
 permissions:
   contents: read
 
