@@ -1335,3 +1335,41 @@ The win64 job did not report the earlier sctp_asconf.c conditional-address-famil
 The separate MinGW integration job https://github.com/jasminsehic/usrsctp/actions/runs/52211143472/job/161455124650?pr=64 also failed with the old OpenProcess failed ... (error 87) diagnostics and timed out. It predates the CreateProcess commits above and therefore does not validate the fix.
 
 Follow-up correction: the CreateProcess implementation's diagnostic strings were corrected to use normal newline escapes in commit a96b2123d984d38404179ec9260af36bcc536546. This is the current runner commit; it contains CreateProcessA and no remaining _spawnv or OpenProcess references. The PR-triggered validation is pending and has not yet demonstrated a passing Windows build or integration run.
+
+
+### GNU Hurd UDP-encapsulation diagnostics and Windows process-runner validation (2026-12-28)
+
+#### Windows process runner
+
+The PR #64 head now contains the agreed Windows `CreateProcessA` implementation in `programs/test_integration_runner.c`. It builds a Windows CRT-compatible command line, retains `PROCESS_INFORMATION.hProcess`, closes the primary thread handle, and uses the process handle for waiting, exit-code collection and termination. The old `_spawnv(_P_NOWAIT)` / PID truncation / `OpenProcess` sequence is absent.
+
+- The implementation was already present at commit `a96b2123d984d38404179ec9260af36bcc536546` (`Fix Windows process launch diagnostics`).
+- The earlier MSVC and MinGW failure at run `52211143472` predates this implementation and is not evidence against it.
+- The current PR #64 head is `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7`. Its PR-triggered Windows x64/x86 MSVC and MinGW integration jobs must complete before the process-runner correction is considered validated.
+- The separate `EADDRNOTAVAIL` loopback bind issue remains unconfirmed and must be reassessed using the new run. Do not change bind addresses or stack address-registration behaviour without evidence.
+
+#### GNU Hurd integration diagnostics
+
+The GNU Hurd integration job already builds with `-DSCTP_INTEGRATION_TRACE`. Added targeted, trace-gated instrumentation without changing socket or SCTP behaviour:
+
+- `recv_thread_init()`: direct trace messages for IPv4/IPv6 UDP socket creation, packet-info socket-option setup, receive-timeout setup, bind failures, and successful socket binds. These messages are emitted during `usrsctp_init()`, before the test server enables SCTP debug logging.
+- IPv4 and IPv6 UDP receive threads: log thread startup, non-transient `recvmsg()` errors, received datagram length, source address/port, message flags, control-message length, and the destination address metadata populated from ancillary data.
+- UDP output in `user_socket.c`: log destination address/port, iovec count, send result/byte count and errno result for IPv4 and IPv6 UDP-encapsulated sends.
+- Transient `EAGAIN` and `EINTR` receive results are not logged, avoiding a periodic-timeout log flood.
+- All additional output is behind `SCTP_INTEGRATION_TRACE`; normal builds retain no additional diagnostic output.
+
+Implementation commits on `ci/separate-build-test-workflows`:
+- `cd38f50acfa4dd5fe6f3b74bf03346b665e7c8e6` — add UDP receive/send tracing.
+- `dd10b8bb41741c4af3a4158e6ddaf2b9ed50536d` — expose UDP receive-socket setup failures before debug initialisation.
+- `2b69e5f688ef6f1fc821ca8d66485ca114e51ef7` — log destination ancillary metadata.
+
+The final commit triggered PR validation: [SCTP integration tests run 52216544446](https://github.com/jasminsehic/usrsctp/actions/runs/52216544446). At the time of this register update, the run was queued; no GNU Hurd diagnostic result is yet available.
+
+The diagnostics are intended to distinguish:
+1. UDP receive-socket initialisation failure (socket, packet-info option, timeout, bind or thread creation);
+2. sender failure or wrong destination/port;
+3. datagrams not reaching `recvmsg()`;
+4. successful datagram delivery with missing/incorrect destination ancillary metadata; and
+5. successful receive metadata followed by SCTP input-processing failure.
+
+No GNU Hurd root cause has been established and no functional workaround has been applied. Reassess from the next Hurd log before changing production behaviour.
