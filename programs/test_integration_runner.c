@@ -9,8 +9,6 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include <process.h>
-#include <stdint.h>
 #else
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -57,6 +55,60 @@ sleep_milliseconds(unsigned int milliseconds)
 #endif
 }
 
+#ifdef _WIN32
+/*
+ * Append one argument using the quoting rules expected by the Windows C
+ * runtime. CreateProcess receives a single command-line string rather than
+ * an argv array.
+ */
+static int
+append_windows_argument(char *command_line, size_t capacity, size_t *length,
+                        const char *argument)
+{
+    const char *cursor = argument;
+    size_t backslashes = 0;
+
+#define APPEND_CHAR(value) do { \
+    if (*length + 1 >= capacity) { \
+        return (-1); \
+    } \
+    command_line[(*length)++] = (value); \
+} while (0)
+
+    APPEND_CHAR('"');
+    while (*cursor != '\0') {
+        if (*cursor == '\\') {
+            backslashes++;
+            cursor++;
+            continue;
+        }
+        if (*cursor == '"') {
+            while (backslashes > 0) {
+                APPEND_CHAR('\\');
+                backslashes--;
+            }
+            APPEND_CHAR('\\');
+            APPEND_CHAR('"');
+            cursor++;
+            continue;
+        }
+        while (backslashes > 0) {
+            APPEND_CHAR('\\');
+            backslashes--;
+        }
+        APPEND_CHAR(*cursor++);
+    }
+    while (backslashes > 0) {
+        APPEND_CHAR('\\');
+        APPEND_CHAR('\\');
+        backslashes--;
+    }
+    APPEND_CHAR('"');
+#undef APPEND_CHAR
+    return (0);
+}
+#endif
+
 static int
 start_child(const char *executable, const char *const arguments[],
 #ifdef _WIN32
@@ -69,7 +121,11 @@ start_child(const char *executable, const char *const arguments[],
     char *argv[12];
     size_t index = 0;
 #ifdef _WIN32
-    intptr_t process_id;
+    STARTUPINFOA startup_info;
+    PROCESS_INFORMATION process_info;
+    char command_line[32768];
+    size_t command_line_length = 0;
+    size_t argument_index;
 #endif
 
     argv[index++] = (char *)executable;
@@ -97,19 +153,34 @@ start_child(const char *executable, const char *const arguments[],
 #endif
 
 #ifdef _WIN32
-    process_id = _spawnv(_P_NOWAIT, executable, (const char * const *)argv);
-    if (process_id == -1) {
-        perror("_spawnv");
-        return (-1);
+    for (argument_index = 0; argv[argument_index] != NULL; argument_index++) {
+        if (argument_index > 0) {
+            if (command_line_length + 1 >= sizeof(command_line)) {
+                fprintf(stderr, "Command line too long for %s\\n", executable);
+                return (-1);
+            }
+            command_line[command_line_length++] = ' ';
+        }
+        if (append_windows_argument(command_line, sizeof(command_line),
+                                    &command_line_length, argv[argument_index]) != 0) {
+            fprintf(stderr, "Command line too long for %s\\n", executable);
+            return (-1);
+        }
     }
-    child->process_id = (DWORD)process_id;
-    child->handle = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_INFORMATION |
-                                PROCESS_TERMINATE, FALSE, child->process_id);
-    if (child->handle == NULL) {
-        fprintf(stderr, "OpenProcess failed for %s (error %lu)\n",
+    command_line[command_line_length] = '\\0';
+
+    memset(&startup_info, 0, sizeof(startup_info));
+    memset(&process_info, 0, sizeof(process_info));
+    startup_info.cb = sizeof(startup_info);
+    if (!CreateProcessA(executable, command_line, NULL, NULL, FALSE, 0,
+                        NULL, NULL, &startup_info, &process_info)) {
+        fprintf(stderr, "CreateProcess failed for %s (error %lu)\\n",
                 executable, GetLastError());
         return (-1);
     }
+    CloseHandle(process_info.hThread);
+    child->handle = process_info.hProcess;
+    child->process_id = process_info.dwProcessId;
 #else
     child->process_id = fork();
     if (child->process_id < 0) {
