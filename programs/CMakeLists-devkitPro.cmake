@@ -1,7 +1,4 @@
-# Build and package Switch test applications using native CMake targets.
-#
-# Each CTest registration becomes a separate NRO because multiple registrations
-# may invoke the same executable with different arguments.
+# Build and package the registered CTest applications for devkitPro.
 
 if (NOT DEFINED ENV{DEVKITPRO})
 	message(FATAL_ERROR "DEVKITPRO must point to the devkitPro installation")
@@ -14,66 +11,190 @@ if (NOT EXISTS "${_devkitpro}/devkitA64/bin/aarch64-none-elf-gcc" OR
 	message(FATAL_ERROR "The devkitA64 compiler and libnx headers are required")
 endif ()
 
-find_program(SWITCH_NACPTOOL nacptool)
-find_program(SWITCH_ELF2NRO elf2nro)
-if (NOT SWITCH_NACPTOOL OR NOT SWITCH_ELF2NRO)
+find_program(NACPTOOL nacptool)
+find_program(ELF2NRO elf2nro)
+if (NOT NACPTOOL OR NOT ELF2NRO)
 	message(FATAL_ERROR "nacptool and elf2nro must be available in PATH")
 endif ()
 
 set(SWITCH_TEST_LABEL "all" CACHE STRING "CTest label to package: all or smoke")
 set_property(CACHE SWITCH_TEST_LABEL PROPERTY STRINGS all smoke)
+option(SCTP_SWITCH_STDIO "Redirect Switch test stdio to debug output" OFF)
 if (NOT SWITCH_TEST_LABEL STREQUAL "all" AND NOT SWITCH_TEST_LABEL STREQUAL "smoke")
 	message(FATAL_ERROR "SWITCH_TEST_LABEL must be all or smoke")
 endif ()
 
 set(SWITCH_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/devkitpro-test-apps" CACHE PATH
-	"Directory for packaged Switch NRO applications")
-set(_switch_apps_dir "${SWITCH_TEST_OUTPUT_DIR}/apps")
-set(_switch_elf_dir "${CMAKE_CURRENT_BINARY_DIR}/switch-elf")
-set(_switch_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/switch-generated")
-file(MAKE_DIRECTORY "${_switch_apps_dir}" "${SWITCH_TEST_OUTPUT_DIR}/metadata"
-	"${_switch_elf_dir}" "${_switch_generated_dir}")
-file(WRITE "${SWITCH_TEST_OUTPUT_DIR}/manifest.tsv" "")
+	"Directory for packaged CTest NRO applications")
+set(_apps_dir "${SWITCH_TEST_OUTPUT_DIR}/apps")
+set(_metadata_dir "${SWITCH_TEST_OUTPUT_DIR}/metadata")
+set(_elf_dir "${CMAKE_CURRENT_BINARY_DIR}/devkitpro-elf")
+file(MAKE_DIRECTORY "${_apps_dir}" "${_metadata_dir}" "${_elf_dir}")
 
-function(_switch_escape_c_string output value)
-	string(REPLACE "\\" "\\\\" _escaped "${value}")
-	string(REPLACE "\"" "\\\"" _escaped "${_escaped}")
-	string(REPLACE "\n" "\\n" _escaped "${_escaped}")
-	string(REPLACE "\r" "\\r" _escaped "${_escaped}")
-	set(${output} "${_escaped}" PARENT_SCOPE)
-endfunction ()
-
-get_property(_switch_tests GLOBAL PROPERTY SCTP_REGISTERED_TESTS)
-if (NOT _switch_tests)
-	message(FATAL_ERROR "No CTest registrations were captured for Switch packaging")
+get_property(_tests DIRECTORY PROPERTY TESTS)
+if (NOT _tests)
+	message(FATAL_ERROR "No CTest registrations were captured for devkitPro packaging")
 endif ()
 
-set(_switch_outputs)
-set(_switch_count 0)
-foreach (_test_name IN LISTS _switch_tests)
-	get_property(_test_command GLOBAL PROPERTY "SCTP_TEST_COMMAND_${_test_name}")
-	list(GET _test_command 0 _test_executable)
-	get_target_property(_test_sources "${_test_executable}" SOURCES)
-	if (NOT _test_sources)
-		message(FATAL_ERROR "CTest test ${_test_name} refers to unknown target ${_test_executable}")
-	endif ()
+# Generate one runtime for every test. libnx runs constructors after its own
+# initialization and before main(), so tests do not need custom entry points.
+set(_runtime_source "${CMAKE_CURRENT_BINARY_DIR}/switch_test_runtime.c")
+file(WRITE "${_runtime_source}" [=[
+#include <errno.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <switch.h>
 
-	set(_test_source "")
-	foreach (_candidate IN LISTS _test_sources)
-		get_filename_component(_candidate_ext "${_candidate}" EXT)
-		get_filename_component(_candidate_name "${_candidate}" NAME)
-		if (_candidate_ext STREQUAL ".c" AND
-		    NOT _candidate_name STREQUAL "programs_helper.c" AND
-		    NOT _candidate_name STREQUAL "stdio_switch.c")
-			set(_test_source "${_candidate}")
-			break ()
-		endif ()
-	endforeach ()
-	if (NOT _test_source)
-		message(FATAL_ERROR "Could not identify the C source for Switch test ${_test_name}")
+static int socket_initialized;
+
+static void
+switch_socket_cleanup(void)
+{
+	if (socket_initialized) {
+		socket_initialized = 0;
+		socketExit();
+	}
+}
+
+static void __attribute__((constructor))
+switch_socket_initialize(void)
+{
+	static const char message[] = "socketInitializeDefault() failed\n";
+	Result result = socketInitializeDefault();
+
+	if (R_FAILED(result)) {
+		svcOutputDebugString(message, sizeof(message) - 1);
+		svcBreak(BreakReason_Panic, 0, 0);
+		__builtin_trap();
+	}
+	socket_initialized = 1;
+
+	if (atexit(switch_socket_cleanup) != 0) {
+		switch_socket_cleanup();
+		svcOutputDebugString("atexit() registration failed\n", 29);
+		svcBreak(BreakReason_Panic, 0, 0);
+		__builtin_trap();
+	}
+}
+
+extern void __real_exit(int status) __attribute__((noreturn));
+
+void
+__wrap_exit(int status)
+{
+	if (status != EXIT_SUCCESS) {
+		static const char message[] = "usrsctp test exited with non-zero status\n";
+		switch_socket_cleanup();
+		svcOutputDebugString(message, sizeof(message) - 1);
+		svcBreak(BreakReason_Panic, 0, 0);
+		__builtin_trap();
+	}
+	__real_exit(status);
+}
+
+static int
+switch_log_vprintf(const char *format, va_list args)
+{
+	char buffer[2048];
+	int saved_errno = errno;
+	int length = vsnprintf(buffer, sizeof(buffer), format, args);
+
+	if (length > 0) {
+		size_t written = (size_t)length;
+		if (written >= sizeof(buffer)) {
+			written = sizeof(buffer) - 1;
+		}
+		svcOutputDebugString(buffer, written);
+	}
+	if (length >= 0) {
+		errno = saved_errno;
+	}
+	return length;
+}
+
+int
+__wrap_printf(const char *format, ...)
+{
+	va_list args;
+	int result;
+
+	va_start(args, format);
+	result = switch_log_vprintf(format, args);
+	va_end(args);
+	return result;
+}
+
+int
+__wrap_fprintf(FILE *stream, const char *format, ...)
+{
+	va_list args;
+	int result;
+
+	(void)stream;
+	va_start(args, format);
+	result = switch_log_vprintf(format, args);
+	va_end(args);
+	return result;
+}
+
+void
+__wrap_perror(const char *prefix)
+{
+	int error_number = errno;
+	const char *error_text = strerror(error_number);
+	char buffer[2048];
+	int length;
+
+	if (prefix != NULL && prefix[0] != '\0') {
+		length = snprintf(buffer, sizeof(buffer), "%s: %s\n", prefix, error_text);
+	} else {
+		length = snprintf(buffer, sizeof(buffer), "%s\n", error_text);
+	}
+	if (length > 0) {
+		size_t written = (size_t)length;
+		if (written >= sizeof(buffer)) {
+			written = sizeof(buffer) - 1;
+		}
+		svcOutputDebugString(buffer, written);
+	}
+	errno = error_number;
+}
+]=])
+
+# CTest owns test discovery, arguments, labels, timeouts and result reporting.
+# Package each executable once, even when several CTest registrations use it.
+set(_configured_targets)
+set(_outputs)
+set(_count 0)
+# switch2pc discards the guest exit status in svcExitProcess. Convert a
+# non-zero C exit() into svcBreak so the host runner observes a failure.
+set(_link_options
+	"-specs=${_libnx}/switch.specs"
+	-march=armv8-a
+	-mtune=cortex-a57
+	-mtp=soft
+	-fPIE
+	"-L${_libnx}/lib"
+	"-Wl,--wrap=exit"
+)
+if (SCTP_SWITCH_STDIO)
+	list(APPEND _link_options
+		"-Wl,--wrap=printf"
+		"-Wl,--wrap=fprintf"
+		"-Wl,--wrap=perror"
+	)
+endif ()
+
+foreach (_test_name IN LISTS _tests)
+	get_property(_test_executable TEST "${_test_name}" PROPERTY SCTP_SWITCH_EXECUTABLE)
+	if (NOT _test_executable)
+		message(FATAL_ERROR "CTest test ${_test_name} has no Switch executable")
 	endif ()
-	if (NOT IS_ABSOLUTE "${_test_source}")
-		set(_test_source "${CMAKE_CURRENT_SOURCE_DIR}/${_test_source}")
+	if (NOT TARGET "${_test_executable}")
+		message(FATAL_ERROR "CTest test ${_test_name} refers to unknown target ${_test_executable}")
 	endif ()
 
 	get_property(_test_labels TEST "${_test_name}" PROPERTY LABELS)
@@ -81,95 +202,49 @@ foreach (_test_name IN LISTS _switch_tests)
 	if (SWITCH_TEST_LABEL STREQUAL "smoke" AND _smoke_index EQUAL -1)
 		continue ()
 	endif ()
-	get_property(_test_timeout TEST "${_test_name}" PROPERTY TIMEOUT)
-	if (NOT _test_timeout OR _test_timeout MATCHES "NOTFOUND")
-		set(_test_timeout 120)
-	endif ()
-	math(EXPR _test_duration_ms "${_test_timeout} * 1000")
 
-	get_target_property(_test_definitions "${_test_executable}" COMPILE_DEFINITIONS)
-	if (NOT _test_definitions OR _test_definitions MATCHES "NOTFOUND")
-		set(_test_definitions)
-	endif ()
-	get_target_property(_test_includes "${_test_executable}" INCLUDE_DIRECTORIES)
-	if (NOT _test_includes OR _test_includes MATCHES "NOTFOUND")
-		set(_test_includes)
-	endif ()
-	get_target_property(_test_options "${_test_executable}" COMPILE_OPTIONS)
-	if (NOT _test_options OR _test_options MATCHES "NOTFOUND")
-		set(_test_options)
-	endif ()
+	list(FIND _configured_targets "${_test_executable}" _target_index)
+	if (_target_index EQUAL -1)
+		target_include_directories(${_test_executable} PRIVATE "${_libnx}/include")
+		target_sources(${_test_executable} PRIVATE "${_runtime_source}")
+		target_compile_options(${_test_executable} PRIVATE
+			-O2
+			-Wno-pedantic
+			-include arpa/inet.h
+		)
+		target_link_libraries(${_test_executable} nx)
+		set_target_properties(${_test_executable} PROPERTIES
+			RUNTIME_OUTPUT_DIRECTORY "${_elf_dir}"
+		)
 
-	set(_object_target "switch_objects_${_test_name}")
-	set(_app_target "switch_app_${_test_name}")
-	set(_entry_source "${_switch_generated_dir}/${_test_name}.c")
-	set(_nacp "${SWITCH_TEST_OUTPUT_DIR}/metadata/${_test_name}.nacp")
-	set(_nro "${_switch_apps_dir}/${_test_name}.nro")
+		if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.13)
+			target_link_options(${_test_executable} PRIVATE ${_link_options})
+		else ()
+			# target_link_options() was added in CMake 3.13.
+			string(REPLACE ";" " " _link_flags "${_link_options}")
+			set_property(TARGET ${_test_executable} APPEND_STRING PROPERTY LINK_FLAGS " ${_link_flags}")
+		endif ()
 
-	set(_object_sources "${_test_source}" "${CMAKE_CURRENT_SOURCE_DIR}/programs_helper.c")
-	set(_stdio_source "${CMAKE_CURRENT_SOURCE_DIR}/stdio_switch.c")
-	if (EXISTS "${_stdio_source}")
-		list(APPEND _object_sources "${_stdio_source}")
+		set(_nacp "${_metadata_dir}/${_test_executable}.nacp")
+		set(_nro "${_apps_dir}/${_test_executable}.nro")
+		add_custom_command(
+			OUTPUT "${_nro}" "${_nacp}"
+			COMMAND ${CMAKE_COMMAND} -E make_directory "${_apps_dir}" "${_metadata_dir}"
+			COMMAND "${NACPTOOL}" --create "${_test_executable}" usrsctp 0.1.0 "${_nacp}"
+			COMMAND "${ELF2NRO}" "$<TARGET_FILE:${_test_executable}>" "${_nro}" "--nacp=${_nacp}"
+			DEPENDS ${_test_executable}
+			VERBATIM
+			COMMENT "Packaging CTest executable ${_test_executable}"
+		)
+		list(APPEND _outputs "${_nro}" "${_nacp}")
+		list(APPEND _configured_targets "${_test_executable}")
 	endif ()
-	add_library(${_object_target} OBJECT ${_object_sources})
-	target_compile_definitions(${_object_target} PRIVATE ${_test_definitions} main=usrsctp_test_main)
-	target_include_directories(${_object_target} PRIVATE
-		${CMAKE_CURRENT_SOURCE_DIR}
-		${CMAKE_SOURCE_DIR}/usrsctplib
-		${_libnx}/include
-		${_test_includes}
-	)
-	target_compile_options(${_object_target} PRIVATE
-		-O2 -Wno-pedantic -include arpa/inet.h ${_test_options}
-	)
-
-	set(_entry_source_text "#include <stddef.h>\n")
-	file(READ "${_test_source}" _test_source_text)
-	if (_test_source_text MATCHES "main[ \t]*\\\\([ \t]*void[ \t]*\\\\)")
-		set(_entry_source_text "${_entry_source_text}extern int usrsctp_test_main(void);\nint main(void) { return usrsctp_test_main(); }\n")
-	else ()
-		set(_entry_source_text "${_entry_source_text}extern int usrsctp_test_main(int, char **);\n#include <switch.h>\nint main(void) { ")
-		_switch_escape_c_string(_escaped_arg "${_test_name}")
-		set(_quote "\"")
-		set(_argv_initializer "${_quote}${_escaped_arg}${_quote}")
-		set(_switch_argc 1)
-		list(REMOVE_AT _test_command 0)
-		foreach (_argument IN LISTS _test_command)
-			_switch_escape_c_string(_escaped_arg "${_argument}")
-			set(_argv_initializer "${_argv_initializer}, ${_quote}${_escaped_arg}${_quote}")
-			math(EXPR _switch_argc "${_switch_argc} + 1")
-		endforeach ()
-		set(_entry_source_text "${_entry_source_text}char *argv[] = {${_argv_initializer}, NULL}; int result = usrsctp_test_main(${_switch_argc}, argv); return result; }\n")
-	endif ()
-	file(WRITE "${_entry_source}" "${_entry_source_text}")
-
-	add_executable(${_app_target} "${_entry_source}" $<TARGET_OBJECTS:${_object_target}>)
-	set_target_properties(${_app_target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_switch_elf_dir}")
-	target_include_directories(${_app_target} PRIVATE "${_libnx}/include")
-	target_link_libraries(${_app_target} PRIVATE usrsctp pthread nx)
-	set(_link_flags "-specs=${_libnx}/switch.specs -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE -L${_libnx}/lib")
-	if (EXISTS "${_stdio_source}")
-		set(_link_flags "${_link_flags} -Wl,--wrap=printf -Wl,--wrap=fprintf -Wl,--wrap=perror")
-	endif ()
-	set_property(TARGET ${_app_target} APPEND_STRING PROPERTY LINK_FLAGS " ${_link_flags}")
-
-	add_custom_command(
-		OUTPUT "${_nro}" "${_nacp}"
-		COMMAND ${CMAKE_COMMAND} -E make_directory "${_switch_apps_dir}" "${SWITCH_TEST_OUTPUT_DIR}/metadata"
-		COMMAND "${SWITCH_NACPTOOL}" --create "${_test_name}" usrsctp 0.1.0 "${_nacp}"
-		COMMAND "${SWITCH_ELF2NRO}" "$<TARGET_FILE:${_app_target}>" "${_nro}" "--nacp=${_nacp}"
-		DEPENDS ${_app_target}
-		VERBATIM
-		COMMENT "Packaging Switch CTest application ${_test_name}"
-	)
-	list(APPEND _switch_outputs "${_nro}" "${_nacp}")
-	file(APPEND "${SWITCH_TEST_OUTPUT_DIR}/manifest.tsv" "${_test_name}\t${_test_duration_ms}\n")
-	math(EXPR _switch_count "${_switch_count} + 1")
+	math(EXPR _count "${_count} + 1")
 endforeach ()
 
-if (NOT _switch_count)
+if (NOT _count)
 	message(FATAL_ERROR "No tests matched SWITCH_TEST_LABEL=${SWITCH_TEST_LABEL}")
 endif ()
 
-add_custom_target(devkitpro-test-apps DEPENDS ${_switch_outputs})
-message(STATUS "Configured ${_switch_count} Switch NRO applications (label: ${SWITCH_TEST_LABEL})")
+add_custom_target(devkitpro-test-apps DEPENDS ${_outputs})
+message(STATUS "Configured ${_count} Switch CTest registrations (label: ${SWITCH_TEST_LABEL})")

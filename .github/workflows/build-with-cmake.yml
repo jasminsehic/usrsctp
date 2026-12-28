@@ -391,21 +391,58 @@ jobs:
               --clean-first
 
   devkitpro-build:
-    name: devkitPro - build library and CTest applications
+    name: DevkitPro - CMake feature matrix
     runs-on: ubuntu-24.04-arm
     container:
       image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
-    timeout-minutes: 240
+    timeout-minutes: 180
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build library and test applications
+      - name: Build IPv4 library configurations
         shell: bash
         run: |
           set -euo pipefail
           export DEVKITPRO=/opt/devkitpro
           SWITCH_CFLAGS="-Wno-pedantic -D__SWITCH__ -D_DEFAULT_SOURCE=1 -I$DEVKITPRO/libnx/include -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE"
-          build_cmake_switch() {
+          for invariants in ON OFF; do
+            build_dir="build-switch-ipv4-invariants-$invariants"
+            cmake -S . -B "$build_dir" -G "Unix Makefiles" \
+              -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+              -DCMAKE_C_COMPILER="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" \
+              -DCMAKE_AR="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-ar" \
+              -DCMAKE_RANLIB="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-ranlib" \
+              -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+              -DCMAKE_C_FLAGS_INIT="$SWITCH_CFLAGS" -DCMAKE_BUILD_TYPE=Debug \
+              -Dsctp_build_shared_lib=OFF -Dsctp_build_programs=OFF \
+              -Dsctp_build_fuzzer=OFF -Dsctp_werror=OFF -Dsctp_pedantic=OFF \
+              -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=OFF \
+              -Dsctp_invariants="$invariants" -DSCTP_USE_MBEDTLS_SHA1=OFF
+            cmake --build "$build_dir" --target usrsctp --parallel 2
+          done
+
+  devkitpro-test:
+    name: DevkitPro - CTest smoke and regression matrix
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    timeout-minutes: 180
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out switch2pc
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ctj01/switch2pc
+          ref: d6233d0504bbb40efac4c872eae0068faca44c85
+          path: switch2pc
+      - name: Build CMake test applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEVKITPRO=/opt/devkitpro
+          SWITCH_CFLAGS="-Wno-pedantic -D__SWITCH__ -D_DEFAULT_SOURCE=1 -I$DEVKITPRO/libnx/include -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE"
+          build_cmake_switch_tests() {
             build_dir="$1"
             output_dir="$2"
             invariants="$3"
@@ -416,53 +453,18 @@ jobs:
               -DCMAKE_AR="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-ar" \
               -DCMAKE_RANLIB="$DEVKITPRO/devkitA64/bin/aarch64-none-elf-ranlib" \
               -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-              -DCMAKE_C_FLAGS_INIT="$SWITCH_CFLAGS" \
+              -DCMAKE_C_FLAGS_INIT="$SWITCH_CFLAGS" -DCMAKE_BUILD_TYPE=Debug \
               -Dsctp_build_shared_lib=OFF -Dsctp_build_programs=ON -DSCTP_SWITCH=ON \
+              -DSCTP_SWITCH_STDIO=ON \
               -Dsctp_build_fuzzer=OFF -Dsctp_werror=OFF -Dsctp_pedantic=OFF \
-              -Dsctp_debug=OFF -Dsctp_inet=ON -Dsctp_inet6=OFF \
+              -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=OFF \
               -Dsctp_invariants="$invariants" -DSCTP_USE_MBEDTLS_SHA1=OFF \
-              -DSWITCH_TEST_LABEL="$label" -DSWITCH_TEST_OUTPUT_DIR="$output_dir"
+              -DSWITCH_TEST_LABEL="$label" -DSWITCH_TEST_OUTPUT_DIR="$output_dir" \
+              -DSWITCH2PC_RUNNER="$PWD/switch2pc/scripts/action_run.sh"
             cmake --build "$build_dir" --target devkitpro-test-apps --parallel 2
           }
-
-          build_cmake_switch build-switch-cmake-ipv4-invariants "$PWD/build-switch-cmake-tests-ipv4-invariants" ON all
-          build_cmake_switch build-switch-cmake-ipv4-standard "$PWD/build-switch-cmake-tests-ipv4-standard" OFF smoke
-
-          total=$(( $(wc -l < build-switch-cmake-tests-ipv4-invariants/manifest.tsv) + $(wc -l < build-switch-cmake-tests-ipv4-standard/manifest.tsv) ))
-          if [ "$total" -ne 35 ]; then
-            echo "::error::Expected 35 CTest applications, built $total"
-            exit 1
-          fi
-      - name: Upload CTest applications
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: devkitpro-test-applications
-          path: |
-            build-switch-cmake-tests-ipv4-invariants/apps/*.nro
-            build-switch-cmake-tests-ipv4-invariants/manifest.tsv
-            build-switch-cmake-tests-ipv4-standard/apps/*.nro
-            build-switch-cmake-tests-ipv4-standard/manifest.tsv
-          if-no-files-found: error
-          retention-days: 1
-
-  devkitpro-test:
-    name: devkitPro - execute CTest applications
-    needs: devkitpro-build
-    runs-on: ubuntu-24.04-arm
-    container:
-      image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
-    timeout-minutes: 180
-    steps:
-      - name: Check out switch2pc
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ctj01/switch2pc
-          ref: d6233d0504bbb40efac4c872eae0068faca44c85
-          path: switch2pc
-      - name: Download CTest applications
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          name: devkitpro-test-applications
+          build_cmake_switch_tests build-switch-cmake-ipv4-invariants "$PWD/build-switch-cmake-ipv4-invariants" ON all
+          build_cmake_switch_tests build-switch-cmake-ipv4-standard "$PWD/build-switch-cmake-ipv4-standard" OFF smoke
       - name: Build switch2pc once
         shell: bash
         working-directory: switch2pc
@@ -470,40 +472,18 @@ jobs:
           set -euo pipefail
           scripts/setup_arm64_native.sh
           S2PC_NO_TESTS=1 scripts/build.sh
-      - name: Run CTest applications
+      - name: Enable live Switch stdio logging
         shell: bash
         run: |
           set -euo pipefail
-          total=0
-          passed=0
-          failed=0
-          total_ms=0
-          run_manifest() {
-            label="$1"
-            manifest="$2"
-            app_dir="$3"
-            while IFS=$'\t' read -r name duration; do
-              [ -n "$name" ] || continue
-              total=$((total + 1))
-              start_ns=$(date +%s%N)
-              echo "::group::$label / $name"
-              if switch2pc/scripts/action_run.sh "$app_dir/$name.nro" --duration "$duration"; then result=Passed; else result=Failed; fi
-              end_ns=$(date +%s%N)
-              elapsed_ms=$(((end_ns - start_ns) / 1000000))
-              total_ms=$((total_ms + elapsed_ms))
-              if [ "$result" = Passed ]; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
-              printf '%2d Test: %-48s %s %d.%02d sec\n' \
-                "$total" "$label / $name" "$result" \
-                "$((elapsed_ms / 1000))" "$(((elapsed_ms % 1000) / 10))"
-              echo "::endgroup::"
-            done < "$manifest"
-          }
-          run_manifest ipv4-invariants build-switch-cmake-tests-ipv4-invariants/manifest.tsv build-switch-cmake-tests-ipv4-invariants/apps
-          run_manifest ipv4-standard build-switch-cmake-tests-ipv4-standard/manifest.tsv build-switch-cmake-tests-ipv4-standard/apps
-          if [ "$total" -ne 35 ]; then
-            echo "::error::Expected 35 CTest invocations, ran $total"
-            exit 1
-          fi
-          printf '\n%s%% tests passed, %d tests failed out of %d\n' "$((passed * 100 / total))" "$failed" "$total"
-          printf 'Total Test time (real) = %d.%02d sec\n' "$((total_ms / 1000))" "$(((total_ms % 1000) / 10))"
-          [ "$failed" -eq 0 ]
+          sed -i \
+            -e 's@ > "$log" 2>&1$@ 2>\&1 | tee "$log"@' \
+            -e 's@^status=\$?$@status=${PIPESTATUS[0]}@' \
+            switch2pc/scripts/action_run.sh
+          grep -Fq '2>&1 | tee "$log"' switch2pc/scripts/action_run.sh
+      - name: Run CTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctest --test-dir build-switch-cmake-ipv4-invariants --output-on-failure
+          ctest --test-dir build-switch-cmake-ipv4-standard -L smoke --output-on-failure

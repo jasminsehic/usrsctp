@@ -37,15 +37,41 @@ include(CheckIncludeFile)
 
 include(CMakeParseArguments)
 
-# Preserve each test's command as CMake metadata for platform-specific runners.
+# Register tests normally, using switch2pc as the CTest execution adapter on Switch.
+if (SCTP_SWITCH)
+	set(SWITCH_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/devkitpro-test-apps" CACHE PATH
+		"Directory for packaged CTest NRO applications")
+	set(SWITCH2PC_RUNNER "" CACHE FILEPATH "Path to switch2pc/scripts/action_run.sh")
+	if (NOT SWITCH2PC_RUNNER OR NOT EXISTS "${SWITCH2PC_RUNNER}")
+		message(FATAL_ERROR "Set SWITCH2PC_RUNNER to switch2pc/scripts/action_run.sh")
+	endif ()
+endif ()
+
 function(sctp_add_test)
 	cmake_parse_arguments(SCTP_TEST "" "NAME" "COMMAND" ${ARGN})
 	if (NOT SCTP_TEST_NAME OR NOT SCTP_TEST_COMMAND)
 		message(FATAL_ERROR "sctp_add_test requires NAME and COMMAND")
 	endif ()
-	add_test(NAME ${SCTP_TEST_NAME} COMMAND ${SCTP_TEST_COMMAND})
-	set_property(GLOBAL APPEND PROPERTY SCTP_REGISTERED_TESTS "${SCTP_TEST_NAME}")
-	set_property(GLOBAL PROPERTY "SCTP_TEST_COMMAND_${SCTP_TEST_NAME}" "${SCTP_TEST_COMMAND}")
+
+	if (SCTP_SWITCH)
+		list(GET SCTP_TEST_COMMAND 0 _test_executable)
+		list(REMOVE_AT SCTP_TEST_COMMAND 0)
+		if (NOT TARGET "${_test_executable}")
+			message(FATAL_ERROR "Switch test ${SCTP_TEST_NAME} refers to unknown target ${_test_executable}")
+		endif ()
+		set(_nro "${SWITCH_TEST_OUTPUT_DIR}/apps/${_test_executable}.nro")
+		add_test(NAME ${SCTP_TEST_NAME}
+			COMMAND "${SWITCH2PC_RUNNER}" "${_nro}" --duration 600000)
+		set(_hos_argv "${SCTP_TEST_NAME}")
+		foreach (_argument IN LISTS SCTP_TEST_COMMAND)
+			string(APPEND _hos_argv " ${_argument}")
+		endforeach ()
+		set_tests_properties(${SCTP_TEST_NAME} PROPERTIES
+			ENVIRONMENT "HOS_ARGV=${_hos_argv}"
+			SCTP_SWITCH_EXECUTABLE "${_test_executable}")
+	else ()
+		add_test(NAME ${SCTP_TEST_NAME} COMMAND ${SCTP_TEST_COMMAND})
+	endif ()
 endfunction ()
 
 
@@ -179,6 +205,7 @@ if (NOT WIN32 OR MINGW)
 			test_forward_tsn_accounting.c
 			programs_helper.c
 		)
+
 		target_link_libraries(test_forward_tsn_accounting_${variant}
 			"usrsctp"
 			${CMAKE_THREAD_LIBS_INIT}
