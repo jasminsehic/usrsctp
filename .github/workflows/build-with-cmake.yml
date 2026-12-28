@@ -336,81 +336,13 @@ jobs:
       max-parallel: 4
       matrix:
         platform: [ubuntu-latest, macos-15-intel, windows-latest]
-        config:
-          - cmake_build_type: Debug
-            name: "Debug - IPv4 + IPv6 - invariants enabled"
-            sctp_debug: ON
-            sctp_invariants: ON
-            sctp_inet6: ON
-            sctp_inet: ON
-          - cmake_build_type: Debug
-            name: "Debug - IPv4 + IPv6 - standard"
-            sctp_debug: ON
-            sctp_invariants: OFF
-            sctp_inet6: ON
-            sctp_inet: ON
-          - cmake_build_type: Debug
-            name: "Debug - IPv4 only - invariants enabled"
-            sctp_debug: ON
-            sctp_invariants: ON
-            sctp_inet6: OFF
-            sctp_inet: ON
-          - cmake_build_type: Debug
-            name: "Debug - IPv4 only - standard"
-            sctp_debug: ON
-            sctp_invariants: OFF
-            sctp_inet6: OFF
-            sctp_inet: ON
-          - cmake_build_type: Debug
-            name: "Debug - IPv6 only - invariants enabled"
-            sctp_debug: ON
-            sctp_invariants: ON
-            sctp_inet6: ON
-            sctp_inet: OFF
-          - cmake_build_type: Debug
-            name: "Debug - IPv6 only - standard"
-            sctp_debug: ON
-            sctp_invariants: OFF
-            sctp_inet6: ON
-            sctp_inet: OFF
-          - cmake_build_type: RelWithDebInfo
-            name: "RelWithDebInfo - IPv4 + IPv6 - invariants enabled"
-            sctp_debug: OFF
-            sctp_invariants: ON
-            sctp_inet6: ON
-            sctp_inet: ON
-          - cmake_build_type: RelWithDebInfo
-            name: "RelWithDebInfo - IPv4 + IPv6 - standard"
-            sctp_debug: OFF
-            sctp_invariants: OFF
-            sctp_inet6: ON
-            sctp_inet: ON
-          - cmake_build_type: RelWithDebInfo
-            name: "RelWithDebInfo - IPv4 only - invariants enabled"
-            sctp_debug: OFF
-            sctp_invariants: ON
-            sctp_inet6: OFF
-            sctp_inet: ON
-          - cmake_build_type: RelWithDebInfo
-            name: "RelWithDebInfo - IPv4 only - standard"
-            sctp_debug: OFF
-            sctp_invariants: OFF
-            sctp_inet6: OFF
-            sctp_inet: ON
-          - cmake_build_type: RelWithDebInfo
-            name: "RelWithDebInfo - IPv6 only - invariants enabled"
-            sctp_debug: OFF
-            sctp_invariants: ON
-            sctp_inet6: ON
-            sctp_inet: OFF
-          - cmake_build_type: RelWithDebInfo
-            name: "RelWithDebInfo - IPv6 only - standard"
-            sctp_debug: OFF
-            sctp_invariants: OFF
-            sctp_inet6: ON
-            sctp_inet: OFF
+        cmake_build_type: [Debug, RelWithDebInfo]
+        sctp_debug: [ON, OFF]
+        sctp_invariants: [ON, OFF]
+        sctp_inet6: [ON, OFF]
+        sctp_inet: [ON, OFF]
 
-    name: ${{ matrix.platform }} - ${{ matrix.config.name }}
+    name: ${{ matrix.platform }} - ${{ matrix.cmake_build_type }} - debug=${{ matrix.sctp_debug }} - invariants=${{ matrix.sctp_invariants }} - IPv4=${{ matrix.sctp_inet }} - IPv6=${{ matrix.sctp_inet6 }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 90
 
@@ -437,14 +369,13 @@ jobs:
         if [ "$RUNNER_OS" = "macOS" ]; then
           generator_args=(-G Ninja)
         fi
-        cmake "${generator_args[@]}" -DCMAKE_BUILD_TYPE=${{ matrix.config.cmake_build_type }} \
+        cmake "${generator_args[@]}" -DCMAKE_BUILD_TYPE=${{ matrix.cmake_build_type }} \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-              -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
               -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON \
-              -Dsctp_debug=${{ matrix.config.sctp_debug }} \
-              -Dsctp_invariants=${{ matrix.config.sctp_invariants }} \
-              -Dsctp_inet6=${{ matrix.config.sctp_inet6 }} \
-              -Dsctp_inet=${{ matrix.config.sctp_inet }} \
+              -Dsctp_debug=${{ matrix.sctp_debug }} \
+              -Dsctp_invariants=${{ matrix.sctp_invariants }} \
+              -Dsctp_inet6=${{ matrix.sctp_inet6 }} \
+              -Dsctp_inet=${{ matrix.sctp_inet }} \
               -Dsctp_build_programs=ON \
               -Dsctp_build_fuzzer=OFF \
               -DCMAKE_INSTALL_PREFIX=${GITHUB_WORKSPACE}/cmake_install \
