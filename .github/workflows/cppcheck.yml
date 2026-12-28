@@ -28,11 +28,14 @@ jobs:
           - platform: unix32
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
           - platform: win32A
-            defines: "-D__Userspace__ -D_WIN32 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DIP_PKTINFO=1"
+            compiler: i686-w64-mingw32-gcc
+            cflags: ""
           - platform: win32W
-            defines: "-D__Userspace__ -D_WIN32 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DUNICODE -D_UNICODE -DIP_PKTINFO=1"
+            compiler: i686-w64-mingw32-gcc
+            cflags: "-DUNICODE -D_UNICODE"
           - platform: win64
-            defines: "-D__Userspace__ -D_WIN32 -D_WIN64 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DUNICODE -D_UNICODE -DIP_PKTINFO=1"
+            compiler: x86_64-w64-mingw32-gcc
+            cflags: "-DUNICODE -D_UNICODE"
           - platform: mips32
             defines: "-D__Userspace__ -D__linux__ -D_GNU_SOURCE -D__USE_MISC -DIP_PKTINFO=1"
     steps:
@@ -40,7 +43,7 @@ jobs:
       - name: Install Cppcheck
         run: |
           sudo apt-get update
-          sudo apt-get install -y cppcheck libbsd-dev
+          sudo apt-get install -y cppcheck libbsd-dev cmake ninja-build gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
       - name: Configure full-feature CMake compile database
         if: matrix.platform == 'unix64'
         run: |
@@ -48,6 +51,49 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -Dsctp_debug=ON -Dsctp_invariants=ON \
             -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+      - name: Configure Windows compile database with MinGW-w64
+        if: startsWith(matrix.platform, 'win')
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > mingw-toolchain.cmake <<'EOF'
+          set(CMAKE_SYSTEM_NAME Windows)
+          set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+          EOF
+          cmake -S . -B "build-cppcheck-${{ matrix.platform }}" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=mingw-toolchain.cmake \
+            -DCMAKE_C_COMPILER=${{ matrix.compiler }} \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="${{ matrix.cflags }}" \
+            -Dsctp_debug=ON -Dsctp_invariants=ON \
+            -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+
+      - name: Run Windows Cppcheck using MinGW compile database
+        if: startsWith(matrix.platform, 'win')
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          cppcheck --enable=warning,performance,portability --inline-suppr \
+            --platform=${{ matrix.platform }} --error-exitcode=1 \
+            --suppress=missingIncludeSystem \
+            -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
+            -Iusrsctplib/user_include -Iprograms \
+            --project="build-cppcheck-${{ matrix.platform }}/compile_commands.json" \
+            --output-file=cppcheck-${{ matrix.platform }}.txt || status=$?
+          errors=$(grep -c ': error:' cppcheck-${{ matrix.platform }}.txt || true)
+          warnings=$(grep -c ': warning:' cppcheck-${{ matrix.platform }}.txt || true)
+          {
+            echo "### Cppcheck (${{ matrix.platform }})"
+            echo "- Errors reported: $errors"
+            echo "- Warnings reported: $warnings"
+            echo "- Platform headers: MinGW-w64"
+            echo "- Exit status: $status"
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 cppcheck-${{ matrix.platform }}.txt || true
+          exit "$status"
+
       - name: Run Cppcheck using the CMake compile database
         if: matrix.platform == 'unix64'
         shell: bash
@@ -83,7 +129,7 @@ jobs:
           tail -n 30 cppcheck-${{ matrix.platform }}.txt || true
           exit "$cppcheck_status"
       - name: Run Cppcheck using the ${{ matrix.platform }} data model
-        if: matrix.platform != 'unix64'
+        if: matrix.platform != 'unix64' && !startsWith(matrix.platform, 'win')
         shell: bash
         run: |
           set -euo pipefail
