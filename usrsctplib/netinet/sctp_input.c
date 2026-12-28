@@ -5878,7 +5878,7 @@ cksum_validated:
 		if (net->port == 0) {
 			/* UDP encapsulation turned on. */
 			net->mtu -= sizeof(struct udphdr);
-			if (stcb->asoc.smallest_mtu > net->mtu) {
+			if ((stcb != NULL) && (stcb->asoc.smallest_mtu > net->mtu)) {
 				sctp_pathmtu_adjustment(stcb, net->mtu, true);
 			}
 		} else if (port == 0) {
