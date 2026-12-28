@@ -8,7 +8,6 @@ on:
       - 'usrsctplib/**'
       - 'programs/**'
       - '.github/workflows/cppcheck.yml'
-      - '.github/cppcheck/**'
       - '.cppcheck-suppressions'
       - 'CMakeLists.txt'
       - 'cmake/**'
@@ -128,7 +127,6 @@ jobs:
             --suppress=missingIncludeSystem --suppressions-list=.cppcheck-suppressions \
             --cppcheck-build-dir=.cppcheck-dir \
             --include="$queue_header" --include="$time_header" --include="$inet_header" \
-            --include=.github/cppcheck/compat.h \
             ${{ matrix.defines }} \
             -I. -Iusrsctplib -Iusrsctplib/netinet -Iusrsctplib/netinet6 \
             -Iusrsctplib/user_include -Iprograms -I/usr/include/bsd \

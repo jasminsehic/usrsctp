@@ -2785,7 +2785,10 @@ sctp_compose_asconf(struct sctp_tcb *stcb, int *retlen, int addr_locked)
 				sctp_m_freem(m_asconf);
 				return (NULL);
 			}
+			/* The switch default returns before these values are consumed. */
+			// cppcheck-suppress uninitvar ; the default case returns before this value is consumed.
 			lookup->ph.param_length = htons(SCTP_SIZE32(p_size));
+			// cppcheck-suppress uninitvar ; the default case returns before these values are consumed.
 			memcpy(lookup->addr, addr_ptr, addr_size);
 			SCTP_BUF_LEN(m_asconf_chk) += SCTP_SIZE32(p_size);
 		} else {

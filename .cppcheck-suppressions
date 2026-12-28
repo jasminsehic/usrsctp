@@ -1,16 +1,6 @@
 # Cppcheck suppressions are deliberately narrow and tied to the current tool's analysis limits.
-# The switch defaults return before these values are consumed; Cppcheck does not infer
-# that the default branch terminates the function.
-uninitvar:usrsctplib/netinet/sctp_asconf.c:2784
-uninitvar:usrsctplib/netinet/sctp_asconf.c:2785
-uninitvar:usrsctplib/netinet/sctputil.c:8234
-uninitvar:usrsctplib/netinet/sctputil.c:8353
-
-# Cppcheck does not model localtime_s as an output-parameter initializer on Win32.
-uninitvar:usrsctplib/user_socket.c:3478
-
 # Cppcheck 2.13 reports internalAstError while expanding the BSD queue macros
-# under Win32 data models. The same files remain covered by the unix64 compile-db scan.
+# under Win32 data models. The same files remain covered by the unix64 scan.
 internalAstError:usrsctplib/netinet/sctp_pcb.c
 internalAstError:usrsctplib/netinet/sctp_usrreq.c
 internalAstError:usrsctplib/netinet/sctputil.c
