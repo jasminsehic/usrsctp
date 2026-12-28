@@ -47,7 +47,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Install universal prebuilt CMake
-        run: bash .github/scripts/install-cmake-macos.sh
+        run: |
+          curl -fsSL https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz -o "$RUNNER_TEMP/cmake.tar.gz"
+          tar -xzf "$RUNNER_TEMP/cmake.tar.gz" -C "$RUNNER_TEMP"
+          cmake_bin="$(find "$RUNNER_TEMP" -type d -path '*/CMake.app/Contents/bin' -print -quit)"
+          test -n "$cmake_bin"
+          echo "$cmake_bin" >> "$GITHUB_PATH"
       - name: Configure Apple SDK build
         shell: bash
         run: |
