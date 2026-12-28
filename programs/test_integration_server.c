@@ -442,6 +442,11 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
         goto out;
     }
 
+    /*
+     * The SCTP endpoint must accept traffic addressed to the local host without
+     * requiring the userspace stack to register loopback as a local address.
+     * The integration clients still send UDP-encapsulated SCTP over loopback.
+     */
     if (family == AF_INET) {
         struct sockaddr_in address;
 
@@ -451,7 +456,7 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
 #endif
         address.sin_family = AF_INET;
         address.sin_port = htons(sctp_port);
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_addr.s_addr = htonl(INADDR_ANY);
         if (usrsctp_bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0) {
             perror("IPv4 usrsctp_bind");
             goto out;
@@ -465,7 +470,7 @@ ip_server(int family, uint16_t sctp_port, uint16_t local_udp_port, uint16_t remo
 #endif
         address.sin6_family = AF_INET6;
         address.sin6_port = htons(sctp_port);
-        address.sin6_addr = in6addr_loopback;
+        address.sin6_addr = in6addr_any;
         if (usrsctp_bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0) {
             perror("IPv6 usrsctp_bind");
             goto out;

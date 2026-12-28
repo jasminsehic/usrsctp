@@ -1,4 +1,4 @@
-name: CMake build compatibility
+name: CMake build
 
 on:
   push:
