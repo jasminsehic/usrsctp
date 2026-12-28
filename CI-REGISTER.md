@@ -1382,3 +1382,26 @@ No GNU Hurd root cause has been established and no functional workaround has bee
 - Retained `.cppcheck-suppressions` for the four Win32 `internalAstError` file-level suppressions caused by Cppcheck 2.13's BSD queue-macro parsing limitations. Those files remain covered by the Unix scan.
 - The workflow already enabled `--inline-suppr`; no change to Cppcheck's suppression mode was needed.
 - Implementation commit: `26b236603c17c13158902ce1bd3e351821a810cc` (`Move Cppcheck suppressions inline`). PR #64 now points to this commit; Cppcheck must be rerun on this head to validate the cleanup.
+
+
+### Cppcheck and Clang scan-build follow-up (2026-12-28)
+
+Implementation on `ci/separate-build-test-workflows`:
+
+- Commit `57f1afe44e41c254e162b0a2e0da66d6a7c6fe78` introduced the static-analysis fixes; commit `c14b94934d4779c790f1428e0c2e7b569c1af332` refined the Cppcheck suppressions and formatting. The latter is the current PR #64 head.
+- Windows Cppcheck models `win32A`, `win32W` and `win64` now define `INET` and `INET6`, matching the default CMake configuration. Removed the previous inline `uninitvar` suppressions from `sctp_asconf.c` and `sctputil.c`; the rerun must demonstrate that the corrected feature model resolves these warnings.
+- Kept the `_IONBF` handling narrowly inline at the four affected test calls. MinGW defines `_IONBF` as 4; this is a valid MinGW CRT value, while Cppcheck's generic `setvbuf` model only accepts 0 through 2.
+- The three 32-bit MinGW `%zd` warnings are typedef-model false positives: the corresponding arguments are `ssize_t`, which is the signed counterpart of 32-bit `size_t` and resolves to `int` in this model. Added line-specific inline suppressions with that explanation; no format strings or argument types were changed.
+- Added path-specific Cppcheck suppressions for false positives in MinGW compiler intrinsic headers (`xmmintrin.h`, `emmintrin.h`, `avxintrin.h`, `avx512fintrin.h`) and the MinGW SDK `winnt.h` self-assignment. These do not suppress project source findings.
+- Retained the separate `localtime_s` inline suppression in `user_socket.c`, because Cppcheck does not model its Win32 output-parameter semantics correctly. The four Win32 BSD queue-macro `internalAstError` suppressions remain in `.cppcheck-suppressions`.
+
+Clang scan-build changes:
+
+- In `sctp_indata.c`, capture the next reset-list entry with `TAILQ_NEXT` before removing/freeing the current entry, then compare pending-reply TSNs against the saved next entry. This avoids using the current list pointer after it has been freed.
+- In `sctp_output.c`, added a temporary-route cleanup helper and release locally owned IPv4/IPv6 routes on early exits after route selection (source-selection failure, disabled UDP encapsulation port, IPv6 scope-recovery failure, and output-header allocation failure). Cleanup is guarded by `net == NULL`; persistent `net->ro` routes are not freed.
+- The analyzer gate remains `scan-build --status-bugs`; no blanket Clang suppressions were added.
+
+Validation:
+- The previous Cppcheck matrix run [52217964417](https://github.com/jasminsehic/usrsctp/actions/runs/52217964417) and Clang scan-build run [52217964586](https://github.com/jasminsehic/usrsctp/actions/runs/52217964586) were cancelled when the branch advanced.
+- Final-head Cppcheck run [52218950815](https://github.com/jasminsehic/usrsctp/actions/runs/52218950815) and Clang scan-build run [52218950820](https://github.com/jasminsehic/usrsctp/actions/runs/52218950820) were queued. No results are recorded yet.
+- Reassess all findings from these final-head logs. In particular, confirm the Windows feature defines eliminate the `sctp_asconf.c`/`sctputil.c` false positives, that the path-specific MinGW suppressions match only third-party headers, and that scan-build no longer reports the reset-list use-after-free or temporary-route leaks.
