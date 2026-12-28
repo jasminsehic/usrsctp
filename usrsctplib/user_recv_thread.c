@@ -439,11 +439,13 @@ recv_function_raw(void *arg)
 		src.sin_addr = iphdr->ip_src;
 		src.sin_port = sh->src_port;
 
+#if defined(SCTP_INTEGRATION_TRACE)
 {
 			const unsigned char *address = (const unsigned char *)&dst.sin_addr;
 			SCTP_INTEGRATION_LOG("IPv4 UDP destination metadata family=%d address=%u.%u.%u.%u",
 			                     dst.sin_family, address[0], address[1], address[2], address[3]);
 		}
+#endif
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN_MULTICAST(ntohl(dst.sin_addr.s_addr))) {
 			m_freem(recvmbuf[0]);
@@ -634,6 +636,7 @@ recv_function_raw6(void *arg)
 			}
 		}
 
+#if defined(SCTP_INTEGRATION_TRACE)
 {
 			const unsigned char *address = (const unsigned char *)&dst.sin6_addr;
 			SCTP_INTEGRATION_LOG("IPv6 UDP destination metadata family=%d address=%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x",
@@ -643,6 +646,7 @@ recv_function_raw6(void *arg)
 			                     address[8], address[9], address[10], address[11],
 			                     address[12], address[13], address[14], address[15]);
 		}
+#endif
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN6_IS_ADDR_MULTICAST(&dst.sin6_addr)) {
 			m_freem(recvmbuf6[0]);
@@ -800,6 +804,7 @@ recv_function_udp(void *arg)
 		}
 		ncounter = (unsigned int)res;
 		n = (int)res;
+#if defined(SCTP_INTEGRATION_TRACE)
 {
 			const unsigned char *address = (const unsigned char *)&src.sin_addr;
 			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%u.%u.%u.%u:%u flags=0x%x control_length=%zu",
@@ -808,6 +813,7 @@ recv_function_udp(void *arg)
 			                     (unsigned int)ntohs(src.sin_port), msg.msg_flags,
 			                     (size_t)msg.msg_controllen);
 		}
+#endif
 #else
 		nResult = WSAIoctl(SCTP_BASE_VAR(userspace_udpsctp), SIO_GET_EXTENSION_FUNCTION_POINTER,
 		 &WSARecvMsg_GUID, sizeof WSARecvMsg_GUID,
@@ -1031,6 +1037,7 @@ recv_function_udp6(void *arg)
 		}
 		ncounter = (unsigned int)res;
 		n = (int)res;
+#if defined(SCTP_INTEGRATION_TRACE)
 {
 			const unsigned char *address = (const unsigned char *)&src.sin6_addr;
 			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x]:%u flags=0x%x control_length=%zu",
@@ -1042,6 +1049,7 @@ recv_function_udp6(void *arg)
 			                     (unsigned int)ntohs(src.sin6_port), msg.msg_flags,
 			                     (size_t)msg.msg_controllen);
 		}
+#endif
 #else
 		nResult = WSAIoctl(SCTP_BASE_VAR(userspace_udpsctp6), SIO_GET_EXTENSION_FUNCTION_POINTER,
 		                   &WSARecvMsg_GUID, sizeof WSARecvMsg_GUID,
