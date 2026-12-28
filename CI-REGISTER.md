@@ -757,7 +757,7 @@ Statuses use **Not started**, **In progress**, **Blocked**, or **Done**. A task 
 | D-06 | Preserve historical Buildbot communication coverage in the migration. | Detailed FreeBSD builder ran loop and client/server communication examples; Buildbot was not build-only. | Agreed |
 | D-07 | Keep Switch/devkitPro as a platform-specific path. | Its cross-toolchain and runtime constraints differ from native desktop platforms. | Agreed |
 | D-08 | Initially pause QNX while the CTest and IPv4/IPv6 path is resolved; re-enable it for a controlled validation run once the workflow is corrected. | The job is no longer hard-disabled and now passes its CTest plan through the QNX action. Actual execution still requires credentials and explicit license acceptance. | Superseded by D-20 |
-| D-09 | Preserve Meson's registered smoke suite on Ubuntu and Debian while keeping the full regression suite in CTest. | The implementation base registers `ekr_loop` and `ekr_loop_upcall` in the Meson `smoke` suite; the workflow now invokes that suite. `test_getaddrs` is not part of the Meson smoke suite and remains in CTest regression. | Implemented; branch-head verification pending |
+| D-09 | Do not restore Meson smoke execution. | Although the base branch ran two Meson smoke examples, the user explicitly removed this execution in the current design. | Superseded by D-04 |
 | D-10 | Use libtorrent CI as a source of patterns, not a template to copy. | Independent ABI/static/fuzz workflows and reusable actions are useful; its build/test ownership differs. | Agreed |
 | D-11 | Keep executable targets, registered tests, workflow invocations and passed test results as separate inventory facts. | Live CMake, Meson, Autotools and NMake files demonstrate that programs can be built without being registered or run; remote tests also depend on opt-in external services. | Agreed |
 | D-12 | Use the live PR #782 source and Actions logs as the authoritative Task 1 baseline; correct the earlier 33-test/MinGW/Meson/Switch assumptions. | Candidate head de062d2 and run 51777187909 show 31 CTest registrations with IPv4, 25 regression labels, three unlabelled tests, Windows smoke-only registration, Meson build-only execution and a 31/31 Switch run. | Recorded |
@@ -1122,3 +1122,49 @@ These are narrow, source-local annotations, not checker-wide or file-wide exclus
 The earlier statement that scan-build has no reliable per-line suppression mechanism is superseded by this correction. The implementation uses Clang's supported suppression attribute as documented by LLVM.
 
 Latest implementation branch head after these annotations: d30aef9eb4e29d30e6c911edf19bebc3d2a3ed51. The corresponding Cppcheck, scan-build, integration, build and test workflows have started; results are pending. Earlier runs triggered by intermediate commits were cancelled by concurrency and are not validation evidence.
+
+
+### Branch-head review after scan-build and MinGW Cppcheck runs (2026-12-28)
+
+Implementation branch head at this review: `d30aef9eb4e29d30e6c911edf19bebc3d2a3ed51`. A follow-up guard for the remaining Clang-reported association dereference was committed as `51d38cf03c96e7b30eaf17fad44f674bf2cab0ac`; all affected workflows need a fresh run at that new head.
+
+#### Clang scan-build run 52203072641
+
+The scan-build job successfully intercepted compilation, built the full target set and uploaded its report artifact, but failed its `--status-bugs` gate. The actual report contains four findings:
+- `sctp_output.c:4320`: potential leak of temporary IPv4 route reference `iproute.ro_rt`. Still the leading likely real leak.
+- `sctp_indata.c:2385` and `2427`: use-after-free reports involving the reset-list pointer `liste`. The recent next-pointer-before-free change did not clear these reports. The analyzer path treats the queue head as potentially aliasing the removed/freed item. This is plausibly a TAILQ modelling false positive, but ownership has not yet been proven sufficiently to suppress. Review the deferred-reset response helper and queue invariants; do not mark resolved.
+- `sctp_input.c:5881`: possible null dereference of `stcb` while `net` is non-NULL. The previous defensive guard changed a different, duplicated MTU-update branch at line ~5812 and did not cover this path. A guard was added at the reported branch in commit `51d38cf`; re-run scan-build and tests before accepting it.
+
+The `test_getaddrs.c` dead store and `test_callback_reentrancy.c` data-pointer concern no longer appear in this four-finding report. This supports those test changes, but the full CTest suite still needs a fresh run.
+
+The scan-build report artifact for run 52203072641 contains four HTML path reports and is linked from the Actions run. Do not describe scan-build as clean.
+
+#### Cppcheck run 52203072605
+
+The new MinGW-backed Windows model setup is not yet successful:
+- `win64` fails with parser errors in `sctp_indata.c`, `sctp_input.c`, `sctp_timer.c`, plus preprocessor errors in `user_environment.c` and `user_recv_thread.c` because Cppcheck does not currently see the required Windows/MinGW predefined platform macros.
+- `unix32` now reaches analysis but reports uninitialized-variable warnings in `sctp_asconf.c:2788-2789` (`p_size`, `addr_ptr`, `addr_size`). These need source-path review; do not suppress without proving the values are initialized on all relevant branches.
+- `mips32` was still running at the last check; remaining jobs were queued.
+- The CMake MinGW cross configuration itself completed for win64, but a successful compiler configuration does not mean Cppcheck parsed the compile database correctly.
+
+Next Cppcheck work: inspect Cppcheck's treatment of compile-database compiler built-ins, supply the minimal actual MinGW predefined macros without substituting Linux headers, then classify the unix32 uninitialized warnings. Re-check all three Windows models before treating the matrix as valid.
+
+#### Integration and build run 52203072635/52203072687
+
+- CMake build compatibility: OpenIndiana, FreeBSD, DragonFlyBSD, Debian Forky, Windows MSVC/NMake/MinGW and the Apple SDK watchOS job had passed at the last check. Ubuntu, macOS, NetBSD, OpenBSD, GNU Hurd and Raspberry Pi jobs were still running or queued. QNX was skipped by design.
+- Switch build job passed; the separate Switch execution job must be checked independently for its 35-invocation result.
+- Local integration: Ubuntu, Debian, FreeBSD, OpenBSD, DragonFlyBSD and Raspberry Pi ARMv7 passed. GNU Hurd failed again: package installation first encountered stale Ubuntu mirror 404s (the setup step refreshed/retried), then the local CTest integration suite timed out at 250 seconds. The new traces list the scenarios and endpoint ports but did not yet expose successful server-side SCTP receive/association progress. Windows MSVC and MinGW were still running; OpenIndiana and NetBSD were still running; macOS was queued.
+- CMake tests, Autotools, Meson build and Cppcheck were queued/in progress at last observation. ABI passed. CIFuzz was still running.
+- QNX remains deliberately disabled in both build and test workflows pending the persistent external cache plan. The previously observed 34/34 QNX CTest pass is historical validation, not a result from this latest run.
+
+#### Immediate next actions
+
+1. Re-run the affected workflows at commit `51d38cf` and verify the new `stcb` guard.
+2. Review the two remaining `sctp_indata.c` reset-list UAF traces and prove whether the queue pointer can alias the freed item; only then suppress or restructure.
+3. Fix the temporary route-reference leak on the early UDP-encapsulation return in both IPv4 and IPv6 output paths.
+4. Fix the MinGW Cppcheck preprocessor/parser setup and inspect the three unix32 uninitialized-variable reports.
+5. Diagnose GNU Hurd's missing server-side receive evidence; the current trace confirms scenario/port selection but not packet reception.
+6. Resolve Windows integration process management with `CreateProcess`, separately from any wildcard-listener experiment.
+7. Complete the independent Switch test job verification and close the remaining platform matrix runs.
+8. Keep QNX disabled until the persistent R2 cache design is implemented and validated.
+9. After the above stabilizes, reconcile the base-branch script/workflow inventory and define the final 0.9.6.0 release gate.
