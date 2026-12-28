@@ -1435,3 +1435,44 @@ The previous register entry's description of the trace-local fix was inaccurate:
 - Windows MinGW job `161493572619` exposed a separate typo in `programs/test_integration_runner.c`: the command-line terminator was written as the multi-character constant `'\\\\0'` rather than the null character `'\\0'`. Fixed in implementation commit `895369b82c49731d2b0fdf8917c4d08e734f767b`.
 - These are compile-only corrections. No integration-test scenario, protocol behaviour, or process-launch design was intentionally changed.
 - All fixes are committed to `ci/separate-build-test-workflows`; CI validation on the resulting head is still pending.
+
+### PR #64 CI workflow cleanup and current validation queue (2026-12-28)
+
+Implementation branch: `ci/separate-build-test-workflows`. Latest inspected PR #64 head: `1249f8028aef72ce83a0fffa79eb18be25e3971e`. Register updated separately on `ci-register`; do not move this file onto the implementation branch.
+
+Recent implementation work since the previous register entry:
+
+- **Windows integration address enumeration:** added `IF_TYPE_SOFTWARE_LOOPBACK` to both IPv4 and IPv6 adapter filters in `usrsctplib/netinet/sctp_bsd_addr.c`. This is intended to make loopback addresses available to the Windows IP-mode integration scenarios. It is not yet validated; MSVC x64/x86 and MinGW x64/x86 integration results must be checked before closing the issue.
+- **Cppcheck MinGW headers:** added narrowly path-scoped suppressions for GCC 13 MinGW x86/x64 intrinsic-header diagnostics. These must be checked against the latest Cppcheck output to ensure no project-source findings are hidden.
+- **Autotools workflow simplification:** inlined the platform bootstrap/configure/build shell commands into `.github/workflows/build-autotools.yml` and removed the one-use `.github/scripts/build-autotools.sh`. Confirm no references remain and validate the complete Autotools matrix.
+- **GNU Hurd integration:** removed the Hurd job from `.github/workflows/test-integration.yml` after packet-info socket-option setup failures prevented UDP-encapsulated IPv4/IPv6 receive tests. Hurd remains in build and ordinary CMake test coverage. This is a scoped integration-coverage exception, not a claim that Hurd is unsupported.
+- **macOS CMake installation:** added `.github/scripts/install-cmake-macos.sh`, which downloads Kitware's pinned CMake 4.5.2 universal macOS archive, verifies its SHA-256, checks for both x86_64 and arm64 slices, and adds the extracted CMake binary directory to `GITHUB_PATH`. Wired it into the macOS build, CMake test and integration jobs; removed CMake from the MacPorts build parameter list, retaining `gmake`. This is intended to work independent of whether the runner label resolves to Intel or Apple Silicon. Actual runner execution is still required to validate archive layout, checksum and PATH behaviour. Meson remains installed in an isolated Python virtual environment; Ninja remains runner-provided.
+- The earlier Apple SDK, MSVC process-runner, Cppcheck and scan-build work remains subject to final-head validation; see the preceding entries.
+
+#### Current branch-head Actions evidence
+
+For head `1249f8028aef72ce83a0fffa79eb18be25e3971e`, the PR event created:
+
+| Workflow | Run | State at register update |
+|---|---:|---|
+| Cppcheck | [52238971994](https://github.com/jasminsehic/usrsctp/actions/runs/52238971994) | queued |
+| CMake build | [52238972029](https://github.com/jasminsehic/usrsctp/actions/runs/52238972029) | queued |
+| Clang scan-build | [52238972036](https://github.com/jasminsehic/usrsctp/actions/runs/52238972036) | in progress |
+| Autotools build | [52238972060](https://github.com/jasminsehic/usrsctp/actions/runs/52238972060) | queued |
+| CMake tests | [52238972073](https://github.com/jasminsehic/usrsctp/actions/runs/52238972073) | queued |
+| Meson build | [52238972081](https://github.com/jasminsehic/usrsctp/actions/runs/52238972081) | queued |
+| SCTP integration tests | [52238972101](https://github.com/jasminsehic/usrsctp/actions/runs/52238972101) | queued |
+| CIFuzz | [52238972106](https://github.com/jasminsehic/usrsctp/actions/runs/52238972106) | queued |
+
+These are the relevant final-head runs at the time of this update. No workflow result is yet sufficient to close the outstanding validation items. Re-fetch run/job status before deciding the next code change; avoid changing the branch while these checks are still running unless a clear blocker requires it.
+
+#### Immediate next actions
+
+1. **Let the current head finish and triage failures by evidence.** Start with scan-build and Cppcheck, then the Windows integration jobs and the rest of the build/test matrix. Distinguish runner/infrastructure failures from source failures.
+2. **Confirm Windows integration end-to-end:** MSVC x64 and x86, plus MinGW x64 and x86 where configured. The process runner must launch/wait/terminate children correctly, loopback must be registered, and all 13 scenarios must complete. Do not close on compile success alone.
+3. **Validate macOS on an available runner:** confirm the Kitware archive download/checksum/extraction and CMake version on the selected runner architecture. The same universal archive is intended to support `macos-15-intel`, `macos-15`, `macos-latest` and newer Xcode-hosted macOS images; do not claim compatibility with every image until exercised.
+4. **Validate Cppcheck suppressions and Clang scan-build fixes** against their current-head logs. Keep `--status-bugs`; no broad suppression.
+5. **Review the Hurd coverage exception and all remaining skipped/conditional jobs** against the register's coverage goals. Keep Hurd build/CTest coverage; only restore UDP integration if packet-info support or a correct implementation path is demonstrated.
+6. Once the branch-head matrix is green or each remaining exception is documented and accepted, perform a final workflow/trigger/coverage audit, then prepare the PR for review/merge. Do not merge or post public PR communication without explicit user approval.
+
+**Current task position:** implementation is in final integration/validation, not yet complete. The immediate task is to validate PR #64 head `1249f802` and resolve any remaining genuine failures. The register's earlier static-analysis and Windows findings are not closed merely because fixes have been committed.
