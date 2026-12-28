@@ -1303,3 +1303,33 @@ Two independent Windows-specific defects are visible:
 The process-handle defect is confirmed directly by the source and Microsoft CRT contract. The underlying reason the Windows usrsctp stack rejects loopback addresses is not yet confirmed; the bind error is established, but further diagnostics/source tracing are required.
 
 **Action:** Fix the process-handle ownership first (use the `_spawnv` handle directly, with correct `intptr_t`/HANDLE conversion and lifecycle), then rerun MSVC x64/x86. Separately diagnose and correct Windows local-address registration so the IPv4 and IPv6 IP-mode scenarios can bind and reach `READY IP`. Keep MinGW validation in the matrix as an independent implementation check. Do not mark the Windows integration job as passing until both issues are resolved and all 13 scenarios complete.
+
+## Windows process harness and Cppcheck follow-up (2026-12-28)
+
+### Windows integration runner
+
+The earlier proposed fix to retain the _spawnv(_P_NOWAIT) process handle was superseded by the intended CreateProcess approach. Inspection of the PR #64 head showed the runner still used _spawnv, truncated its returned handle to a DWORD, and called OpenProcess; therefore the previous Windows MSVC and MinGW integration failures were still expected.
+
+Updated programs/test_integration_runner.c on ci/separate-build-test-workflows:
+- Replace the _spawnv/PID-conversion/OpenProcess sequence with CreateProcessA.
+- Retain PROCESS_INFORMATION.hProcess as the child handle, close the thread handle, and retain the process ID only as metadata.
+- Construct a mutable command line with Windows CRT-compatible argument quoting, including escaped quotes and trailing backslashes.
+- Keep the existing wait, exit-code, and termination lifecycle operating on the process handle.
+
+Commits:
+- 2aef41edd50918fbf3fdbb3fa17b73d8f4885f5d — initial CreateProcessA conversion.
+- 22b3288dddf8123ce23c624d29a2b81f391ce531 — correct backslash escaping before quoted arguments and use the documented command-line buffer limit.
+
+Source: https://github.com/jasminsehic/usrsctp/blob/ci/separate-build-test-workflows/programs/test_integration_runner.c.
+
+This removes the confirmed OpenProcess error-87 defect. It does not resolve the separate Windows IP-mode usrsctp_bind failures for 127.0.0.1 and ::1; those still require local-address registration investigation. The new CreateProcess implementation must be validated by the MSVC x64/x86 and MinGW x64/x86 integration jobs, and all 13 scenarios must pass before closure.
+
+### Windows Cppcheck x64 findings
+
+Run 52211143566, job https://github.com/jasminsehic/usrsctp/actions/runs/52211143566/job/161455120887?pr=64, reported:
+- Four invalidFunctionArg findings at setvbuf(..., _IONBF, ...) in test_blocking_receive_abandonment.c, test_close_race.c, test_forward_tsn_callback_race.c, and test_partial_delivery_race.c. These are the same MinGW _IONBF value/model mismatch already observed in win32A and win32W.
+- Eight legacyUninitvar findings in MinGW x64 GCC intrinsic headers (xmmintrin.h, emmintrin.h, avxintrin.h, and avx512fintrin.h), not in project source.
+
+The win64 job did not report the earlier sctp_asconf.c conditional-address-family warnings or the %zd format warnings. Treat the intrinsic-header findings as toolchain-header noise and the _IONBF findings as a Cppcheck model mismatch; use narrow, path/file-specific suppression or a better Cppcheck model only after confirming the exact compiler definitions. Do not suppress broad project-source checks.
+
+The separate MinGW integration job https://github.com/jasminsehic/usrsctp/actions/runs/52211143472/job/161455124650?pr=64 also failed with the old OpenProcess failed ... (error 87) diagnostics and timed out. It predates the CreateProcess commits above and therefore does not validate the fix.
