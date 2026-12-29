@@ -185,7 +185,6 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     unsigned int next_ordered[4] = {0, 0, 0, 0};
     struct sctp_assoc_value receive_context;
     struct sctp_assoc_value interleaving_option;
-    struct sctp_assoc_value scheduler_option;
 
     (void)remote_udp;
 
@@ -201,12 +200,17 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
                    &interleaving_option, sizeof(interleaving_option)) < 0) {
         perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
     }
-    scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
-    scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
-    if (setsockopt(listener, IPPROTO_SCTP, SCTP_SS_VALUE,
-                   &scheduler_option, sizeof(scheduler_option)) < 0) {
-        perror("SCTP_SS_VALUE round-robin-packet"); goto out;
+#if defined(SCTP_SS_VALUE)
+    {
+        struct sctp_assoc_value scheduler_option;
+        scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
+        scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_SS_VALUE,
+                       &scheduler_option, sizeof(scheduler_option)) < 0) {
+            perror("SCTP_SS_VALUE round-robin-packet"); goto out;
+        }
     }
+#endif
 #if defined(__FreeBSD__)
     if (set_remote_encapsulation(listener, family, remote_udp, 1) < 0) {
         perror("feature listener encapsulation"); goto out;

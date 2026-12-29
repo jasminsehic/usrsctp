@@ -288,3 +288,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Replaced the single large message with two 64 KiB messages on separate streams. Both endpoints now receive partial fragments into per-stream buffers, require fragments from both messages before either message completes, validate exact reassembly and metadata, and echo the pair.
 - Added a packet-capture assertion for SCTP I-DATA chunk type 64 inside the UDP-encapsulated SCTP packets. This distinguishes actual I-DATA use from merely accepting the socket option.
 - This implementation is awaiting cross-platform verification. It intentionally fails if either stack does not negotiate I-DATA, if the scheduler does not interleave the two messages, or if the capture does not contain I-DATA chunks.
+
+
+### Commit 26 - accommodate the Linux SCTP scheduler API surface
+
+- The first I-DATA build passed for the usrsctp client but Linux native-server compilation failed because Ubuntu's public `netinet/sctp.h` does not expose `SCTP_SS_VALUE`.
+- Kept the round-robin-per-packet scheduler selection on the usrsctp client. The native server now selects it only when the platform header exposes `SCTP_SS_VALUE`; otherwise Linux uses its kernel default scheduler. I-DATA negotiation and fragment interleave remain explicitly enabled on both sides.
+- This preserves the intended cross-platform test without inventing a Linux socket option that is not part of its public UAPI. The next run will show whether the default Linux kernel scheduler interleaves the queued I-DATA messages sufficiently for the behavioral assertion.
