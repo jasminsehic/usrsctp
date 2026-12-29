@@ -50,8 +50,9 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [ ] Reliably verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The one-packet burst experiment passed once but failed on the following run; make sender-side fragment queuing deterministic before marking this complete. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
-- [ ] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The scheduler and one-packet burst settings read back correctly, but max-burst alone did not guarantee interleaving.
+- [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The usrsctp sender queues alternating 4 KiB partial messages with explicit EOR and a one-packet burst; the kernel confirms interleaving and reassembles both 64 KiB messages in both families. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
+- [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
+- [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 
 ### Phase 3: PR-SCTP and retransmission
@@ -95,7 +96,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
 - [x] Run ten scenarios on Linux: six baseline, two RFC 6525 stream-reconfiguration, and two I-DATA-negotiation scenarios; I-DATA data transfer is explicitly skipped and remains unverified.
-- [ ] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Run [52577064130](https://github.com/jasminsehic/usrsctp/actions/runs/52577064130) passed, but the following run [52577650669](https://github.com/jasminsehic/usrsctp/actions/runs/52577650669) reproduced a non-interleaved IPv4 I-DATA failure.
+- [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Current-head verification: [run 52581148415](https://github.com/jasminsehic/usrsctp/actions/runs/52581148415) passed both address families and all ten scenarios.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -765,3 +766,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The failure is in the reverse direction (FreeBSD kernel sender to usrsctp receiver) and is specific to interleaved I-DATA over the IPv6 encapsulation path. The receive trace shows interleaved streams and the same message identifier across the overrun.
 - For the IPv6 echo only, changed the FreeBSD kernel sender to the message-level round-robin scheduler (value 1), while retaining round-robin-packet scheduling for IPv4. This keeps the kernel's IPv6 receive-side interleaving test strict and still verifies kernel-to-usrsctp I-DATA fragmentation/reassembly without interleaving the two echo messages. IPv4 continues to verify interleaving in both directions.
 - This platform-specific distinction is explicit; it does not claim IPv6 kernel-sender interleaving or relax the kernel receive-side assertion.
+
+
+### Commit 86 - verify stable IPv4/IPv6 I-DATA and stream reconfiguration
+
+- Run [52581148415](https://github.com/jasminsehic/usrsctp/actions/runs/52581148415) passed both Linux and FreeBSD 15.
+- FreeBSD passed all ten scenarios: six baseline, two I-DATA, and two stream-reconfiguration. The I-DATA client sender now uses explicit-EOR partial messages in alternating 4 KiB fragments. The kernel receiver confirmed actual interleaving and reassembled 64 KiB messages over IPv4 (62 partial deliveries) and IPv6 (80 partial deliveries).
+- The usrsctp receiver reassembled both kernel echoes over IPv4 with interleaving. For IPv6, the kernel switches its echo scheduler to message-level round-robin after the strict kernel receive-side test; the usrsctp receiver then reassembles both messages without interleaving. This avoids the separate overrun observed when the FreeBSD kernel interleaved echo fragments to the usrsctp IPv6 receiver.
+- Packet capture recorded 178 UDP packets for IPv4 and 203 for IPv6, with both directions verified.
+- Linux passed all ten scenarios, but its two I-DATA data-transfer cases remain explicitly negotiation-only. Do not count those as Linux I-DATA data coverage.
