@@ -1062,3 +1062,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Linux completed the full fourteen-scenario matrix, with I-DATA negotiation-only explicitly partial. FreeBSD failed in the IPv4 stream-reset scenario after both endpoints reported the expected reset-completion notifications. The usrsctp client queued the post-reset stream-3 message, but the native FreeBSD server recvmsg returned -1 before receiving it. FreeBSD IPv6 and its PR-SCTP cases were consequently not reached.
 - Added errno reporting at that exact native receive failure so the next run can distinguish timeout, interruption, and socket-state errors. This is diagnostic only; it does not mask or relax the test.
 - The current evidence isolates the remaining reset problem to the post-reset data path on FreeBSD. It is not yet enough to attribute it to FreeBSD or usrsctp. CI verification is pending.
+
+
+### Commit 126 - diagnose the FreeBSD post-reset send stall
+
+- Run [52610941840](https://github.com/jasminsehic/usrsctp/actions/runs/52610941840) confirms the stream-reset notification-ordering fix on Linux: all fourteen scenario invocations completed, with the two Linux I-DATA data exchanges explicitly partial/negotiation-only.
+- FreeBSD passed both full I-DATA cases and both stream-addition/reset-notification handshakes, but the IPv4 reset scenario timed out waiting for the post-reset message. The packet capture shows the client does not emit a UDP-encapsulated SCTP DATA packet after its readiness signal; the server eventually times out. The client's `usrsctp_sendv()` returned the complete message length, so this is a send-queue/output-path question, not evidence that the FreeBSD kernel rejected a packet.
+- Added an `SCTP_STATUS` readback immediately after the post-reset send to record association state, unacknowledged data, pending receive data and negotiated stream counts. The next run should help distinguish a queued-but-unsent usrsctp message from another association-state issue.
+- The reverse-direction I-DATA limitation remains explicit: FreeBSD kernel-to-usrsctp concurrent I-DATA echo delivery was made message-scheduled after receive-side truncation/overrun observations. The suite must not claim that direction's concurrent interleaving as verified.

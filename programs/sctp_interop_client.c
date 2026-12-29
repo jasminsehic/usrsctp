@@ -534,6 +534,20 @@ test_stream_reset(struct socket *s, int control_fd)
     }
     fprintf(stderr, "queued post-reset message on stream=%u; awaiting kernel echo\n",
             (unsigned int)RESET_CLIENT_STREAM);
+    {
+        struct sctp_status status;
+        socklen_t status_length = sizeof(status);
+
+        memset(&status, 0, sizeof(status));
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                               &status, &status_length) < 0) {
+            perror("SCTP_STATUS after post-reset send");
+            return -1;
+        }
+        fprintf(stderr, "post-reset send status: state=%u unackdata=%u penddata=%u streams=%u/%u\n",
+                status.sstat_state, status.sstat_unackdata, status.sstat_penddata,
+                status.sstat_instrms, status.sstat_outstrms);
+    }
     length = read_data_message(s, message, sizeof(message), &ri,
                                &association_up, &interleaving_supported);
     if (length != SIZE) return -1;
