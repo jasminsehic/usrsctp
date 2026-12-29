@@ -679,3 +679,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD built the proxy and passed the six baseline scenarios and the native I-DATA client/server exchange, but the runner failed its packet-capture assertion because the pcap contained no packets. The application logs show the SCTP data exchange itself completed successfully.
 - The runner previously slept for a fixed second after starting tcpdump. On a loaded FreeBSD VM, the capture process can still be initializing when the short scenario begins. Replaced the fixed delay with an explicit wait for tcpdump's `listening on` readiness message, with a bounded startup timeout.
 - This corrects the capture-start race without weakening packet-direction assertions.
+
+
+### Commit 75 - expose exact I-DATA failure state
+
+- CI run [52567507272](https://github.com/jasminsehic/usrsctp/actions/runs/52567507272) passed all six baseline scenarios and both Linux I-DATA negotiation-only scenarios. FreeBSD passed the six baseline cases, then failed its first IPv4 I-DATA data exchange.
+- The trace confirms I-DATA negotiation succeeded on both endpoints and the kernel selected the requested round-robin-packet scheduler. The kernel server rejected the receive phase; the usrsctp client then received an association-change notification instead of the expected large-message fragments.
+- Added detailed per-stream fragment counts, completion state, byte offsets, validation results, and progress/interleaving flags. The client now reports association-change state/error if the peer terminates during the receive phase.
+- Diagnostic instrumentation only; assertions remain unchanged.

@@ -184,11 +184,19 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
             return (-1);
         }
     }
-    if (!interleaved || !progress_seen ||
-        feature_validate_large(data[0], 1, 0) != 0 ||
-        feature_validate_large(data[1], 1, 1) != 0) {
-        fprintf(stderr, "kernel I-DATA interleaving, cross-stream progress or reassembly validation failed\n");
-        return (-1);
+    {
+        int valid0 = feature_validate_large(data[0], 1, 0);
+        int valid1 = feature_validate_large(data[1], 1, 1);
+        if (!interleaved || !progress_seen || valid0 != 0 || valid1 != 0) {
+            fprintf(stderr, "kernel I-DATA validation: interleaved=%d progress=%d "
+                    "seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u "
+                    "valid=%d/%d\n",
+                    interleaved, progress_seen, seen[0], seen[1],
+                    complete[0], complete[1], (unsigned long)offsets[0],
+                    (unsigned long)offsets[1], fragments[0], fragments[1],
+                    valid0, valid1);
+            return (-1);
+        }
     }
     return ((int)total_fragments);
 }

@@ -144,9 +144,21 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             return -1;
         }
         if (message_flags & MSG_NOTIFICATION) {
-            union sctp_notification *notification = (union sctp_notification *)chunk;
-            fprintf(stderr, "notification while receiving I-DATA: type=%u length=%ld\n",
-                    (unsigned int)notification->sn_header.sn_type, (long)length);
+            union sctp_notification *notification;
+            if ((size_t)length < sizeof(struct sctp_tlv)) {
+                fprintf(stderr, "truncated notification while receiving I-DATA\n");
+                return -1;
+            }
+            notification = (union sctp_notification *)chunk;
+            if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+                (size_t)length >= sizeof(struct sctp_assoc_change)) {
+                fprintf(stderr, "association change while receiving I-DATA: state=%u error=%u\n",
+                        (unsigned int)notification->sn_assoc_change.sac_state,
+                        (unsigned int)notification->sn_assoc_change.sac_error);
+            } else {
+                fprintf(stderr, "notification while receiving I-DATA: type=%u length=%ld\n",
+                        (unsigned int)notification->sn_header.sn_type, (long)length);
+            }
             return -1;
         }
         if (!association_up || info_type != SCTP_RECVV_RCVINFO) {
