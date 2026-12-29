@@ -27,6 +27,8 @@
 #define PARTIAL_DELIVERY_POINT 4096
 #define PROGRESS_STREAM 1
 #define PROGRESS_SEQUENCE 14
+#define ADDED_STREAM 4
+#define ADDED_STREAM_SEQUENCE 15
 
 static void
 make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
@@ -226,6 +228,105 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
 }
 
 static int
+wait_for_added_stream(struct socket *s)
+{
+    uint8_t data[256];
+
+    for (;;) {
+        struct sctp_rcvinfo ri;
+        socklen_t info_length = sizeof(ri);
+        unsigned int info_type = SCTP_RECVV_RCVINFO;
+        int message_flags = 0;
+        ssize_t length;
+
+        memset(&ri, 0, sizeof(ri));
+        length = usrsctp_recvv(s, data, sizeof(data), NULL, NULL, &ri,
+                               &info_length, &info_type, &message_flags);
+        if (length < 0) {
+            perror("usrsctp_recvv stream change");
+            return -1;
+        }
+        if (!(message_flags & MSG_NOTIFICATION) ||
+            (size_t)length < sizeof(struct sctp_tlv)) {
+            fprintf(stderr, "expected SCTP stream-change notification\\n");
+            return -1;
+        }
+        {
+            union sctp_notification *notification =
+                (union sctp_notification *)data;
+            struct sctp_stream_change_event *change =
+                &notification->sn_strchange_event;
+
+            if (notification->sn_header.sn_type != SCTP_STREAM_CHANGE_EVENT ||
+                (size_t)length < sizeof(*change) ||
+                (change->strchange_flags &
+                 (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
+                change->strchange_instrms != 5 ||
+                change->strchange_outstrms != 5) {
+                fprintf(stderr, "SCTP stream addition failed: type=%u length=%ld flags=0x%x in=%u out=%u\\n",
+                        (unsigned int)notification->sn_header.sn_type,
+                        (long)length, change->strchange_flags,
+                        change->strchange_instrms, change->strchange_outstrms);
+                return -1;
+            }
+            puts("PASS stream reconfiguration: added one inbound and outbound stream");
+            return 0;
+        }
+    }
+}
+
+static int
+test_added_stream(struct socket *s)
+{
+    struct sctp_add_streams add;
+    struct sctp_sndinfo si;
+    struct sctp_rcvinfo ri;
+    uint8_t message[SIZE];
+    int association_up = 1;
+    int interleaving_supported = 1;
+    int length;
+    uint32_t magic;
+    uint16_t value;
+
+    memset(&add, 0, sizeof(add));
+    add.sas_assoc_id = SCTP_CURRENT_ASSOC;
+    add.sas_instrms = 1;
+    add.sas_outstrms = 1;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ADD_STREAMS,
+                           &add, sizeof(add)) < 0) {
+        perror("SCTP_ADD_STREAMS");
+        return -1;
+    }
+    if (wait_for_added_stream(s) < 0) return -1;
+
+    make_message(message, 1, ADDED_STREAM, ADDED_STREAM_SEQUENCE, 0);
+    memset(&si, 0, sizeof(si));
+    si.snd_sid = ADDED_STREAM;
+    si.snd_ppid = htonl(MAGIC);
+    si.snd_context = 0xabcdef15U;
+    if (usrsctp_sendv(s, message, sizeof(message), NULL, 0, &si, sizeof(si),
+                      SCTP_SENDV_SNDINFO, 0) != SIZE) {
+        perror("usrsctp_sendv added stream");
+        return -1;
+    }
+    length = read_data_message(s, message, sizeof(message), &ri,
+                               &association_up, &interleaving_supported);
+    if (length != SIZE) return -1;
+    memcpy(&magic, message, 4);
+    memcpy(&value, message + 6, 2);
+    if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
+        ntohs(value) != ADDED_STREAM || ri.rcv_sid != ADDED_STREAM ||
+        ri.rcv_ppid != htonl(MAGIC) ||
+        ri.rcv_context != CLIENT_CONTEXT ||
+        memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "newly added SCTP stream data validation failed\\n");
+        return -1;
+    }
+    puts("PASS stream reconfiguration: newly added stream carried validated data");
+    return 0;
+}
+
+static int
 read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                   struct sctp_rcvinfo *ri, int *association_up,
                   int *interleaving_supported)
@@ -398,6 +499,22 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         perror("SCTP_EVENT association change");
         goto out;
     }
+    event.se_type = SCTP_STREAM_CHANGE_EVENT;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("SCTP_EVENT stream change");
+        goto out;
+    }
+    {
+        struct sctp_assoc_value reset;
+        reset.assoc_id = SCTP_FUTURE_ASSOC;
+        reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ |
+                            SCTP_ENABLE_CHANGE_ASSOC_REQ;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET,
+                               &reset, sizeof(reset)) < 0) {
+            perror("SCTP_ENABLE_STREAM_RESET");
+            goto out;
+        }
+    }
     memset(&enc, 0, sizeof(enc));
     enc.sue_address.ss_family = peer.ss_family;
     enc.sue_port = htons(remote_udp);
@@ -526,6 +643,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                (unsigned int)LARGE_SIZE, fragments);
     }
     }
+    if (test_added_stream(s) < 0) goto out;
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("usrsctp_shutdown");
         goto out;
