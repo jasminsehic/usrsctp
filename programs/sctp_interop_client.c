@@ -145,7 +145,6 @@ raw_transport_start(int family, const struct sockaddr_storage *peer,
                     socklen_t peer_length, uint16_t peer_port)
 {
     struct timeval timeout;
-    int rc;
 
     memset(&raw, 0, sizeof(raw));
     raw.fd = socket(family, SOCK_RAW, IPPROTO_SCTP);

@@ -374,3 +374,8 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Moved AF_CONN address registration and the raw packet-reader thread to immediately after `usrsctp_init()`, before creating/binding/connecting the SCTP socket.
 - This ensures the transport address is registered before `usrsctp_connect()` emits INIT and that an early INIT_ACK cannot arrive before the raw input thread is ready.
+
+
+### Commit 37 - remove an unused raw transport local
+
+- Linux's strict `-Werror` build caught an unused local variable in `raw_transport_start()`. Removed it; no behavior change.
