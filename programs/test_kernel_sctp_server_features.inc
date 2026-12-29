@@ -417,6 +417,21 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
         perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
     }
     {
+        int receive_info = 1;
+        receive_context.assoc_id = SCTP_FUTURE_ASSOC;
+        receive_context.assoc_value = SERVER_CONTEXT;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_RECVRCVINFO,
+                       &receive_info, sizeof(receive_info)) < 0) {
+            perror("listener SCTP_RECVRCVINFO");
+            goto out;
+        }
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_CONTEXT,
+                       &receive_context, sizeof(receive_context)) < 0) {
+            perror("listener SCTP_CONTEXT");
+            goto out;
+        }
+    }
+    {
         struct sctp_event event;
         struct sctp_assoc_value reset;
         memset(&event, 0, sizeof(event));
@@ -535,18 +550,6 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
         perror("feature accepted encapsulation"); goto out;
     }
 #endif
-    {
-        int on = 1;
-        if (setsockopt(conn, IPPROTO_SCTP, SCTP_RECVRCVINFO, &on, sizeof(on)) < 0) {
-            perror("SCTP_RECVRCVINFO"); goto out;
-        }
-    }
-    receive_context.assoc_id = SCTP_CURRENT_ASSOC;
-    receive_context.assoc_value = SERVER_CONTEXT;
-    if (setsockopt(conn, IPPROTO_SCTP, SCTP_CONTEXT,
-                    &receive_context, sizeof(receive_context)) < 0) {
-        perror("SCTP_CONTEXT"); goto out;
-    }
     {
         struct sctp_assoc_value status;
         socklen_t status_length = sizeof(status);
