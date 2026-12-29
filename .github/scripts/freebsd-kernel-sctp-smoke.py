@@ -276,10 +276,9 @@ out:
             source_file.write(source)
 
         run([compiler, source_path, "-o", binary_path])
-        print("+ {} -ni lo0 -c 1 'udp port {}'".format(tcpdump, udp_port), flush=True)
+        print("+ {} -nn -i lo0 -c 1".format(tcpdump), flush=True)
         capture = subprocess.Popen(
-            [tcpdump, "-nn", "-i", "lo0", "-c", "1",
-             "udp", "port", str(udp_port)],
+            [tcpdump, "-nn", "-i", "lo0", "-c", "1"],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -288,8 +287,10 @@ out:
             subprocess.run([binary_path], check=True, text=True, timeout=20)
             output, _ = capture.communicate(timeout=10)
             print(output, flush=True)
-            if capture.returncode != 0 or "UDP" not in output:
-                raise RuntimeError("No UDP-encapsulated SCTP packet was captured on lo0.")
+            if capture.returncode != 0:
+                raise RuntimeError("No packet was captured on lo0 during the SCTP exchange.")
+            if "UDP" not in output:
+                raise RuntimeError("Captured loopback traffic was not UDP-encapsulated SCTP.")
         finally:
             if capture.poll() is None:
                 capture.terminate()
