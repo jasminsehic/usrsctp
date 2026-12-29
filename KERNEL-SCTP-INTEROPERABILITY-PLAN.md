@@ -530,3 +530,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The next CI run confirmed the ADD_STREAMS operation succeeds, but RFC 6525 reports the incoming- and outgoing-stream additions as separate stream-change notifications.
 - The client previously stopped after the first notification and incorrectly required both counts to have changed in that single event. It now accumulates the two monotonic counts and waits until both reach five.
 - This is a protocol sequencing correction, not a kernel capability limitation.
+
+
+### Commit 57 - wait for both native-peer stream-change notifications
+
+- Updated the native peer to accumulate the separate incoming/outgoing stream-change notifications before accepting the new-stream data.
+- The earlier run showed the server-side notification first reported inbound=5/outbound=4 while the client-side notification reported inbound=4/outbound=5. Those are the two halves of the same bidirectional request.
+- The server now waits until both negotiated counts reach five, then validates and echoes stream-4 traffic.
+- Cross-platform verification is pending.
