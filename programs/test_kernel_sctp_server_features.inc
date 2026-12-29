@@ -275,17 +275,17 @@ feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
             }
             memcpy(&ack_magic, ack, 4);
             memcpy(&ack_value, ack + 6, 2);
-            if (ack_ri == NULL || ack_ri->rcv_sid != PROGRESS_STREAM ||
+            if (ack_ri == NULL || ack_ri->rcv_sid != FEATURE_PROGRESS_STREAM ||
                 ack_ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
                 ack_ri->rcv_context != SERVER_CONTEXT ||
                 ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
-                ntohs(ack_value) != PROGRESS_STREAM ||
+                ntohs(ack_value) != FEATURE_PROGRESS_STREAM ||
                 memcmp(ack + 12, "SCTPTEST", 8) != 0) {
                 fprintf(stderr, "invalid client I-DATA echo acknowledgement\n");
                 return (-1);
             }
             memcpy(&ack_value, ack + 8, 2);
-            if (ntohs(ack_value) != I_DATA_ECHO_ACK_SEQUENCE) {
+            if (ntohs(ack_value) != 102) {
                 fprintf(stderr, "client I-DATA echo acknowledgement sequence mismatch\n");
                 return (-1);
             }

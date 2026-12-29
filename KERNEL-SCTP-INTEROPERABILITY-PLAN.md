@@ -825,3 +825,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - A scheduler setting alone did not serialize the reverse path reliably. Replaced that assumption with an explicit application-level acknowledgement: the kernel sends the first 64 KiB I-DATA echo, waits until the usrsctp client has fully reassembled it, then sends the second. The client acknowledges only after MSG_EOR and exact-length validation.
 - This keeps the kernel receive-side interleaving test strict and makes kernel-to-usrsctp reassembly deterministic without claiming outbound interleaving. Both echoes remain I-DATA messages and must each reassemble to exactly 64 KiB.
 - The PR-SCTP runner scenarios were not reached in run 525837; they remain unverified.
+
+
+### Commit 93 - fix server-side I-DATA acknowledgement constants
+
+- Run [52584521235](https://github.com/jasminsehic/usrsctp/actions/runs/52584521235) caught two compile errors in the new server-side I-DATA echo acknowledgement: the shared feature include uses `FEATURE_PROGRESS_STREAM`, not the client-only `PROGRESS_STREAM`, and the acknowledgement sequence constant was not declared on the server.
+- Corrected the stream constant and used the protocol sequence value 102 on the server. The client and proxy compiled successfully on Linux; the native server compile failed before any scenarios ran.
+- No test behavior changed. Fresh Linux and FreeBSD builds are required.
