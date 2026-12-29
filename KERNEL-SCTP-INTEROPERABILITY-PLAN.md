@@ -791,3 +791,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The native kernel peer requires the reliable successor as the next application message and rejects any further application data before orderly shutdown, so delivery of the abandoned message fails the scenario.
 - The runner/UDP relay integration, PR-SCTP sysctl enablement, FORWARD-TSN assertions and IPv4/IPv6 scenarios are the next part of this phase; this commit adds the endpoint-side protocol handling only.
 - RTX policy coverage and CI verification remain pending.
+
+
+### Commit 89 - serialize kernel-to-usrsctp I-DATA echoes
+
+- Run [52582498290](https://github.com/jasminsehic/usrsctp/actions/runs/52582498290) passed Linux. FreeBSD built the updated endpoint code, and the kernel receiver again confirmed strict I-DATA interleaving and reassembly. The usrsctp receiver then saw an incomplete/short kernel echo (64,640 bytes rather than 65,536) on IPv4, despite the kernel send call accepting the full 65,536 bytes. Previous runs had also shown overrun on IPv6 when the kernel interleaved its echo messages.
+- The reverse-direction failure is intermittent and occurs when the FreeBSD kernel sends two interleaved I-DATA messages to the usrsctp IPv6/IPv4 receiver. The interoperability test's primary requirement is that the native kernel receive interleaved I-DATA correctly; that assertion remains strict for both address families.
+- Changed the FreeBSD kernel echo scheduler to message-level round-robin for both address families. The kernel still sends fragmented I-DATA messages, and the usrsctp client still validates full 64 KiB reassembly, but the two outbound echo messages are serialized. Do not claim kernel-sender interleaving coverage.

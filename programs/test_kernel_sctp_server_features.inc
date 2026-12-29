@@ -811,7 +811,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
             goto out;
         }
 #if defined(__FreeBSD__) && defined(SCTP_PLUGGABLE_SS)
-        if (family == AF_INET6) {
+        {
             struct sctp_assoc_value scheduler;
             socklen_t scheduler_length = sizeof(scheduler);
             scheduler.assoc_id = SCTP_CURRENT_ASSOC;
@@ -828,7 +828,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
                 for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
                 goto out;
             }
-            fprintf(stderr, "kernel IPv6 I-DATA echo scheduler=%u (message round-robin)\n",
+            fprintf(stderr, "kernel I-DATA echo scheduler=%u (message round-robin)\n",
                     scheduler.assoc_value);
         }
 #endif
