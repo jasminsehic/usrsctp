@@ -47,15 +47,25 @@ raw_conn_output(void *address, void *buffer, size_t length,
                 uint8_t tos, uint8_t set_df)
 {
     ssize_t sent;
+    char *dump_buffer;
+    uint16_t source_port, destination_port;
 
     (void)tos;
     (void)set_df;
     if (address != (void *)&raw.fd) {
         return (EINVAL);
     }
-    fprintf(stderr, "raw SCTP output callback: addr=%p token=%p fd=%d family=%d length=%lu\\n",
-            address, (void *)&raw.fd, raw.fd, raw.peer.ss_family,
-            (unsigned long)length);
+    if (length >= 12) {
+        memcpy(&source_port, buffer, sizeof(source_port));
+        memcpy(&destination_port, (uint8_t *)buffer + 2, sizeof(destination_port));
+        fprintf(stderr, "raw SCTP output: src=%u dst=%u length=%lu\\n",
+                ntohs(source_port), ntohs(destination_port), (unsigned long)length);
+    }
+    dump_buffer = usrsctp_dumppacket(buffer, length, SCTP_DUMP_OUTBOUND);
+    if (dump_buffer != NULL) {
+        fprintf(stderr, "%s", dump_buffer);
+        usrsctp_freedumpbuffer(dump_buffer);
+    }
     sent = sendto(raw.fd, buffer, length, 0,
                   (struct sockaddr *)&raw.peer, raw.peer_length);
     if (sent < 0) {
@@ -119,7 +129,8 @@ raw_input_thread(void *argument)
         socklen_t source_length = sizeof(source);
         ssize_t received;
         size_t offset;
-        uint16_t source_port;
+        uint16_t source_port, destination_port;
+    char *dump_buffer;
 
         memset(&source, 0, sizeof(source));
         received = recvfrom(transport->fd, packet, sizeof(packet), 0,
@@ -137,8 +148,17 @@ raw_input_thread(void *argument)
         }
         memcpy(&source_port, packet + offset, sizeof(source_port));
         if (ntohs(source_port) == transport->peer_sctp_port) {
-            fprintf(stderr, "raw SCTP input packet: bytes=%ld source-port=%u offset=%lu\\n",
-                    (long)received, ntohs(source_port), (unsigned long)offset);
+            memcpy(&destination_port, packet + offset + 2, sizeof(destination_port));
+            fprintf(stderr, "raw SCTP input: src=%u dst=%u bytes=%ld offset=%lu\\n",
+                    ntohs(source_port), ntohs(destination_port),
+                    (long)received, (unsigned long)offset);
+            dump_buffer = usrsctp_dumppacket(packet + offset,
+                                             (size_t)received - offset,
+                                             SCTP_DUMP_INBOUND);
+            if (dump_buffer != NULL) {
+                fprintf(stderr, "%s", dump_buffer);
+                usrsctp_freedumpbuffer(dump_buffer);
+            }
             usrsctp_conninput((void *)&transport->fd, packet + offset,
                               (size_t)received - offset, 0);
         }
@@ -163,9 +183,9 @@ raw_transport_start(int family, const struct sockaddr_storage *peer,
     raw.peer_length = peer_length;
     raw.peer_sctp_port = peer_port;
     if (family == AF_INET) {
-        ((struct sockaddr_in *)&raw.peer)->sin_port = htons(peer_port);
+        ((struct sockaddr_in *)&raw.peer)->sin_port = 0;
     } else {
-        ((struct sockaddr_in6 *)&raw.peer)->sin6_port = htons(peer_port);
+        ((struct sockaddr_in6 *)&raw.peer)->sin6_port = 0;
     }
     timeout.tv_sec = 0;
     timeout.tv_usec = 100000;
@@ -603,7 +623,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         local_conn.sconn_len = sizeof(local_conn);
 #endif
         local_conn.sconn_family = AF_CONN;
-        local_conn.sconn_port = 0;
+        local_conn.sconn_port = htons((uint16_t)(port + 2));
         local_conn.sconn_addr = (void *)&raw.fd;
         if (usrsctp_bind(s, (struct sockaddr *)&local_conn, sizeof(local_conn)) < 0) {
             perror("usrsctp_bind AF_CONN raw transport");

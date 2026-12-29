@@ -386,3 +386,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The AF_CONN raw transport builds successfully, but the Linux raw-mode test still times out before the native server receives INIT; the pcap contains no SCTP packets.
 - Added diagnostics for raw socket creation, every `conn_output` callback, `sendto()` failures, and inbound raw SCTP packets. Kept the SCTP peer port in the raw destination sockaddr rather than clearing it, to accommodate platform raw-socket semantics.
 - This diagnostic commit will determine whether the callback is invoked, whether the raw socket transmits, and whether the input thread sees the kernel response.
+
+
+### Commit 39 - make raw SCTP port mapping explicit and dump packets
+
+- The raw AF_CONN callback is invoked and `sendto()` succeeds, but the kernel peer does not complete the association. The input thread sees packets from the peer on Linux, while FreeBSD does not return a response.
+- Set an explicit local SCTP port (`server port + 2`) instead of relying on an ephemeral AF_CONN port, and restored the standard raw-IP destination sockaddr with its `sin_port` field cleared.
+- Added SCTP packet dumps and source/destination port diagnostics around raw output and input. This will show whether the kernel receives INIT, whether the userland stack accepts INIT_ACK, and what it sends next.
