@@ -3,6 +3,7 @@
 #define FEATURE_COUNT (FEATURE_ORDERED_COUNT + FEATURE_UNORDERED_COUNT)
 #define FEATURE_MAGIC 0x53544350U
 #define FEATURE_SIZE 20
+#define SERVER_CONTEXT 0x2468ace0U
 
 static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp)
@@ -10,6 +11,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
+    uint32_t receive_context = SERVER_CONTEXT;
 
     (void)remote_udp;
 
@@ -69,6 +71,10 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
             perror("SCTP_RECVRCVINFO"); goto out;
         }
     }
+    if (setsockopt(conn, IPPROTO_SCTP, SCTP_CONTEXT,
+                    &receive_context, sizeof(receive_context)) < 0) {
+        perror("SCTP_CONTEXT"); goto out;
+    }
     for (i = 0; i < FEATURE_COUNT; i++) {
         uint8_t data[128];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
@@ -120,7 +126,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
                 seq >= FEATURE_COUNT || sid != expected_sid ||
                 flags != expected_flags || ri->rcv_sid != sid ||
                 ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
-                ri->rcv_context != (uint32_t)seq + 1 ||
+                ri->rcv_context != SERVER_CONTEXT ||
                 (((ri->rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
                 memcmp(data + 12, "SCTPTEST", 8) != 0) {
                 fprintf(stderr, "kernel receive metadata or payload mismatch\n");
@@ -156,7 +162,6 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
             snd->snd_sid = sid;
             snd->snd_flags = flags ? SCTP_UNORDERED : 0;
             snd->snd_ppid = ri->rcv_ppid;
-            snd->snd_context = ri->rcv_context;
             if (sendmsg(conn, &smsg, 0) != n) {
                 perror("feature sendmsg"); goto out;
             }

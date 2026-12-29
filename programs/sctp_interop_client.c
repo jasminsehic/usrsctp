@@ -17,6 +17,7 @@
 #define MAGIC 0x53544350U
 #define HEADER 12
 #define SIZE 20
+#define CLIENT_CONTEXT 0x13579bdfU
 
 static void
 make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
@@ -77,10 +78,13 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                         (unsigned int)notification->sn_header.sn_type);
                 return -1;
             }
-            if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
-                notification->sn_assoc_change.sac_outbound_streams < 4 ||
-                notification->sn_assoc_change.sac_inbound_streams < 4) {
-                fprintf(stderr, "association notification reports insufficient streams or failed setup\n");
+            fprintf(stderr, "association change: state=%u outbound=%u inbound=%u length=%ld\\n",
+                    (unsigned int)notification->sn_assoc_change.sac_state,
+                    (unsigned int)notification->sn_assoc_change.sac_outbound_streams,
+                    (unsigned int)notification->sn_assoc_change.sac_inbound_streams,
+                    (long)length);
+            if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP) {
+                fprintf(stderr, "association notification reports failed setup\\n");
                 return -1;
             }
             *association_up = 1;
@@ -104,6 +108,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     struct sctp_initmsg init;
     struct sctp_udpencaps enc;
     struct sctp_event event;
+    uint32_t receive_context = CLIENT_CONTEXT;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
     uint16_t seen = 0;
     unsigned int i;
@@ -139,6 +144,11 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     init.sinit_max_init_timeo = 4000;
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INITMSG, &init, sizeof(init)) < 0) {
         perror("SCTP_INITMSG");
+        goto out;
+    }
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_CONTEXT,
+                           &receive_context, sizeof(receive_context)) < 0) {
+        perror("SCTP_CONTEXT");
         goto out;
     }
     memset(&event, 0, sizeof(event));
@@ -206,7 +216,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         memcpy(&v, msg + 6, 2);
         if (ntohl(magic) != MAGIC || msg[4] != 1 || msg[5] != 2 ||
             ntohs(v) != sid || ri.rcv_sid != sid ||
-            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != (uint32_t)seq + 1 ||
+            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
             (((ri.rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
             memcmp(msg + HEADER, "SCTPTEST", 8) != 0) {
             fprintf(stderr, "reply payload or stream metadata mismatch for sequence %u\n", seq);

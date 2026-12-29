@@ -192,3 +192,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Expanded the exchange to eight ordered messages (two on each of four streams) and four unordered messages. Both endpoints validate per-stream ordered sequence, stream ID, PPID, context, unordered flag, message boundary, payload, and duplicate/missing sequence detection.
 - The kernel server echoes the received PPID and context rather than synthesizing metadata.
 - This completes the first meaningful multistream/message-semantics slice, subject to fresh Linux and FreeBSD runtime verification. Fragmentation, I-DATA, PR-SCTP and the remaining phases are still outstanding.
+
+
+### Commit 14 - correct receive-context semantics and instrument association negotiation
+
+- The previous run showed the association notification was being read, but the combined state/stream-count check failed; it also exposed an incorrect assumption that per-message `snd_context` is transmitted to the peer.
+- RFC 6458 defines `SCTP_CONTEXT` as the receiver's local context value returned in receive metadata. Updated both endpoints to set distinct local `SCTP_CONTEXT` values and validate those values in `sctp_rcvinfo.rcv_context`. The sender's `snd_context` is not treated as a wire field.
+- Added explicit association-change diagnostics and retained COMM_UP validation. Actual negotiated stream use is verified by sending on stream IDs 0 through 3 and checking the native peer's receive metadata.
+- The next run will identify the exact association notification values if negotiation still fails.
