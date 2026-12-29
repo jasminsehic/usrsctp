@@ -333,7 +333,6 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
                (unsigned int)LARGE_SIZE, fragments);
         free(large);
     }
-    if (shutdown(conn, SHUT_WR) < 0) { perror("feature shutdown"); goto out; }
     for (;;) {
         char discard[128];
         ssize_t n = recv(conn, discard, sizeof(discard), 0);
@@ -345,6 +344,10 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
 #endif
             perror("feature peer shutdown"); goto out;
         }
+    }
+    if (shutdown(conn, SHUT_WR) < 0) {
+        perror("feature shutdown response");
+        goto out;
     }
     puts("PASS kernel multistream ordering, metadata and message boundaries verified");
     result = 0;

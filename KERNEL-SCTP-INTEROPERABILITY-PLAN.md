@@ -248,3 +248,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Set a 4 KiB partial-delivery point and receive in 4 KiB buffers. Both endpoints require multiple partial reads, exact total length, stable receive metadata, final `MSG_EOR`, and byte-for-byte payload validation before echoing the message.
 - Kept the feature in the existing client/server executables and existing runner scenarios; no new workflow or executable was added.
 - Implementation is committed but Linux and FreeBSD runtime verification is pending. I-DATA interleaving remains a separate task because partial delivery alone does not demonstrate RFC 8260 interleaving.
+
+
+### Commit 21 - make graceful shutdown client-initiated
+
+- The large-message exchange passed on Linux and FreeBSD, including exact 128 KiB reassembly and multiple partial-delivery reads at both endpoints.
+- FreeBSD then exposed a shutdown race: the kernel server initiated SHUTDOWN immediately after sending its echo, so the usrsctp association could complete its close before the client called `usrsctp_shutdown()`. Linux tolerated that ordering; FreeBSD returned `ENOTCONN`.
+- Changed the native server to wait for the client's orderly SHUTDOWN first, then issue its own write-side shutdown to complete the handshake. This preserves a deterministic client-initiated close and avoids depending on timing differences between kernel implementations.
+- A fresh two-platform run is required to confirm the adjusted shutdown sequence.
