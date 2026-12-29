@@ -436,3 +436,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Code review found that the native kernel server consumed exactly twelve messages and checked ordered sequence progression, but did not maintain a sequence bitmap. A duplicate unordered message could therefore replace a missing unordered message without the server detecting it.
 - Added duplicate detection and a final complete-sequence mask check at the native endpoint. This makes the server independently verify all eight ordered and four unordered message IDs rather than relying only on the usrsctp client's receive-side checks.
 - The change is awaiting Linux and FreeBSD CI. It does not add a new feature phase; it tightens the existing Phase 1 oracle.
+
+
+### Commit 45 - add a concurrent cross-stream progress probe
+
+- Extended the feature client to queue a short ordered message on stream 1 after the two 64 KiB I-DATA messages on streams 2 and 3.
+- The client now waits for the short response while it is still reassembling the large-message pair. It rejects the scenario unless that response arrives before both large messages complete.
+- This directly tests independent progress on another stream during fragmented traffic, rather than inferring it from separate small-message exchanges.
+- The native peer validation and matching response are added in the next commit; this commit alone is intentionally incomplete and not CI-ready.
