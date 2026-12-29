@@ -116,7 +116,7 @@ run_scenario()
 
     echo "=== $description ==="
     tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" \
-        udp port "$KERNEL_UDP_PORT" >/dev/null 2>"$capture_log" &
+        udp >/dev/null 2>"$capture_log" &
     CAPTURE_PID=$!
     sleep 1
     if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then

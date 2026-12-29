@@ -263,3 +263,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The client-initiated shutdown sequence completed on Linux. FreeBSD confirmed that receiving the client's SHUTDOWN causes the native kernel SCTP stack to acknowledge and advance the association automatically; a subsequent application `shutdown(SHUT_WR)` returned `ENOTCONN`.
 - Removed the redundant server-side shutdown call. The native server now waits for orderly EOF from the client and then closes the accepted socket; the kernel handles SHUTDOWN_ACK/SHUTDOWN_COMPLETE as specified.
 - Both platforms have now passed large-message reassembly and partial-delivery validation at both endpoints; this commit removes only the redundant shutdown operation. A new cross-platform run will verify full completion.
+
+
+### Commit 23 - broaden loopback capture filter while retaining port assertions
+
+- The current FreeBSD run passed all application-level multistream and 128 KiB partial-delivery checks, and the server received the client-initiated shutdown. It failed only because the resulting pcap contained no packets matching the existing `udp port 9899` BPF capture filter on FreeBSD's `DLT_NULL` loopback interface.
+- Broadened capture to all UDP packets on the isolated loopback interface. The post-capture assertions still require the exact client UDP port and kernel encapsulation port in both directions, so unrelated UDP traffic cannot satisfy the test.
+- This is a capture-diagnostics adjustment, not a relaxation of the encapsulation verification. The next FreeBSD run will show whether the BPF filter was the cause.
