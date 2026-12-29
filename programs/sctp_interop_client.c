@@ -236,8 +236,10 @@ static int
 wait_for_added_stream(struct socket *s)
 {
     uint8_t data[256];
+    uint16_t inbound_streams = 4;
+    uint16_t outbound_streams = 4;
 
-    for (;;) {
+    while (inbound_streams < 5 || outbound_streams < 5) {
         struct sctp_rcvinfo ri;
         socklen_t info_length = sizeof(ri);
         unsigned int info_type = SCTP_RECVV_RCVINFO;
@@ -270,17 +272,23 @@ wait_for_added_stream(struct socket *s)
             }
             if ((change->strchange_flags &
                  (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
-                change->strchange_instrms != 5 ||
-                change->strchange_outstrms != 5) {
+                change->strchange_instrms < inbound_streams ||
+                change->strchange_outstrms < outbound_streams ||
+                change->strchange_instrms > 5 ||
+                change->strchange_outstrms > 5) {
                 fprintf(stderr, "SCTP stream addition failed: flags=0x%x in=%u out=%u\\n",
                         change->strchange_flags, change->strchange_instrms,
                         change->strchange_outstrms);
                 return -1;
             }
-            puts("PASS stream reconfiguration: added one inbound and outbound stream");
-            return 0;
+            inbound_streams = change->strchange_instrms;
+            outbound_streams = change->strchange_outstrms;
+            fprintf(stderr, "stream-change progress: inbound=%u outbound=%u\\n",
+                    inbound_streams, outbound_streams);
         }
     }
+    puts("PASS stream reconfiguration: added one inbound and outbound stream");
+    return 0;
 }
 
 static int
