@@ -195,7 +195,7 @@ def main():
     run([
         shutil.which("cc") or "cc",
         "-std=c99", "-Wall", "-Wextra", "-Werror",
-        ".github/scripts/freebsd-kernel-sctp-server.c",
+        "programs/test_kernel_sctp_server.c",
         "-o", server_binary,
     ])
 
