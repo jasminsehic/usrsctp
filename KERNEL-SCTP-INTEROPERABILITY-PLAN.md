@@ -736,3 +736,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The first explicit-EOR attempt in run [52578347754](https://github.com/jasminsehic/usrsctp/actions/runs/52578347754) failed on FreeBSD before reaching the large-message phase. The new socket option correctly made send calls partial by default, but the twelve existing short multistream messages were not marked with `SCTP_EOR`; the kernel therefore reported an incomplete message.
 - Updated those initial messages to carry `SCTP_EOR` whenever the I-DATA test enables `SCTP_EXPLICIT_EOR`. The large-message fragments remain open until their final fragment, and the progress message is explicitly terminated.
 - This fixes the test-harness message-boundary mistake; deterministic interleaving remains pending fresh CI.
+
+
+### Commit 82 - diagnose I-DATA echo reassembly failure
+
+- Run [52578750940](https://github.com/jasminsehic/usrsctp/actions/runs/52578750940) passed the Linux job. On FreeBSD, the native kernel receiver confirmed actual interleaving and reassembled both 64 KiB messages from 68 partial deliveries, but the usrsctp client rejected the kernel's echoed messages with a duplicate/oversized-fragment error.
+- The failure now reports stream ID, stream index, completion state, current offset, fragment length, message flags, and fragment count. The kernel peer also logs each complete I-DATA echo it queues.
+- The kernel receive/interleaving portion is independently demonstrated; client-side reassembly and the complete round trip remain unverified. No assertion has been relaxed.

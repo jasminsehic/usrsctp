@@ -234,6 +234,8 @@ feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
             perror("feature sendmsg I-DATA");
             return (-1);
         }
+        fprintf(stderr, "kernel queued I-DATA echo stream=%u bytes=%u\n",
+                snd->snd_sid, (unsigned int)LARGE_SIZE);
     }
     return (0);
 }

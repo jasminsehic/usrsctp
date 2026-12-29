@@ -197,7 +197,11 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             return -1;
         }
         if (complete[index] || offsets[index] + (size_t)length > LARGE_SIZE) {
-            fprintf(stderr, "duplicate or oversized I-DATA fragment\n");
+            fprintf(stderr, "duplicate or oversized I-DATA fragment: stream=%u index=%d "
+                    "complete=%d offset=%lu length=%lu flags=0x%x fragments=%u\n",
+                    ri.rcv_sid, index, complete[index],
+                    (unsigned long)offsets[index], (unsigned long)length,
+                    message_flags, fragments[index]);
             return -1;
         }
         memcpy(data[index] + offsets[index], chunk, (size_t)length);
