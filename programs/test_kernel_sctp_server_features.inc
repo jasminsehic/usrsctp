@@ -356,6 +356,17 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
 
     listener = socket(family, SOCK_STREAM, IPPROTO_SCTP);
     if (listener < 0) { perror("feature socket"); goto out; }
+    {
+        struct sctp_initmsg init;
+        memset(&init, 0, sizeof(init));
+        init.sinit_num_ostreams = 4;
+        init.sinit_max_instreams = 16;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_INITMSG,
+                       &init, sizeof(init)) < 0) {
+            perror("feature SCTP_INITMSG");
+            goto out;
+        }
+    }
     if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
         set_receive_timeout(listener) < 0) {
         perror("feature listener options"); goto out;
