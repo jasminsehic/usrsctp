@@ -97,27 +97,49 @@ def loopback_exchange(family, socktype, address, label):
         destination = server.getsockname()
         print("{}: listening on {}".format(label, destination), flush=True)
 
-        client.connect(destination)
-        accepted, peer = server.accept()
-        print("{}: accepted association from {}".format(label, peer), flush=True)
-
         payload = ("kernel-sctp-request:" + label).encode("ascii")
         reply = ("kernel-sctp-reply:" + label).encode("ascii")
 
-        sent = client.send(payload)
-        if sent != len(payload):
-            raise RuntimeError("{}: short SCTP send ({}/{})".format(
-                label, sent, len(payload)))
-        received = accepted.recv(4096)
-        if received != payload:
-            raise RuntimeError("{}: server received {!r}, expected {!r}".format(
-                label, received, payload))
+        if socktype == socket.SOCK_SEQPACKET:
+            # SOCK_SEQPACKET is SCTP's one-to-many socket model. Incoming
+            # associations are received on the listening socket; accept()
+            # and connected send()/recv() are for SOCK_STREAM sockets.
+            sent = client.sendto(payload, destination)
+            if sent != len(payload):
+                raise RuntimeError("{}: short SCTP send ({}/{})".format(
+                    label, sent, len(payload)))
+            received, peer = server.recvfrom(4096)
+            print("{}: received association data from {}".format(
+                label, peer), flush=True)
+            if received != payload:
+                raise RuntimeError("{}: server received {!r}, expected {!r}".format(
+                    label, received, payload))
 
-        sent = accepted.send(reply)
-        if sent != len(reply):
-            raise RuntimeError("{}: short SCTP reply ({}/{})".format(
-                label, sent, len(reply)))
-        received = client.recv(4096)
+            sent = server.sendto(reply, peer)
+            if sent != len(reply):
+                raise RuntimeError("{}: short SCTP reply ({}/{})".format(
+                    label, sent, len(reply)))
+            received, _ = client.recvfrom(4096)
+        else:
+            client.connect(destination)
+            accepted, peer = server.accept()
+            print("{}: accepted association from {}".format(label, peer), flush=True)
+
+            sent = client.send(payload)
+            if sent != len(payload):
+                raise RuntimeError("{}: short SCTP send ({}/{})".format(
+                    label, sent, len(payload)))
+            received = accepted.recv(4096)
+            if received != payload:
+                raise RuntimeError("{}: server received {!r}, expected {!r}".format(
+                    label, received, payload))
+
+            sent = accepted.send(reply)
+            if sent != len(reply):
+                raise RuntimeError("{}: short SCTP reply ({}/{})".format(
+                    label, sent, len(reply)))
+            received = client.recv(4096)
+
         if received != reply:
             raise RuntimeError("{}: client received {!r}, expected {!r}".format(
                 label, received, reply))
