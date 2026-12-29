@@ -138,12 +138,18 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             else fprintf(stderr, "EOF during I-DATA message pair\n");
             return -1;
         }
-        if ((message_flags & MSG_NOTIFICATION) || !association_up ||
-            info_type != SCTP_RECVV_RCVINFO ||
-            ri.rcv_ppid != htonl(MAGIC) ||
-            ri.rcv_context != CLIENT_CONTEXT ||
+        if (message_flags & MSG_NOTIFICATION) {
+            union sctp_notification *notification = (union sctp_notification *)chunk;
+            fprintf(stderr, "notification while receiving I-DATA: type=%u length=%ld\\n",
+                    (unsigned int)notification->sn_header.sn_type, (long)length);
+            return -1;
+        }
+        if (!association_up || info_type != SCTP_RECVV_RCVINFO ||
+            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
             (ri.rcv_flags & SCTP_UNORDERED)) {
-            fprintf(stderr, "I-DATA receive metadata mismatch\n");
+            fprintf(stderr, "I-DATA metadata mismatch: info=%u flags=0x%x sid=%u ppid=0x%x context=0x%x rcvflags=0x%x length=%ld\\n",
+                    info_type, message_flags, ri.rcv_sid, ntohl(ri.rcv_ppid),
+                    ri.rcv_context, ri.rcv_flags, (long)length);
             return -1;
         }
         if (ri.rcv_sid == LARGE_STREAM_0) index = 0;
@@ -175,18 +181,24 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             return -1;
         }
     }
-    if (!interleaved ||
-        validate_large_message(data[0], 2, 0) != 0 ||
-        validate_large_message(data[1], 2, 1) != 0) {
-        fprintf(stderr, "I-DATA interleaving or reassembly validation failed\n");
-        return -1;
+    {
+        int valid0 = validate_large_message(data[0], 2, 0);
+        int valid1 = validate_large_message(data[1], 2, 1);
+        if (!interleaved || valid0 != 0 || valid1 != 0) {
+            fprintf(stderr, "I-DATA validation: interleaved=%d seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u valid=%d/%d\\n",
+                    interleaved, seen[0], seen[1], complete[0], complete[1],
+                    (unsigned long)offsets[0], (unsigned long)offsets[1],
+                    fragments[0], fragments[1], valid0, valid1);
+            return -1;
+        }
     }
     return (int)total_fragments;
 }
 
 static int
 read_data_message(struct socket *s, uint8_t *data, size_t capacity,
-                  struct sctp_rcvinfo *ri, int *association_up)
+                  struct sctp_rcvinfo *ri, int *association_up,
+                  int *interleaving_supported)
 {
     for (;;) {
         socklen_t info_length = sizeof(*ri);
@@ -215,13 +227,29 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                         (unsigned int)notification->sn_header.sn_type);
                 return -1;
             }
-            fprintf(stderr, "association change: state=%u outbound=%u inbound=%u length=%ld\\n",
-                    (unsigned int)notification->sn_assoc_change.sac_state,
-                    (unsigned int)notification->sn_assoc_change.sac_outbound_streams,
-                    (unsigned int)notification->sn_assoc_change.sac_inbound_streams,
-                    (long)length);
-            if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP) {
-                fprintf(stderr, "association notification reports failed setup\\n");
+            {
+                size_t j;
+                size_t info_size = (size_t)length - sizeof(struct sctp_assoc_change);
+                *interleaving_supported = 0;
+                for (j = 0; j < info_size; j++) {
+                    if (notification->sn_assoc_change.sac_info[j] ==
+                        SCTP_ASSOC_SUPPORTS_INTERLEAVING) {
+                        *interleaving_supported = 1;
+                    }
+                }
+                fprintf(stderr, "association change: state=%u outbound=%u inbound=%u I-DATA=%d sac_info=",
+                        (unsigned int)notification->sn_assoc_change.sac_state,
+                        (unsigned int)notification->sn_assoc_change.sac_outbound_streams,
+                        (unsigned int)notification->sn_assoc_change.sac_inbound_streams,
+                        *interleaving_supported);
+                for (j = 0; j < info_size; j++) {
+                    fprintf(stderr, "%02x", notification->sn_assoc_change.sac_info[j]);
+                }
+                fprintf(stderr, "\\n");
+            }
+            if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
+                !*interleaving_supported) {
+                fprintf(stderr, "association did not negotiate RFC 8260 I-DATA\\n");
                 return -1;
             }
             *association_up = 1;
@@ -250,6 +278,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     uint16_t seen = 0;
     unsigned int i;
     int association_up = 0;
+    int interleaving_supported = 0;
     uint8_t *large_out[LARGE_COUNT] = {NULL, NULL};
     uint8_t *large_in[LARGE_COUNT] = {NULL, NULL};
     int rc = 1;
@@ -396,7 +425,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     for (i = 0; i < COUNT; i++) {
         uint8_t msg[128];
         struct sctp_rcvinfo ri;
-        int length = read_data_message(s, msg, sizeof(msg), &ri, &association_up);
+        int length = read_data_message(s, msg, sizeof(msg), &ri, &association_up, &interleaving_supported);
         uint32_t magic;
         uint16_t v, seq, sid, flags;
 
@@ -429,6 +458,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         }
         seen |= (uint16_t)(1U << seq);
     }
+    if (!interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\\n"); goto out; }
     if (seen != (uint16_t)((1U << COUNT) - 1)) {
         fprintf(stderr, "not all SCTP responses were received\n");
         goto out;

@@ -207,7 +207,17 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
                    &interleaving_option, sizeof(interleaving_option)) < 0) {
         perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
     }
-#if defined(SCTP_PLUGGABLE_SS)
+#if defined(SCTP_STREAM_SCHEDULER)
+    {
+        struct sctp_assoc_value scheduler_option;
+        scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
+        scheduler_option.assoc_value = 2; /* Linux SCTP_SS_RR */
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_STREAM_SCHEDULER,
+                       &scheduler_option, sizeof(scheduler_option)) < 0) {
+            perror("SCTP_STREAM_SCHEDULER round-robin"); goto out;
+        }
+    }
+#elif defined(SCTP_PLUGGABLE_SS)
     {
         struct sctp_assoc_value scheduler_option;
         scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
@@ -257,6 +267,27 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     conn = accept(listener, NULL, NULL);
     if (conn < 0) { perror("feature accept"); goto out; }
     if (set_receive_timeout(conn) < 0) { perror("feature accepted timeout"); goto out; }
+#if defined(SCTP_STREAM_SCHEDULER)
+    {
+        struct sctp_assoc_value scheduler_option;
+        scheduler_option.assoc_id = SCTP_CURRENT_ASSOC;
+        scheduler_option.assoc_value = 2; /* Linux SCTP_SS_RR */
+        if (setsockopt(conn, IPPROTO_SCTP, SCTP_STREAM_SCHEDULER,
+                       &scheduler_option, sizeof(scheduler_option)) < 0) {
+            perror("SCTP_STREAM_SCHEDULER current association"); goto out;
+        }
+    }
+#elif defined(SCTP_PLUGGABLE_SS)
+    {
+        struct sctp_assoc_value scheduler_option;
+        scheduler_option.assoc_id = SCTP_CURRENT_ASSOC;
+        scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
+        if (setsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
+                       &scheduler_option, sizeof(scheduler_option)) < 0) {
+            perror("SCTP_PLUGGABLE_SS current association"); goto out;
+        }
+    }
+#endif
 #if defined(__FreeBSD__)
     if (set_remote_encapsulation(conn, family, remote_udp, 0) < 0) {
         perror("feature accepted encapsulation"); goto out;
@@ -273,6 +304,21 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     if (setsockopt(conn, IPPROTO_SCTP, SCTP_CONTEXT,
                     &receive_context, sizeof(receive_context)) < 0) {
         perror("SCTP_CONTEXT"); goto out;
+    }
+    {
+        struct sctp_assoc_value status;
+        socklen_t status_length = sizeof(status);
+        status.assoc_id = SCTP_CURRENT_ASSOC;
+        if (getsockopt(conn, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
+                       &status, &status_length) < 0) {
+            perror("getsockopt SCTP_INTERLEAVING_SUPPORTED"); goto out;
+        }
+        fprintf(stderr, "kernel association I-DATA negotiated=%u\\n",
+                status.assoc_value);
+        if (status.assoc_value == 0) {
+            fprintf(stderr, "kernel association did not negotiate I-DATA\\n");
+            goto out;
+        }
     }
     {
         int partial_point = PARTIAL_DELIVERY_POINT;

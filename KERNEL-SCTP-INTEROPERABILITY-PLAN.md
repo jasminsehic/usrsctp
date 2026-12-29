@@ -309,3 +309,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The next Linux run showed the userland client's scheduler selection failed with `EINVAL`. The usrsctp API uses `SCTP_PLUGGABLE_SS` with `struct sctp_assoc_value` to select a scheduler; `SCTP_SS_VALUE` is for per-stream scheduler values and has a different structure.
 - Corrected the usrsctp client to select round-robin-per-packet with `SCTP_PLUGGABLE_SS`. The native server now uses the same option only when the platform header exposes it; Linux continues with its kernel default scheduler.
 - The test still requires actual I-DATA chunk capture and interleaved delivery, so scheduler selection is not treated as proof of interleaving.
+
+
+### Commit 29 - diagnose I-DATA negotiation and use each platform's scheduler API
+
+- The first I-DATA runtime run showed different outcomes: FreeBSD's native server received and interleaved both messages successfully, but the usrsctp client did not observe interleaving on the echo path. Linux's native server timed out waiting for the I-DATA messages.
+- Added explicit RFC 8260 negotiation checks: the client inspects `SCTP_ASSOC_CHANGE.sac_info` for `SCTP_ASSOC_SUPPORTS_INTERLEAVING`, and the native server queries `SCTP_INTERLEAVING_SUPPORTED` for the current association.
+- Corrected scheduler selection to the platform APIs: Linux uses `SCTP_STREAM_SCHEDULER` with round-robin; FreeBSD uses `SCTP_PLUGGABLE_SS` with round-robin-per-packet. The selected scheduler is set on the listener and accepted association where supported.
+- Added detailed fragment metadata, interleaving-order, and reassembly diagnostics so the next run distinguishes negotiation failure from scheduling or receive-side interleaving failure.
