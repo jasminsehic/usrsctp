@@ -603,3 +603,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Reviewed the combined RFC 8260/RFC 6525 isolation commit before CI. The generated runner had doubled line-continuation backslashes and the closing function brace was joined to `fi`; these would prevent the shell runner from parsing correctly.
 - Corrected shell continuations and function closure. Normalized the new C string escapes and removed the now-unused native-server interleaving option variable.
 - No feature coverage is marked complete from this commit. The split I-DATA and reconfiguration matrix remains pending CI.
+
+
+### Commit 66 - allow RFC 6525 tests on associations without I-DATA
+
+- The first split-matrix Linux run built successfully and passed all six baseline scenarios plus both I-DATA negotiation scenarios.
+- The new reconfiguration-only scenario then failed before stream addition because `read_data_message()` unconditionally rejected associations that did not negotiate RFC 8260. That check belonged in the feature-specific caller, not in the generic association-up/receive helper.
+- The helper now validates only the SCTP association state and records whether I-DATA was negotiated. The caller enforces I-DATA presence for the I-DATA scenario and absence for the reconfiguration-only scenario.
+- This is a test-harness logic correction; RFC 6525 verification remains pending.

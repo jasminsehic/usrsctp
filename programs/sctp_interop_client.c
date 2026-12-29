@@ -410,9 +410,9 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                 }
                 fprintf(stderr, "\n");
             }
-            if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
-                !*interleaving_supported) {
-                fprintf(stderr, "association did not negotiate RFC 8260 I-DATA\n");
+            if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP) {
+                fprintf(stderr, "SCTP association did not reach COMM_UP (state=%u)\n",
+                        (unsigned int)notification->sn_assoc_change.sac_state);
                 return -1;
             }
             *association_up = 1;
