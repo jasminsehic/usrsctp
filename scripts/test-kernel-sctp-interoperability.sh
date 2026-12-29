@@ -154,6 +154,7 @@ run_scenario()
     if [ "$client" = "$FEATURE_CLIENT" ]; then
         case "$description" in
             *"I-DATA"*) feature_mode=idata ;;
+            *"stream addition"*) feature_mode=reconfig-add ;;
             *"kernel stream reset"*) feature_mode=reconfig-kernel ;;
             *"client stream reset"*) feature_mode=reconfig-client ;;
             *"PR-SCTP"*) feature_mode=pr ;;
@@ -214,6 +215,8 @@ run_scenario()
         else
             "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         fi
+    elif [ "$feature_mode" = "reconfig-add" ]; then
+        "$SERVER" --feature-stream-add "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-kernel" ]; then
         "$SERVER" --feature-kernel-reset "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-client" ]; then
@@ -245,6 +248,8 @@ run_scenario()
         else
             "$client" "$@" --idata-only >"$client_log" 2>&1 &
         fi
+    elif [ "$feature_mode" = "reconfig-add" ]; then
+        "$client" "$@" --stream-add-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-kernel" ]; then
         "$client" "$@" --kernel-reset-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-client" ]; then
@@ -260,7 +265,7 @@ run_scenario()
 
     CLIENT_PID=$!
     client_timeout=40
-    if [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ]; then
+    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ]; then
         client_timeout=60
     fi
     attempt=0
@@ -378,14 +383,15 @@ run_scenario()
                     grep -q "PASS fragmentation/I-DATA:" "$client_log" || { echo "$description: feature client did not verify I-DATA partial-delivery reassembly." >&2; return 1; }
                     grep -q "PASS kernel I-DATA:" "$server_log" || { echo "$description: kernel peer did not verify interleaved I-DATA reception." >&2; return 1; }
                 fi
-            elif [ "$feature_mode" = "reconfig-kernel" ]; then
+            elif [ "$feature_mode" = "reconfig-add" ]; then
                 grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
+                grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
+            elif [ "$feature_mode" = "reconfig-kernel" ]; then
+                grep -q "PASS kernel-originated stream reset:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel-originated stream reset:" "$client_log" || { echo "$description: client did not verify the kernel-originated stream reset." >&2; return 1; }
                 grep -q "PASS kernel stream reset:" "$server_log" || { echo "$description: kernel did not verify its outgoing stream reset." >&2; return 1; }
             elif [ "$feature_mode" = "reconfig-client" ]; then
-                grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
-                grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS client-originated stream reset:" "$client_log" || { echo "$description: client did not verify its outgoing stream reset and reuse." >&2; return 1; }
                 grep -q "PASS kernel accepted client-originated stream reset" "$server_log" || { echo "$description: kernel peer did not verify client-originated reset and reuse." >&2; return 1; }
             else
@@ -440,6 +446,10 @@ run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \
     5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \
     5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client stream addition IPv4" "$FEATURE_CLIENT" --ip4 \
+    5120 9902 127.0.0.1 5120 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client stream addition IPv6" "$FEATURE_CLIENT" --ip6 \
+    5121 9902 ::1 5121 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client kernel stream reset IPv4" "$FEATURE_CLIENT" --ip4 \
     5112 9902 127.0.0.1 5112 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client kernel stream reset IPv6" "$FEATURE_CLIENT" --ip6 \
@@ -458,7 +468,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, four separate RFC 6525 stream-reset direction, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All sixteen kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
+    echo "All eighteen kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
 fi

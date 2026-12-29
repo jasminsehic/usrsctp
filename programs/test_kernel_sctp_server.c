@@ -303,6 +303,7 @@ main(int argc, char *argv[])
         (strcmp(argv[1], "--feature-idata") == 0 ||
          strcmp(argv[1], "--feature-idata-skip") == 0 ||
          strcmp(argv[1], "--feature-reconfig") == 0 ||
+         strcmp(argv[1], "--feature-stream-add") == 0 ||
          strcmp(argv[1], "--feature-kernel-reset") == 0 ||
          strcmp(argv[1], "--feature-client-reset") == 0 ||
          strcmp(argv[1], "--feature-pr-sctp") == 0)) {
@@ -310,17 +311,18 @@ main(int argc, char *argv[])
         int enable_idata = strcmp(argv[1], "--feature-idata") == 0 ||
                            strcmp(argv[1], "--feature-idata-skip") == 0;
         int test_idata_data = strcmp(argv[1], "--feature-idata") == 0;
-        int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0 ||
+        int test_stream_add = strcmp(argv[1], "--feature-stream-add") == 0;
+        int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0 || test_stream_add ||
                             strcmp(argv[1], "--feature-kernel-reset") == 0 ||
                             strcmp(argv[1], "--feature-client-reset") == 0;
         int test_kernel_reset = strcmp(argv[1], "--feature-kernel-reset") == 0 || strcmp(argv[1], "--feature-reconfig") == 0;
         int test_client_reset = strcmp(argv[1], "--feature-client-reset") == 0 || strcmp(argv[1], "--feature-reconfig") == 0;
         if ((strcmp(argv[2], "--ip4") != 0 && strcmp(argv[2], "--ip6") != 0) ||
             parse_port(argv[3], &sctp_port) != 0 || parse_port(argv[4], &remote_udp_port) != 0) {
-            fprintf(stderr, "Usage: %s --feature-idata|--feature-idata-skip|--feature-reconfig|--feature-kernel-reset|--feature-client-reset|--feature-pr-sctp --ip4|--ip6 sctp-port remote-udp-port\n", argv[0]); return (2);
+            fprintf(stderr, "Usage: %s --feature-idata|--feature-idata-skip|--feature-reconfig|--feature-stream-add|--feature-kernel-reset|--feature-client-reset|--feature-pr-sctp --ip4|--ip6 sctp-port remote-udp-port\n", argv[0]); return (2);
         }
         family = strcmp(argv[2], "--ip4") == 0 ? AF_INET : AF_INET6;
-        return (serve_feature(family, sctp_port, remote_udp_port, enable_idata, test_idata_data, test_reconfig, test_kernel_reset, test_client_reset, test_pr_sctp));
+        return (serve_feature(family, sctp_port, remote_udp_port, enable_idata, test_idata_data, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_pr_sctp));
     }
     if (argc != 4 ||
         (strcmp(argv[1], "--ip4") != 0 && strcmp(argv[1], "--ip6") != 0) ||

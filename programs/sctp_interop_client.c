@@ -759,7 +759,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_kernel_reset, int test_client_reset, int test_pr_sctp, int test_pr_sctp_rtx)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_pr_sctp, int test_pr_sctp_rtx)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
@@ -1203,7 +1203,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     } else {
         puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
-    if (test_reconfig && test_added_stream(s) < 0) goto out;
+    if (test_stream_add && test_added_stream(s) < 0) goto out;
     if (test_kernel_reset && test_kernel_stream_reset(s) < 0) goto out;
     if (test_client_reset && test_client_stream_reset(s, control_fd) < 0) goto out;
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
@@ -1276,10 +1276,11 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, test_kernel_reset = 0, test_client_reset = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--kernel-reset-only|--client-reset-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
+    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
-    else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; test_client_reset = 1; }
+    else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_stream_add = 1; test_kernel_reset = 1; test_client_reset = 1; }
+    else if (strcmp(argv[5], "--stream-add-only") == 0) { test_reconfig = 1; test_stream_add = 1; }
     else if (strcmp(argv[5], "--kernel-reset-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; }
     else if (strcmp(argv[5], "--client-reset-only") == 0) { test_reconfig = 1; test_client_reset = 1; }
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
@@ -1290,5 +1291,5 @@ main(int argc, char **argv)
         skip_idata = 1;
     }
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
-    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_kernel_reset, test_client_reset, test_pr_sctp, test_pr_sctp_rtx);
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_pr_sctp, test_pr_sctp_rtx);
 }

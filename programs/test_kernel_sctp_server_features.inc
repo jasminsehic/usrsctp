@@ -793,7 +793,7 @@ feature_client_stream_reset(int fd, int control_fd, int family, uint16_t remote_
 
 
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_kernel_reset, int test_client_reset, int test_pr_sctp)
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_pr_sctp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -1172,7 +1172,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
     } else if (enable_idata) {
         puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
     }
-    if (test_reconfig && feature_wait_for_added_stream(conn) < 0) goto out;
+    if (test_stream_add && feature_wait_for_added_stream(conn) < 0) goto out;
     if (test_kernel_reset && feature_kernel_stream_reset(conn) < 0) goto out;
     if (test_client_reset && feature_client_stream_reset(conn, control_fd, family, remote_udp) < 0) goto out;
     if (test_pr_sctp && feature_receive_pr_sctp(conn) < 0) goto out;

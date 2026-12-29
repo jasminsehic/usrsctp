@@ -1105,3 +1105,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Run [52615496970](https://github.com/jasminsehic/usrsctp/actions/runs/52615496970) exposed a compile-time wiring error in the client refactor: the new kernel/client reset flags were used inside `run()` and passed by `main()`, but had not been added to the `run()` parameter list. Both OS builds failed at that same point; no runtime tests ran.
 - Added the two missing parameters. This is a compile-only correction; the independent reset scenarios remain unverified until the next run.
+
+
+### Commit 132 - separate RFC 6525 stream addition from reset tests
+
+- Run [52615825846](https://github.com/jasminsehic/usrsctp/actions/runs/52615825846) passed Linux kernel-originated stream reset on IPv4 and IPv6. The client-originated reset scenario stalled before issuing its reset request: the client was still waiting for the newly added stream's echo, while the native server had already validated and sent that echo. This made the reset-direction result inconclusive and showed that stream addition was an unnecessary dependency in the reset scenarios.
+- Moved RFC 6525 stream addition into its own `--stream-add-only` scenario on both address families. Kernel-originated and client-originated reset scenarios now run without stream addition, each on a fresh association. Reset scenarios still use the original four negotiated streams, and client-originated reset continues to validate post-reset stream reuse.
+- The suite now has eighteen scenario invocations: six baseline, two stream-addition, four reset-direction, two I-DATA and four PR-SCTP. The two Linux I-DATA data transfers remain explicitly partial/negotiation-only.
+- CI verification is pending.
