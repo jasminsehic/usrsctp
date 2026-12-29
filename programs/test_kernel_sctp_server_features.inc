@@ -439,6 +439,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
                 goto out;
             }
         }
+        fprintf(stderr, "kernel waiting for I-DATA messages on streams %u and %u\\n",
+                LARGE_STREAM_0, LARGE_STREAM_1);
         fragments = feature_receive_large_pair(conn, large);
         if (fragments < 4 || feature_send_large_pair(conn, large) < 0) {
             fprintf(stderr, "kernel I-DATA fragmentation test failed\\n");

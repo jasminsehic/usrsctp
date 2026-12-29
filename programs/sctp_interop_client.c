@@ -420,6 +420,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             perror("usrsctp_sendv I-DATA message");
             goto out;
         }
+        fprintf(stderr, "queued I-DATA message stream=%u sequence=%u bytes=%u\\n",
+                si.snd_sid, large_sequence(i), (unsigned int)LARGE_SIZE);
     }
 
     for (i = 0; i < COUNT; i++) {

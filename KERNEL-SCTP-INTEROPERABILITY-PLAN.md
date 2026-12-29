@@ -317,3 +317,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added explicit RFC 8260 negotiation checks: the client inspects `SCTP_ASSOC_CHANGE.sac_info` for `SCTP_ASSOC_SUPPORTS_INTERLEAVING`, and the native server queries `SCTP_INTERLEAVING_SUPPORTED` for the current association.
 - Corrected scheduler selection to the platform APIs: Linux uses `SCTP_STREAM_SCHEDULER` with round-robin; FreeBSD uses `SCTP_PLUGGABLE_SS` with round-robin-per-packet. The selected scheduler is set on the listener and accepted association where supported.
 - Added detailed fragment metadata, interleaving-order, and reassembly diagnostics so the next run distinguishes negotiation failure from scheduling or receive-side interleaving failure.
+
+
+### Commit 30 - capture all loopback packets and expose I-DATA wire evidence
+
+- The previous run confirmed Linux and FreeBSD both report I-DATA negotiation in `SCTP_ASSOC_CHANGE.sac_info` and the native server's current-association option query. FreeBSD's server also receives and interleaves both messages. Linux still times out waiting for the pair, while the FreeBSD usrsctp receive path reports an interleaving/reassembly failure.
+- Added explicit client send and server receive diagnostics for the two large messages.
+- Removed the BPF capture filter at capture time. FreeBSD's loopback `DLT_NULL` capture intermittently produced empty pcaps with BPF filters even for previously passing baseline traffic. The runner now captures all loopback packets and retains exact UDP port assertions after capture.
+- Moved I-DATA evidence into the scenario diagnostics by counting captured UDP packets whose first SCTP chunk is type 64. This will establish whether I-DATA packets leave the usrsctp client on Linux before the native server times out.
+- No pass criteria have been relaxed; Linux receive behavior and the FreeBSD client receive-order assertion remain unresolved.
