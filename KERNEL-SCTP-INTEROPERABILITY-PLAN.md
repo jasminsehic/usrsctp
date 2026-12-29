@@ -94,11 +94,11 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 ### Integration and completion
 
-- [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
+- [x] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
 - [x] Run ten scenarios on Linux: six baseline, two RFC 6525 stream-reconfiguration, and two I-DATA-negotiation scenarios; I-DATA data transfer is explicitly skipped and remains unverified.
 - [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Current-head verification: [run 52581148415](https://github.com/jasminsehic/usrsctp/actions/runs/52581148415) passed both address families and all ten scenarios.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
-- [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
+- [x] Confirm no new workflow was added; changes remain on the PR #71 branch.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
 
 ## Standards and support boundaries
@@ -863,3 +863,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added separate IPv4 and IPv6 RTX scenarios on Linux and FreeBSD. The kernel peer still requires the reliable successor as the next delivered application message; the proxy PPID selector distinguishes TTL and RTX messages.
 - TTL and RTX use the same send-failed payload/metadata assertions and reliable-successor protocol, but distinct PR policies and PPIDs.
 - This commit adds the RTX path; CI verification is pending. The full matrix will contain fourteen scenarios per platform.
+
+
+### Commit 98 - clarify PR-SCTP policy results and update task status
+
+- The successful run [52586968254](https://github.com/jasminsehic/usrsctp/actions/runs/52586968254) verifies TTL and RTX independently over IPv4 and IPv6 on both Linux and FreeBSD.
+- Corrected diagnostic text that incorrectly called the RTX abandoned message a TTL message. The policy is now identified dynamically in client diagnostics, and the kernel peer reports only the policy-neutral fact that the abandoned message was not delivered.
+- Updated the phase 3 and deterministic-relay task register to reflect the completed TTL/RTX scenarios, packet-drop rule, FORWARD-TSN observations, endpoint assertions, and relay cleanup. Removed a duplicated scheduler task.
+- Remaining scope includes broader SCTP reliable retransmission, stream-reset semantics, alternate schedulers, AUTH, multihoming/ADD-IP/path failover, and one-to-many sockets. No claim is made that the overall plan is complete.
+- This commit is a diagnostics/documentation correction; CI verification is pending.

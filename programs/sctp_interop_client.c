@@ -782,7 +782,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         spa.sendv_prinfo.pr_value = test_pr_sctp_rtx ? 0 : FEATURE_PR_TTL_MS;
         if (usrsctp_sendv(s, abandoned, sizeof(abandoned), NULL, 0,
                           &spa, sizeof(spa), SCTP_SENDV_SPA, 0) != SIZE) {
-            perror("usrsctp_sendv PR-SCTP TTL message");
+            perror("usrsctp_sendv PR-SCTP message");
             goto out;
         }
         fprintf(stderr, "queued PR-SCTP %s message ppid=0x%08x value=%u\n",

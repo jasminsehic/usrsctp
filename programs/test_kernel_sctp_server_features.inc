@@ -537,7 +537,7 @@ feature_receive_pr_sctp(int fd)
             return (-1);
         }
     }
-    puts("PASS kernel PR-SCTP: reliable successor received; abandoned TTL message was not delivered");
+    puts("PASS kernel PR-SCTP: reliable successor received; abandoned message was not delivered");
     return (0);
 }
 
