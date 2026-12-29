@@ -461,3 +461,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both Linux feature scenarios passed multistream/metadata checks and reported the documented I-DATA data-transfer skip.
 - Both FreeBSD feature scenarios passed. The native kernel received the two 64 KiB I-DATA messages interleaved across streams 2 and 3, while a short stream-1 message was echoed before either large message pair completed. The usrsctp client verified that response during partial reassembly.
 - This closes the Phase 1 independent-progress item. Phase 2 still has scheduler coverage outstanding and Linux I-DATA data transfer remains unverified.
+
+
+### Verification - run 52551358282
+
+- The subsequent run on the plan-updated head also passed both jobs.
+- Ubuntu 24.04: six baseline scenarios passed; both feature scenarios passed multistream/metadata checks and correctly reported the I-DATA data-transfer skip.
+- FreeBSD 15: all eight scenarios passed; both feature scenarios verified the stream-1 progress response during the two large I-DATA reassemblies and kernel-side interleaving.
+- This independently confirms the cross-stream-progress change on both address families and both platforms. No new code change was needed after the run.
