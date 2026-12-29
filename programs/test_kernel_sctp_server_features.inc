@@ -233,8 +233,10 @@ static int
 feature_wait_for_added_stream(int fd)
 {
     int notification_seen = 0;
+    uint16_t inbound_streams = 4;
+    uint16_t outbound_streams = 4;
 
-    for (;;) {
+    while (!notification_seen || inbound_streams < 5 || outbound_streams < 5) {
         uint8_t data[128];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
         struct iovec iov;
@@ -274,14 +276,20 @@ feature_wait_for_added_stream(int fd)
             }
             if ((change->strchange_flags &
                  (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
-                change->strchange_instrms != 5 ||
-                change->strchange_outstrms != 5) {
+                change->strchange_instrms < inbound_streams ||
+                change->strchange_outstrms < outbound_streams ||
+                change->strchange_instrms > 5 ||
+                change->strchange_outstrms > 5) {
                 fprintf(stderr, "kernel stream addition failed: flags=0x%x in=%u out=%u\n",
                         change->strchange_flags, change->strchange_instrms,
                         change->strchange_outstrms);
                 return -1;
             }
+            inbound_streams = change->strchange_instrms;
+            outbound_streams = change->strchange_outstrms;
             notification_seen = 1;
+            fprintf(stderr, "kernel stream-change progress: inbound=%u outbound=%u\n",
+                    inbound_streams, outbound_streams);
             continue;
         }
         for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
