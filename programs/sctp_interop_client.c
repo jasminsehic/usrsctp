@@ -53,9 +53,13 @@ raw_conn_output(void *address, void *buffer, size_t length,
     if (address != (void *)&raw.fd) {
         return (EINVAL);
     }
+    fprintf(stderr, "raw SCTP output callback: addr=%p token=%p fd=%d family=%d length=%lu\\n",
+            address, (void *)&raw.fd, raw.fd, raw.peer.ss_family,
+            (unsigned long)length);
     sent = sendto(raw.fd, buffer, length, 0,
                   (struct sockaddr *)&raw.peer, raw.peer_length);
     if (sent < 0) {
+        fprintf(stderr, "raw SCTP sendto failed: %s\\n", strerror(errno));
         return (errno);
     }
     if ((size_t)sent != length) {
@@ -133,6 +137,8 @@ raw_input_thread(void *argument)
         }
         memcpy(&source_port, packet + offset, sizeof(source_port));
         if (ntohs(source_port) == transport->peer_sctp_port) {
+            fprintf(stderr, "raw SCTP input packet: bytes=%ld source-port=%u offset=%lu\\n",
+                    (long)received, ntohs(source_port), (unsigned long)offset);
             usrsctp_conninput((void *)&transport->fd, packet + offset,
                               (size_t)received - offset, 0);
         }
@@ -152,13 +158,14 @@ raw_transport_start(int family, const struct sockaddr_storage *peer,
         perror("raw SCTP socket");
         return (-1);
     }
+    fprintf(stderr, "raw SCTP socket opened: fd=%d family=%d\\n", raw.fd, family);
     memcpy(&raw.peer, peer, peer_length);
     raw.peer_length = peer_length;
     raw.peer_sctp_port = peer_port;
     if (family == AF_INET) {
-        ((struct sockaddr_in *)&raw.peer)->sin_port = 0;
+        ((struct sockaddr_in *)&raw.peer)->sin_port = htons(peer_port);
     } else {
-        ((struct sockaddr_in6 *)&raw.peer)->sin6_port = 0;
+        ((struct sockaddr_in6 *)&raw.peer)->sin6_port = htons(peer_port);
     }
     timeout.tv_sec = 0;
     timeout.tv_usec = 100000;

@@ -379,3 +379,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 ### Commit 37 - remove an unused raw transport local
 
 - Linux's strict `-Werror` build caught an unused local variable in `raw_transport_start()`. Removed it; no behavior change.
+
+
+### Commit 38 - instrument the AF_CONN raw packet adapter
+
+- The AF_CONN raw transport builds successfully, but the Linux raw-mode test still times out before the native server receives INIT; the pcap contains no SCTP packets.
+- Added diagnostics for raw socket creation, every `conn_output` callback, `sendto()` failures, and inbound raw SCTP packets. Kept the SCTP peer port in the raw destination sockaddr rather than clearing it, to accommodate platform raw-socket semantics.
+- This diagnostic commit will determine whether the callback is invoked, whether the raw socket transmits, and whether the input thread sees the kernel response.
