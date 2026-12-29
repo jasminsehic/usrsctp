@@ -262,6 +262,15 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
             if (errno == EINTR) {
                 continue;
             }
+#if defined(__linux__)
+            /*
+             * Linux reports ENOTCONN after the peer completes the SCTP
+             * shutdown handshake, whereas FreeBSD reports orderly EOF.
+             */
+            if (errno == ENOTCONN) {
+                break;
+            }
+#endif
             perror("wait for peer SCTP shutdown");
             goto out;
         }
