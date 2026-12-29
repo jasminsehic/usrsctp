@@ -35,18 +35,12 @@ jobs:
         if: ${{ steps.setup.outputs.skipped != 'true' }}
         shell: bash
         env:
-          QNX_BACKUP_PASSPHRASE: ${{ secrets.QNX_BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
           BACKUP_DIR="/mnt/c/Users/Andrea/QNX-Backups"
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-          ARCHIVE="$BACKUP_DIR/qnx800-$STAMP.tar.zst.enc"
+          ARCHIVE="$BACKUP_DIR/qnx800-$STAMP.tar.zst"
           PARTIAL="$ARCHIVE.partial"
-
-          if [ -z "${QNX_BACKUP_PASSPHRASE:-}" ]; then
-            echo "::error::QNX_BACKUP_PASSPHRASE is not configured."
-            exit 1
-          fi
 
           for path in "$HOME/qnx800" "$HOME/.qnx"; do
             if [ ! -d "$path" ]; then
@@ -62,9 +56,7 @@ jobs:
 
           umask 077
           tar -C "$HOME" -cf - qnx800 .qnx \
-            | zstd -T0 -3 \
-            | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
-                -pass env:QNX_BACKUP_PASSPHRASE -out "$PARTIAL"
+            | zstd -T0 -3 -o "$PARTIAL"
 
           mv "$PARTIAL" "$ARCHIVE"
           sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
