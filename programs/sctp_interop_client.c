@@ -522,6 +522,23 @@ test_stream_reset(struct socket *s, int control_fd)
         fprintf(stderr, "received kernel readiness after both reset notifications\\n");
     }
 
+    {
+        int no_delay = 1;
+        socklen_t option_length = sizeof(no_delay);
+        int actual_no_delay = 0;
+
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_NODELAY,
+                               &no_delay, sizeof(no_delay)) < 0) {
+            perror("SCTP_NODELAY before post-reset send");
+            return -1;
+        }
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_NODELAY,
+                               &actual_no_delay, &option_length) < 0 ||
+            actual_no_delay != 1) {
+            fprintf(stderr, "SCTP_NODELAY did not remain enabled for post-reset send\n");
+            return -1;
+        }
+    }
     make_message(message, 1, RESET_CLIENT_STREAM, 701, 0);
     memset(&si, 0, sizeof(si));
     si.snd_sid = RESET_CLIENT_STREAM;

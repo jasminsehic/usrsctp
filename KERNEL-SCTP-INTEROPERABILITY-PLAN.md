@@ -1070,3 +1070,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD passed both full I-DATA cases and both stream-addition/reset-notification handshakes, but the IPv4 reset scenario timed out waiting for the post-reset message. The packet capture shows the client does not emit a UDP-encapsulated SCTP DATA packet after its readiness signal; the server eventually times out. The client's `usrsctp_sendv()` returned the complete message length, so this is a send-queue/output-path question, not evidence that the FreeBSD kernel rejected a packet.
 - Added an `SCTP_STATUS` readback immediately after the post-reset send to record association state, unacknowledged data, pending receive data and negotiated stream counts. The next run should help distinguish a queued-but-unsent usrsctp message from another association-state issue.
 - The reverse-direction I-DATA limitation remains explicit: FreeBSD kernel-to-usrsctp concurrent I-DATA echo delivery was made message-scheduled after receive-side truncation/overrun observations. The suite must not claim that direction's concurrent interleaving as verified.
+
+
+### Commit 127 - rule out Nagle-style send deferral after stream reset
+
+- Run [52612444884](https://github.com/jasminsehic/usrsctp/actions/runs/52612444884) passed the Linux matrix. FreeBSD again passed both I-DATA address families and stream addition/reset notification completion, but timed out waiting for the post-reset stream-3 DATA message.
+- The post-send status readback showed the usrsctp association remained ESTABLISHED with five streams in each direction, but no unacknowledged DATA. The packet capture contains no client DATA after the readiness datagram. The server's eventual ECONNRESET follows the runner killing the timed-out client and receiving ICMP port-unreachable; it is not evidence of a kernel rejection of the reset DATA.
+- Enabled and read back SCTP_NODELAY immediately before the post-reset send. This tests whether the queued message was being held by Nagle-style bundling/delayed-send behaviour. It does not relax the reset or delivery assertions. CI will determine whether this changes the FreeBSD result.
