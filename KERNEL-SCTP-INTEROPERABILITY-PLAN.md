@@ -1048,3 +1048,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Latest run [52604948563](https://github.com/jasminsehic/usrsctp/actions/runs/52604948563) failed on both kernels during stream reconfiguration. The client received SCTP notification type 9 (RFC 6525 stream-reset event) while it was waiting for the stream-4 application echo. Its generic data reader treated every notification other than association-change as fatal and exited. The kernel peer then saw EOF/reset while waiting for the reciprocal reset, which produced the misleading "truncated notification" / "connection reset by peer" server errors.
 - Updated the client to validate and retain stream-reset notifications even when they arrive ahead of the application message they are waiting for. The reset waiter consumes the recorded event rather than assuming notification arrival order. The test explicitly verifies the peer's incoming reset of stream 2 before requesting the client's outgoing reset of stream 3.
 - This is a test-harness notification-ordering defect, not evidence of a kernel or usrsctp protocol implementation defect. The next Linux and FreeBSD run must confirm the diagnosis.
+
+
+### Commit 124 - retain the documented receive-metadata arguments in the reset waiter
+
+- Follow-up cleanup after commit 123: the reset-event waiter now supplies valid receive-info, length, type, and message-flags storage to `usrsctp_recvv()`, consistent with the other client receive paths. This avoids reintroducing the null-output-argument misuse previously found in the shutdown reader.
+- The plan remains to prove the notification-race fix with both native kernel jobs before treating RFC 6525 reset as complete.

@@ -402,12 +402,14 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
 
     for (;;) {
         if (take_stream_reset_event(expected_flags, stream)) return 0;
-        socklen_t info_length = 0;
-        unsigned int info_type = 0;
+        struct sctp_rcvinfo ri;
+        socklen_t info_length = sizeof(ri);
+        unsigned int info_type = SCTP_RECVV_RCVINFO;
         int message_flags = 0;
         ssize_t length;
 
-        length = usrsctp_recvv(s, data, sizeof(data), NULL, NULL, NULL,
+        memset(&ri, 0, sizeof(ri));
+        length = usrsctp_recvv(s, data, sizeof(data), NULL, NULL, &ri,
                                &info_length, &info_type, &message_flags);
         if (length < 0) {
             perror("usrsctp_recvv stream reset notification");
