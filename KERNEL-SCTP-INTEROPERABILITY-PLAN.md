@@ -1,0 +1,115 @@
+# Kernel SCTP Interoperability Expansion
+
+This document is the scope and progress record for expanding PR #71. It is updated in every implementation commit and is the source of truth for task scope, decisions, and verification status.
+
+## Objective
+
+Extend the existing Linux and FreeBSD native-kernel interoperability tests so that the existing three usrsctp clients remain as baseline coverage and one additional feature-oriented usrsctp client exercises the major remaining RFC-defined SCTP functionality supported by usrsctp and by both kernel peers.
+
+Keep the test topology independent: usrsctp is the client; the operating-system SCTP implementation is the server. Do not substitute application-to-application usrsctp tests for kernel interoperability.
+
+## Design constraints
+
+- Continue on `test/freebsd-kernel-sctp-interoperability` and retain the current PR #71 base.
+- Keep the three existing clients and their six IPv4/IPv6 baseline scenarios.
+- Add one feature-oriented client, `programs/sctp_interop_client.c`, rather than one executable per feature.
+- Extend `programs/test_kernel_sctp_server.c` as the native kernel peer; do not introduce a second application server.
+- Use portable POSIX C and the native SCTP socket API on Linux and FreeBSD.
+- Keep the runner in `scripts/test-kernel-sctp-interoperability.sh`; do not add another workflow.
+- Make feature scenarios individually named, bounded by timeouts, and explicit about unsupported platform capabilities. A platform-specific skip is not a pass.
+- Validate protocol outcomes at both endpoints. Do not treat successful socket calls alone as proof of wire-level behavior.
+- Keep the test-control protocol private to the test harness, versioned, fixed-width, and network-byte-order encoded.
+- Use a small C UDP relay only where deterministic packet loss/delay is required; it is a test transport utility, not another SCTP client.
+- Do not make public PR comments, reviews, or other external communications.
+
+## Coverage target
+
+### Existing baseline
+
+- [x] AF_CONN client against native kernel SCTP over UDP encapsulation.
+- [x] Native usrsctp socket client against native kernel SCTP over UDP encapsulation.
+- [x] Non-blocking/upcall client against native kernel SCTP over UDP encapsulation.
+- [x] IPv4 and IPv6 baseline scenarios.
+- [x] Bidirectional packet capture and clean shutdown checks.
+
+### New client and server protocol
+
+- [ ] Define and implement the versioned test-control messages and common validation helpers.
+- [ ] Add `sctp_interop_client` and build it through the existing programs CMake target.
+- [ ] Extend the native server to handle feature-test modes and report explicit pass/fail outcomes.
+- [ ] Keep the baseline runner scenarios unchanged and passing.
+
+### Phase 1: multistreaming and message semantics
+
+- [ ] Negotiate multiple inbound/outbound streams.
+- [ ] Verify stream IDs, PPIDs, context, message boundaries, and sequence metadata.
+- [ ] Verify ordered and unordered delivery semantics.
+- [ ] Verify independent progress across streams and concurrent/bundled traffic.
+
+### Phase 2: fragmentation, partial delivery, and interleaving
+
+- [ ] Transfer large messages and verify exact reassembly.
+- [ ] Exercise partial-delivery behavior and its notifications where the kernel API exposes them.
+- [ ] Negotiate RFC 8260 I-DATA interleaving and verify actual interleaved delivery.
+- [ ] Exercise supported stream schedulers without assuming identical scheduler controls across kernels.
+
+### Phase 3: PR-SCTP and retransmission
+
+- [ ] Verify timed reliability (TTL) policy.
+- [ ] Verify retransmission-count (RTX) policy.
+- [ ] Verify abandoned-message behavior and relevant send-failure/notification reporting.
+- [ ] Verify Forward-TSN behavior from observed delivery outcomes.
+- [ ] Add deterministic packet drop/delay only where required to make the tests reproducible.
+
+### Phase 4: stream reconfiguration
+
+- [ ] Reset outgoing and incoming streams using RFC 6525.
+- [ ] Verify reset completion and stream-reset notifications.
+- [ ] Add outbound streams and verify negotiated stream counts and use of new streams.
+- [ ] Verify SSN reset semantics independently from association shutdown.
+
+### Phase 5: authentication and address management
+
+- [ ] Configure a shared SCTP-AUTH key and verify authenticated chunk negotiation/use.
+- [ ] Exercise initial multihoming where both kernels support it.
+- [ ] Exercise RFC 5061 address add/remove and peer-address notifications where enabled.
+- [ ] Verify primary-path selection and path failover with controlled impairment.
+- [ ] Use IPv4 loopback aliases for deterministic multi-address tests; retain IPv6 baseline coverage.
+
+### Phase 6: one-to-many socket model and lifecycle/API
+
+- [ ] Exercise `SOCK_SEQPACKET` one-to-many operation.
+- [ ] Establish at least two associations on one socket and route messages by association ID.
+- [ ] Verify per-association metadata, notifications, and status.
+- [ ] Verify graceful shutdown and ABORT behavior without confusing the two outcomes.
+
+### Phase 7: deterministic network impairment
+
+- [ ] Implement a minimal UDP relay only if direct kernel controls cannot provide deterministic loss/delay.
+- [ ] Support controlled drop/delay rules scoped to a test case and direction.
+- [ ] Verify retransmission, PR-SCTP abandonment, and path failover against observable packet and application outcomes.
+- [ ] Ensure relay cleanup is reliable on success, failure, and timeout.
+
+### Integration and completion
+
+- [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
+- [ ] Run the complete baseline and feature matrix on Linux.
+- [ ] Run the complete baseline and feature matrix on FreeBSD 15.
+- [ ] Capture encapsulated SCTP traffic for the advanced tests and retain useful diagnostics on failure.
+- [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
+- [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
+
+## Standards and support boundaries
+
+Use RFC 9260 as the current base protocol reference and RFC 6458 for the socket API. Relevant extensions include RFC 3758/RFC 7496 (PR-SCTP), RFC 4895 (AUTH), RFC 5061 (dynamic address reconfiguration), RFC 6525 (stream reconfiguration), RFC 6951 (UDP encapsulation), and RFC 8260 (I-DATA/interleaving).
+
+The shared pass matrix is limited to behavior implemented by usrsctp and supported by both Linux and FreeBSD kernel peers. Linux-only or FreeBSD-only policy variants must be identified separately, not silently treated as shared coverage. RFC 9653 zero-checksum operation is excluded from the common UDP-encapsulation matrix because it depends on alternate error detection and the Linux SCTP socket API does not expose the matching option. Draft/experimental extensions are not part of the RFC conformance target.
+
+## Progress log
+
+### Commit 1 - establish scope and task register
+
+- Added this document before implementation so every subsequent commit can update the same source of truth.
+- No code or workflow changes in this commit.
+- Starting branch head: `9688875d1e72ad96b9ec9a6ad4cb61376a196dd6`.
+- Baseline CI previously verified 12/12 scenarios (six Linux and six FreeBSD 15) at that starting head.
