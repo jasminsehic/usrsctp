@@ -44,6 +44,7 @@ set_receive_timeout(int fd)
                        &timeout, sizeof(timeout)));
 }
 
+#if defined(__FreeBSD__)
 static int
 set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port,
                         int wildcard)
@@ -77,6 +78,7 @@ set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port,
     return (setsockopt(fd, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
                        &encapsulation, sizeof(encapsulation)));
 }
+#endif
 
 static int
 send_all(int fd, const char *buffer, size_t length)
