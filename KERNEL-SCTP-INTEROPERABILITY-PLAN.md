@@ -120,3 +120,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added `programs/sctp_interop_client.c` with four-stream negotiation, six test messages, ordered/unordered send metadata, receive-side stream/flag checks, payload validation, and orderly shutdown.
 - This is an incremental source addition only. It is not yet wired into the build or runner and has not been compiled or executed.
 - The next implementation step is to add the matching native-kernel server mode, CMake target, and IPv4/IPv6 runner scenarios before attempting CI.
+
+
+### Commit 4 - establish the native feature-server translation unit
+
+- Added an implementation include unit for the feature mode so it can share the existing server's native socket helpers without creating a second server executable.
+- The include unit is currently a placeholder; it is not wired into the server and must not be treated as implemented or tested.
+- This is a scaffolding commit only. The next commit replaces the placeholder with the actual SCTP metadata/message exchange and wires the feature mode into the existing server.
