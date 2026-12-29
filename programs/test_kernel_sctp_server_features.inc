@@ -320,20 +320,23 @@ feature_wait_for_added_stream(int fd)
         }
         {
             uint32_t magic;
-            uint16_t value;
+            uint16_t stream, sequence, flags;
             if (!notification_seen || inbound_streams != 5 ||
                 outbound_streams != 5 || length != FEATURE_SIZE ||
                 !(msg.msg_flags & MSG_EOR) || ri == NULL ||
                 ri->rcv_sid != 4 || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
                 ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
-                fprintf(stderr, "kernel new-stream message metadata invalid\n");
+                fprintf(stderr, "kernel new-stream message metadata invalid\\n");
                 return -1;
             }
             memcpy(&magic, data, 4);
-            memcpy(&value, data + 6, 2);
+            memcpy(&stream, data + 6, 2);
+            memcpy(&sequence, data + 8, 2);
+            memcpy(&flags, data + 10, 2);
             if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-                ntohs(value) != 4 || data[5] != 0) {
-                fprintf(stderr, "kernel new-stream message payload invalid\n");
+                ntohs(stream) != 4 || ntohs(sequence) != FEATURE_ADDED_STREAM_SEQUENCE ||
+                ntohs(flags) != 0) {
+                fprintf(stderr, "kernel new-stream message payload invalid\\n");
                 return -1;
             }
         }
