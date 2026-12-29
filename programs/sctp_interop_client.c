@@ -428,7 +428,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int skip_idata)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
@@ -492,36 +492,27 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             goto out;
         }
     }
-    {
-        int partial_point = PARTIAL_DELIVERY_POINT;
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
-                               &partial_point, sizeof(partial_point)) < 0) {
-            perror("SCTP_PARTIAL_DELIVERY_POINT");
-            goto out;
+    if (test_idata) {
+        {
+            int partial_point = PARTIAL_DELIVERY_POINT;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
+                                   &partial_point, sizeof(partial_point)) < 0) {
+                perror("SCTP_PARTIAL_DELIVERY_POINT");
+                goto out;
+            }
         }
+    
     }
     {
         struct sctp_assoc_value option;
-        int interleave = 2;
-
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
-                               &interleave, sizeof(interleave)) < 0) {
-            perror("SCTP_FRAGMENT_INTERLEAVE");
-            goto out;
+        if (test_idata) {
+            int interleave = 2;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE, &interleave, sizeof(interleave)) < 0) { perror("SCTP_FRAGMENT_INTERLEAVE"); goto out; }
+            option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 1;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED, &option, sizeof(option)) < 0) { perror("SCTP_INTERLEAVING_SUPPORTED"); goto out; }
         }
-        option.assoc_id = SCTP_FUTURE_ASSOC;
-        option.assoc_value = 1;
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
-                               &option, sizeof(option)) < 0) {
-            perror("SCTP_INTERLEAVING_SUPPORTED");
-            goto out;
-        }
-        option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
-                               &option, sizeof(option)) < 0) {
-            perror("SCTP_PLUGGABLE_SS round-robin-packet");
-            goto out;
-        }
+        option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 2;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS round-robin-packet"); goto out; }
     }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
@@ -531,20 +522,14 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         perror("SCTP_EVENT association change");
         goto out;
     }
-    event.se_type = SCTP_STREAM_CHANGE_EVENT;
-    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
-        perror("SCTP_EVENT stream change");
-        goto out;
-    }
-    {
-        struct sctp_assoc_value reset;
-        reset.assoc_id = SCTP_FUTURE_ASSOC;
-        reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ |
-                            SCTP_ENABLE_CHANGE_ASSOC_REQ;
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET,
-                               &reset, sizeof(reset)) < 0) {
-            perror("SCTP_ENABLE_STREAM_RESET");
-            goto out;
+    if (test_reconfig) {
+        event.se_type = SCTP_STREAM_CHANGE_EVENT;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) { perror("SCTP_EVENT stream change"); goto out; }
+        {
+            struct sctp_assoc_value reset;
+            reset.assoc_id = SCTP_FUTURE_ASSOC;
+            reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ | SCTP_ENABLE_CHANGE_ASSOC_REQ;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET, &reset, sizeof(reset)) < 0) { perror("SCTP_ENABLE_STREAM_RESET"); goto out; }
         }
     }
     memset(&enc, 0, sizeof(enc));
@@ -580,7 +565,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
     }
 
-    if (!skip_idata) {
+    if (test_idata && !skip_idata) {
     for (i = 0; i < LARGE_COUNT; i++) {
         struct sctp_sndinfo si;
 
@@ -656,26 +641,23 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
         seen |= (uint16_t)(1U << seq);
     }
-    if (!interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\\n"); goto out; }
+    if (test_idata && !interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\\n"); goto out; }
+    if (!test_idata && interleaving_supported) { fprintf(stderr, "unexpected I-DATA negotiation in reconfiguration-only association\\n"); goto out; }
     if (seen != (uint16_t)((1U << COUNT) - 1)) {
         fprintf(stderr, "not all SCTP responses were received\n");
         goto out;
     }
 
-    if (skip_idata) {
+    if (test_idata && skip_idata) {
         puts("SKIP I-DATA data exchange: RFC 8260 negotiation verified; Linux UDP-encapsulation receive path did not deliver I-DATA in the current kernel test.");
-    } else {
-    {
+    } else if (test_idata) {
         int fragments = read_large_pair(s, large_in, association_up);
-        if (fragments < 4) {
-            fprintf(stderr, "I-DATA messages were not partially delivered\n");
-            goto out;
-        }
-        printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\\n",
-               (unsigned int)LARGE_SIZE, fragments);
+        if (fragments < 4) { fprintf(stderr, "I-DATA messages were not partially delivered\\n"); goto out; }
+        printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\\n", (unsigned int)LARGE_SIZE, fragments);
+    } else {
+        puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
-    }
-    if (test_added_stream(s) < 0) goto out;
+    if (test_reconfig && test_added_stream(s) < 0) goto out;
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("usrsctp_shutdown");
         goto out;
@@ -745,18 +727,15 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int skip_idata = 0;
-
-    if (argc == 6 && strcmp(argv[5], "--skip-idata") == 0) {
+    int test_idata = 0, test_reconfig = 0, skip_idata = 0;
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only [--skip-idata]\\n", argv[0]); return 2; }
+    if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
+    else if (strcmp(argv[5], "--reconfig-only") == 0) test_reconfig = 1;
+    else { fprintf(stderr, "invalid feature mode: %s\\n", argv[5]); return 2; }
+    if (argc == 7) {
+        if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\\n", argv[6]); return 2; }
         skip_idata = 1;
-    } else if (argc != 5) {
-        fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port [--skip-idata]\n", argv[0]);
-        return 2;
     }
-    if (port_value(argv[2], &port) ||
-        port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) {
-        fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port [--skip-idata]\n", argv[0]);
-        return 2;
-    }
-    return run(argv[1], port, local_udp, remote_udp, skip_idata);
+    if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\\n"); return 2; }
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig);
 }

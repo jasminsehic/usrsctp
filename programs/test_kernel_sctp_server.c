@@ -297,17 +297,19 @@ main(int argc, char *argv[])
     int family;
     uint16_t sctp_port, remote_udp_port;
 
-    if ((argc == 5 || argc == 6) &&
-        (strcmp(argv[1], "--feature") == 0 || strcmp(argv[1], "--feature-no-idata") == 0)) {
-        int test_idata = strcmp(argv[1], "--feature") == 0;
+    if (argc == 5 &&
+        (strcmp(argv[1], "--feature-idata") == 0 ||
+         strcmp(argv[1], "--feature-idata-skip") == 0 ||
+         strcmp(argv[1], "--feature-reconfig") == 0)) {
+        int enable_idata = strcmp(argv[1], "--feature-reconfig") != 0;
+        int test_idata_data = strcmp(argv[1], "--feature-idata") == 0;
+        int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0;
         if ((strcmp(argv[2], "--ip4") != 0 && strcmp(argv[2], "--ip6") != 0) ||
-            parse_port(argv[3], &sctp_port) != 0 ||
-            parse_port(argv[4], &remote_udp_port) != 0 || argc != 5) {
-            fprintf(stderr, "Usage: %s --feature|--feature-no-idata --ip4|--ip6 sctp-port remote-udp-port\n", argv[0]);
-            return (2);
+            parse_port(argv[3], &sctp_port) != 0 || parse_port(argv[4], &remote_udp_port) != 0) {
+            fprintf(stderr, "Usage: %s --feature-idata|--feature-idata-skip|--feature-reconfig --ip4|--ip6 sctp-port remote-udp-port\\n", argv[0]); return (2);
         }
         family = strcmp(argv[2], "--ip4") == 0 ? AF_INET : AF_INET6;
-        return (serve_feature(family, sctp_port, remote_udp_port, test_idata));
+        return (serve_feature(family, sctp_port, remote_udp_port, enable_idata, test_idata_data, test_reconfig));
     }
     if (argc != 4 ||
         (strcmp(argv[1], "--ip4") != 0 && strcmp(argv[1], "--ip6") != 0) ||

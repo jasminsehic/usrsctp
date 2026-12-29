@@ -375,7 +375,7 @@ feature_wait_for_added_stream(int fd)
 }
 
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig)
 {
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -403,18 +403,12 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
         set_receive_timeout(listener) < 0) {
         perror("feature listener options"); goto out;
     }
-    {
+    if (enable_idata) {
+        struct sctp_assoc_value option;
         int interleave = 2;
-        if (setsockopt(listener, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
-                       &interleave, sizeof(interleave)) < 0) {
-            perror("SCTP_FRAGMENT_INTERLEAVE listener"); goto out;
-        }
-    }
-    interleaving_option.assoc_id = SCTP_FUTURE_ASSOC;
-    interleaving_option.assoc_value = 1;
-    if (setsockopt(listener, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
-                   &interleaving_option, sizeof(interleaving_option)) < 0) {
-        perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE, &interleave, sizeof(interleave)) < 0) { perror("SCTP_FRAGMENT_INTERLEAVE listener"); goto out; }
+        option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 1;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED, &option, sizeof(option)) < 0) { perror("SCTP_INTERLEAVING_SUPPORTED"); goto out; }
     }
     {
         int receive_info = 1;
@@ -431,26 +425,15 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
             goto out;
         }
     }
-    {
+    if (test_reconfig) {
         struct sctp_event event;
         struct sctp_assoc_value reset;
         memset(&event, 0, sizeof(event));
-        event.se_assoc_id = SCTP_FUTURE_ASSOC;
-        event.se_type = SCTP_STREAM_CHANGE_EVENT;
-        event.se_on = 1;
-        if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT,
-                       &event, sizeof(event)) < 0) {
-            perror("SCTP_EVENT stream change");
-            goto out;
-        }
+        event.se_assoc_id = SCTP_FUTURE_ASSOC; event.se_type = SCTP_STREAM_CHANGE_EVENT; event.se_on = 1;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) { perror("SCTP_EVENT stream change"); goto out; }
         reset.assoc_id = SCTP_FUTURE_ASSOC;
-        reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ |
-                            SCTP_ENABLE_CHANGE_ASSOC_REQ;
-        if (setsockopt(listener, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET,
-                       &reset, sizeof(reset)) < 0) {
-            perror("SCTP_ENABLE_STREAM_RESET");
-            goto out;
-        }
+        reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ | SCTP_ENABLE_CHANGE_ASSOC_REQ;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET, &reset, sizeof(reset)) < 0) { perror("SCTP_ENABLE_STREAM_RESET"); goto out; }
     }
 #if defined(SCTP_STREAM_SCHEDULER)
     {
@@ -506,7 +489,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
         }
     }
     if (listen(listener, 1) < 0) { perror("feature listen"); goto out; }
-    printf("READY feature=multistream-idata family=%s sctp_port=%u\n",
+    printf("READY feature=%s family=%s sctp_port=%u\\n",
+           test_reconfig ? "stream-reconfiguration" : "idata",
            family == AF_INET ? "IPv4" : "IPv6", (unsigned int)port);
     fflush(stdout);
     conn = accept(listener, NULL, NULL);
@@ -550,34 +534,37 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
         perror("feature accepted encapsulation"); goto out;
     }
 #endif
-    {
-        struct sctp_assoc_value status;
-        socklen_t status_length = sizeof(status);
-        status.assoc_id = SCTP_CURRENT_ASSOC;
-        if (getsockopt(conn, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
-                       &status, &status_length) < 0) {
-            perror("getsockopt SCTP_INTERLEAVING_SUPPORTED"); goto out;
+    if (enable_idata) {
+        {
+            struct sctp_assoc_value status;
+            socklen_t status_length = sizeof(status);
+            status.assoc_id = SCTP_CURRENT_ASSOC;
+            if (getsockopt(conn, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
+                           &status, &status_length) < 0) {
+                perror("getsockopt SCTP_INTERLEAVING_SUPPORTED"); goto out;
+            }
+            fprintf(stderr, "kernel association I-DATA negotiated=%u\\n",
+                    status.assoc_value);
+            if (status.assoc_value == 0) {
+                fprintf(stderr, "kernel association did not negotiate I-DATA\\n");
+                goto out;
+            }
         }
-        fprintf(stderr, "kernel association I-DATA negotiated=%u\\n",
-                status.assoc_value);
-        if (status.assoc_value == 0) {
-            fprintf(stderr, "kernel association did not negotiate I-DATA\\n");
-            goto out;
+        {
+            int partial_point = PARTIAL_DELIVERY_POINT;
+            if (setsockopt(conn, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
+                           &partial_point, sizeof(partial_point)) < 0) {
+                perror("SCTP_PARTIAL_DELIVERY_POINT"); goto out;
+            }
         }
-    }
-    {
-        int partial_point = PARTIAL_DELIVERY_POINT;
-        if (setsockopt(conn, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
-                       &partial_point, sizeof(partial_point)) < 0) {
-            perror("SCTP_PARTIAL_DELIVERY_POINT"); goto out;
+        {
+            int interleave = 2;
+            if (setsockopt(conn, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
+                           &interleave, sizeof(interleave)) < 0) {
+                perror("SCTP_FRAGMENT_INTERLEAVE"); goto out;
+            }
         }
-    }
-    {
-        int interleave = 2;
-        if (setsockopt(conn, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
-                       &interleave, sizeof(interleave)) < 0) {
-            perror("SCTP_FRAGMENT_INTERLEAVE"); goto out;
-        }
+    
     }
     for (i = 0; i < FEATURE_COUNT; i++) {
         uint8_t data[128];
@@ -686,7 +673,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
                 seen_sequences);
         goto out;
     }
-    if (test_idata) {
+    if (test_idata_data) {
     {
         uint8_t *large[LARGE_COUNT] = {NULL, NULL};
         int fragments;
@@ -712,10 +699,10 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
                (unsigned int)LARGE_SIZE, fragments);
         for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
     }
-    } else {
-        puts("SKIP kernel I-DATA data exchange; negotiation and multistream checks passed.");
+    } else if (enable_idata) {
+        puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
     }
-    if (feature_wait_for_added_stream(conn) < 0) goto out;
+    if (test_reconfig && feature_wait_for_added_stream(conn) < 0) goto out;
     for (;;) {
         char discard[128];
         ssize_t n = recv(conn, discard, sizeof(discard), 0);

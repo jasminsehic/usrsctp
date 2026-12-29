@@ -132,6 +132,14 @@ run_scenario()
     client_log="$TMP_DIR/$safe_name.client.log"
     capture_log="$TMP_DIR/$safe_name.capture.log"
 
+    feature_mode=
+    if [ "$client" = "$FEATURE_CLIENT" ]; then
+        case "$description" in
+            *"I-DATA"*) feature_mode=idata ;;
+            *"stream reconfiguration"*) feature_mode=reconfig ;;
+            *) echo "Unknown feature scenario: $description" >&2; return 1 ;;
+        esac
+    fi
     echo "=== $description ==="
     tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" >/dev/null 2>"$capture_log" &
     CAPTURE_PID=$!
@@ -142,10 +150,14 @@ run_scenario()
         return 1
     fi
 
-    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$(uname -s)" = "Linux" ]; then
-        "$SERVER" --feature-no-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
-    elif [ "$client" = "$FEATURE_CLIENT" ]; then
-        "$SERVER" --feature "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    if [ "$feature_mode" = "idata" ]; then
+        if [ "$(uname -s)" = "Linux" ]; then
+            "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+        else
+            "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+        fi
+    elif [ "$feature_mode" = "reconfig" ]; then
+        "$SERVER" --feature-reconfig "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     else
         "$SERVER" "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     fi
@@ -165,8 +177,14 @@ run_scenario()
     fi
     cat "$server_log"
 
-    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$(uname -s)" = "Linux" ]; then
-        "$client" "$@" --skip-idata >"$client_log" 2>&1 &
+    if [ "$feature_mode" = "idata" ]; then
+        if [ "$(uname -s)" = "Linux" ]; then
+            "$client" "$@" --idata-only --skip-idata >"$client_log" 2>&1 &
+        else
+            "$client" "$@" --idata-only >"$client_log" 2>&1 &
+        fi
+    elif [ "$feature_mode" = "reconfig" ]; then
+        "$client" "$@" --reconfig-only >"$client_log" 2>&1 &
     else
         "$client" "$@" >"$client_log" 2>&1 &
     fi
@@ -239,28 +257,18 @@ run_scenario()
     }
     case "$description" in
         sctp_interop_client*)
-            grep -q "PASS multistream:" "$client_log" || {
-                echo "$description: feature client did not verify multistream responses." >&2
-                return 1
-            }
-            if [ "$(uname -s)" = "Linux" ]; then
-                grep -q "SKIP I-DATA data exchange:" "$client_log" || {
-                    echo "$description: expected Linux I-DATA limitation was not reported." >&2
-                    return 1
-                }
-                grep -q "SKIP kernel I-DATA data exchange" "$server_log" || {
-                    echo "$description: kernel server did not report the Linux I-DATA limitation." >&2
-                    return 1
-                }
+            grep -q "PASS multistream:" "$client_log" || { echo "$description: feature client did not verify multistream responses." >&2; return 1; }
+            if [ "$feature_mode" = "idata" ]; then
+                if [ "$(uname -s)" = "Linux" ]; then
+                    grep -q "SKIP I-DATA data exchange:" "$client_log" || { echo "$description: expected Linux I-DATA limitation was not reported." >&2; return 1; }
+                    grep -q "SKIP kernel I-DATA data exchange" "$server_log" || { echo "$description: kernel server did not report the Linux I-DATA limitation." >&2; return 1; }
+                else
+                    grep -q "PASS fragmentation/I-DATA:" "$client_log" || { echo "$description: feature client did not verify I-DATA partial-delivery reassembly." >&2; return 1; }
+                    grep -q "PASS kernel I-DATA:" "$server_log" || { echo "$description: kernel peer did not verify interleaved I-DATA reception." >&2; return 1; }
+                fi
             else
-                grep -q "PASS fragmentation/I-DATA:" "$client_log" || {
-                    echo "$description: feature client did not verify I-DATA partial-delivery reassembly." >&2
-                    return 1
-                }
-                grep -q "PASS kernel I-DATA:" "$server_log" || {
-                    echo "$description: kernel server did not verify interleaved I-DATA reception." >&2
-                    return 1
-                }
+                grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
+                grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
             fi
             ;;
         st_client*)
@@ -277,12 +285,11 @@ run_scenario()
             ;;
     esac
     packet_count=$(grep -c 'UDP' "$packet_log" || true)
-    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$(uname -s)" = "Linux" ]; then
-        echo "PARTIAL: $description (multistream passed; RFC 8260 I-DATA data exchange skipped)"
+    if [ "$feature_mode" = "idata" ] && [ "$(uname -s)" = "Linux" ]; then
+        echo "PARTIAL: $description (RFC 8260 I-DATA data transfer skipped; negotiation verified)"
     else
         echo "PASS: $description (captured $packet_count UDP packets in both directions)"
-    fi
-}
+    fi}
 
 run_scenario "st_client AF_CONN IPv4" "$ST_CLIENT" --ip4 \
     5101 "$ST_CLIENT_UDP_PORT" \
@@ -303,13 +310,17 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
     5105 "$HTTP_CLIENT_UDP_PORT" \
     ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
 
-run_scenario "sctp_interop_client multistream IPv4" "$FEATURE_CLIENT" --ip4 \
+run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \\
     5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
-run_scenario "sctp_interop_client multistream IPv6" "$FEATURE_CLIENT" --ip6 \
+run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \\
     5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client stream reconfiguration IPv4" "$FEATURE_CLIENT" --ip4 \\
+    5112 9902 127.0.0.1 5112 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client stream reconfiguration IPv6" "$FEATURE_CLIENT" --ip6 \\
+    5113 9902 ::1 5113 9902 "$KERNEL_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline and two multistream scenarios passed on Linux; RFC 8260 I-DATA data exchange remains unverified."
+    echo "Six baseline, two RFC 6525 stream-reconfiguration and two I-DATA negotiation scenarios passed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All eight kernel SCTP interoperability scenarios passed on FreeBSD."
+    echo "All ten kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260 and RFC 6525 tested on separate associations."
 fi

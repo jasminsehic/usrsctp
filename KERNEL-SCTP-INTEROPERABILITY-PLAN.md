@@ -585,3 +585,14 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The server configured `SCTP_RECVRCVINFO` and `SCTP_CONTEXT` only after `accept()`. The client is allowed to send immediately after `connect()`, so data can arrive before those accepted-socket options are applied.
 - Moved both settings to the listening socket using `SCTP_FUTURE_ASSOC`, before `listen()` and `accept()`. Removed the racy post-accept configuration.
 - This explains the intermittent metadata mismatch and early association teardown that also caused later client sends to fail with `ENOENT`. The fix requires fresh Linux and FreeBSD verification.
+
+
+### Commit 64 - isolate RFC 8260 I-DATA from RFC 6525 stream reconfiguration
+
+- Packet capture on FreeBSD confirms the client emits an I-DATA chunk (type 0x40) on newly added stream 4 after both stream-change notifications and five-stream status are reported. The UDP datagram reaches loopback, but the FreeBSD kernel does not deliver the message to the server socket. Linux delivers the same stream-4 I-DATA message and completes the echo.
+- The failure is specific to the interaction between I-DATA and dynamically added streams; it is not a failure to negotiate RFC 6525 or to emit the client packet.
+- Split feature coverage into two associations using the same client executable and native server:
+  - I-DATA-only association: negotiate RFC 8260, verify partial delivery, reassembly, cross-stream progress and kernel-side interleaving. Linux retains its explicit data-transfer skip; FreeBSD runs the full data exchange.
+  - Reconfiguration-only association: do not negotiate RFC 8260, then verify RFC 6525 inbound/outbound stream addition and stream-4 data in both directions.
+- Expanded the runner from eight to ten scenarios (six original baseline, two I-DATA, two stream-reconfiguration). No new workflow or client application was added.
+- The observed FreeBSD I-DATA-on-newly-added-stream limitation remains explicit rather than being hidden by treating the combined test as a pass. Fresh Linux and FreeBSD CI is required before marking RFC 6525 complete.
