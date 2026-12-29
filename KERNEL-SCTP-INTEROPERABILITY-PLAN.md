@@ -934,3 +934,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Ensured the new control UDP descriptors are closed from the common cleanup labels in both the client and native server, including early-error exits.
 - The control-channel setup, validation and SCTP I-DATA test semantics are unchanged. CI verification remains pending.
+
+
+### Commit 108 - include fixed-width integer limits for the control port
+
+- The native server now explicitly includes `<stdint.h>`, which provides `UINT16_MAX` used by the I-DATA control-port overflow guard. This avoids relying on indirect platform header inclusion.
+- No test behavior changed. The current control-channel build and runtime verification will be rerun at the updated head.
