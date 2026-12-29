@@ -25,6 +25,8 @@
 #define LARGE_SEQUENCE_0 12
 #define LARGE_SEQUENCE_1 13
 #define PARTIAL_DELIVERY_POINT 4096
+#define PROGRESS_STREAM 1
+#define PROGRESS_SEQUENCE 14
 
 static void
 make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
@@ -119,6 +121,7 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
     int seen[LARGE_COUNT] = {0, 0};
     int complete[LARGE_COUNT] = {0, 0};
     int interleaved = 0;
+    int progress_seen = 0;
     unsigned int total_fragments = 0;
 
     while (!complete[0] || !complete[1]) {
@@ -144,8 +147,29 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
                     (unsigned int)notification->sn_header.sn_type, (long)length);
             return -1;
         }
-        if (!association_up || info_type != SCTP_RECVV_RCVINFO ||
-            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
+        if (!association_up || info_type != SCTP_RECVV_RCVINFO) {
+            fprintf(stderr, "I-DATA receive metadata type mismatch\\n");
+            return -1;
+        }
+        if ((size_t)length == SIZE) {
+            uint32_t magic;
+            uint16_t value, sequence;
+            memcpy(&magic, chunk, 4);
+            memcpy(&value, chunk + 8, 2);
+            sequence = ntohs(value);
+            if (progress_seen || !(message_flags & MSG_EOR) ||
+                ri.rcv_sid != PROGRESS_STREAM || ri.rcv_ppid != htonl(MAGIC) ||
+                ri.rcv_context != CLIENT_CONTEXT || (ri.rcv_flags & SCTP_UNORDERED) ||
+                ntohl(magic) != MAGIC || chunk[4] != 1 || chunk[5] != 2 ||
+                sequence != PROGRESS_SEQUENCE ||
+                memcmp(chunk + HEADER, "SCTPTEST", 8) != 0) {
+                fprintf(stderr, "cross-stream progress response validation failed\\n");
+                return -1;
+            }
+            progress_seen = 1;
+            continue;
+        }
+        if (ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
             (ri.rcv_flags & SCTP_UNORDERED)) {
             fprintf(stderr, "I-DATA metadata mismatch: info=%u flags=0x%x sid=%u ppid=0x%x context=0x%x rcvflags=0x%x length=%ld\\n",
                     info_type, message_flags, ri.rcv_sid, ntohl(ri.rcv_ppid),
@@ -181,6 +205,10 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             return -1;
         }
     }
+    if (!progress_seen) {
+        fprintf(stderr, "short message did not progress before large-message completion\\n");
+        return -1;
+    }
     {
         int valid0 = validate_large_message(data[0], 2, 0);
         int valid1 = validate_large_message(data[1], 2, 1);
@@ -191,8 +219,8 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
                     fragments[0], fragments[1], valid0, valid1);
             return -1;
         }
-        fprintf(stderr, "I-DATA echo delivery: interleaved=%d fragments=%u/%u\\n",
-                interleaved, fragments[0], fragments[1]);
+        fprintf(stderr, "I-DATA echo delivery: interleaved=%d progress=%d fragments=%u/%u\\n",
+                interleaved, progress_seen, fragments[0], fragments[1]);
     }
     return (int)total_fragments;
 }
@@ -425,6 +453,20 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
         fprintf(stderr, "queued I-DATA message stream=%u sequence=%u bytes=%u\\n",
                 si.snd_sid, large_sequence(i), (unsigned int)LARGE_SIZE);
+    }
+    {
+        uint8_t progress[SIZE];
+        struct sctp_sndinfo si;
+        make_message(progress, 1, PROGRESS_STREAM, PROGRESS_SEQUENCE, 0);
+        memset(&si, 0, sizeof(si));
+        si.snd_sid = PROGRESS_STREAM;
+        si.snd_ppid = htonl(MAGIC);
+        si.snd_context = 0xabcdef10U;
+        if (usrsctp_sendv(s, progress, sizeof(progress), NULL, 0, &si, sizeof(si),
+                          SCTP_SENDV_SNDINFO, 0) != SIZE) {
+            perror("usrsctp_sendv cross-stream progress");
+            goto out;
+        }
     }
 
     }
