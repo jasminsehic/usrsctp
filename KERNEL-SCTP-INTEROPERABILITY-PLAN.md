@@ -1178,3 +1178,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52619761295](https://github.com/jasminsehic/usrsctp/actions/runs/52619761295) built on both platforms and passed all scenarios preceding AUTH. The AUTH IPv4 client then timed out during `usrsctp_connect()` and the capture showed no client-to-proxy traffic. The AUTH scenario call had passed the proxy port as the client local UDP port and the kernel UDP port as the remote port, instead of local UDP 9902 and remote proxy UDP 9903.
 - Corrected the IPv4/IPv6 AUTH client arguments so the client binds its normal local UDP port and sends to the proxy. The server still targets the proxy, which forwards to the kernel UDP port. Also corrected the proxy failure message to distinguish AUTH observation from PR-SCTP abandonment.
 - AUTH runtime verification is pending; no AUTH pass is claimed.
+
+
+### Commit 140 - enable SCTP-AUTH using its association-value socket option
+
+- Run [52620449797](https://github.com/jasminsehic/usrsctp/actions/runs/52620449797) reached the AUTH scenario on Linux. The client connected, but the native server's AUTH capability check returned false. Review of the Linux SCTP socket-option documentation showed that `SCTP_AUTH_SUPPORTED` takes `struct sctp_assoc_value`, not an `int`; it must be enabled for `SCTP_FUTURE_ASSOC` and queried with `SCTP_CURRENT_ASSOC`. The previous code read the association ID field as a boolean, producing a false negative.
+- Updated both endpoints to explicitly enable AUTH for future associations and to query the negotiated value using the correct structure. The shared key and authenticated RE-CONFIG chunk setup remain unchanged. This corrects the API usage; actual AUTH chunk observation still requires a passing CI run.

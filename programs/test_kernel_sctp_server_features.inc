@@ -579,11 +579,21 @@ static const uint8_t feature_auth_shared_key[] = "kernel-sctp-auth-test-key-v1";
 static int
 feature_configure_auth(int fd)
 {
+    struct sctp_assoc_value auth_supported;
     struct sctp_authkey *key;
     struct sctp_authkeyid active_key;
     struct sctp_authchunk chunk;
     size_t key_length = sizeof(feature_auth_shared_key) - 1U;
     size_t option_length = sizeof(*key) + key_length;
+
+    memset(&auth_supported, 0, sizeof(auth_supported));
+    auth_supported.assoc_id = SCTP_FUTURE_ASSOC;
+    auth_supported.assoc_value = 1;
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_SUPPORTED,
+                   &auth_supported, sizeof(auth_supported)) < 0) {
+        perror("kernel SCTP_AUTH_SUPPORTED");
+        return -1;
+    }
 
     key = (struct sctp_authkey *)calloc(1, option_length);
     if (key == NULL) return -1;
@@ -623,11 +633,13 @@ feature_verify_auth(int fd)
     struct sctp_authchunks *chunks = (struct sctp_authchunks *)storage;
     socklen_t length;
     unsigned int i;
-    int supported = 0;
+    struct sctp_assoc_value supported;
 
+    memset(&supported, 0, sizeof(supported));
+    supported.assoc_id = SCTP_CURRENT_ASSOC;
     length = sizeof(supported);
     if (getsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_SUPPORTED,
-                   &supported, &length) < 0 || supported == 0) {
+                   &supported, &length) < 0 || supported.assoc_value == 0) {
         fprintf(stderr, "kernel did not negotiate SCTP-AUTH support\\n");
         return -1;
     }
