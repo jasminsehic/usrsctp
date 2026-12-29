@@ -516,3 +516,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Source inspection of usrsctp's `SCTP_ADD_STREAMS` implementation shows it rejects an incoming-stream addition that would exceed the association's negotiated `max_inbound_streams`.
 - The client originally set `sinit_max_instreams=4`, leaving no capacity to add an inbound stream. Increased the advertised maximum to 16; the native peer must also explicitly negotiate four initial outbound streams and reserve inbound capacity.
 - This corrects the client-side limit; the native listener's initial stream limits are addressed in the next commit.
+
+
+### Commit 55 - reserve native-peer stream capacity
+
+- Configured the native SCTP listener with four initial outbound streams and a maximum of 16 inbound streams.
+- Together with the client-side limit of 16, this keeps the negotiated initial association at four streams in each direction while leaving capacity for the RFC 6525 request to add one in each direction.
+- The next CI run will determine whether both stacks accept the add-stream request and deliver the stream-change notifications and stream-4 payload.
