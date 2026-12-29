@@ -502,3 +502,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Split notification type/length validation from field validation. The client no longer reads `sctp_stream_change_event` fields before confirming the notification type and complete structure length.
 - This prevents diagnostics on an unexpected or truncated notification from reading uninitialized/out-of-bounds event fields.
+
+
+### Commit 53 - make native stream-change notification parsing length-safe
+
+- Applied the same type-and-length-first validation to the native server's `SCTP_STREAM_CHANGE_EVENT` parser.
+- Unexpected or truncated notifications now fail with safe diagnostics before event-specific fields are read.
