@@ -45,7 +45,8 @@ set_receive_timeout(int fd)
 }
 
 static int
-set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port)
+set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port,
+                        int wildcard)
 {
     struct sctp_udpencaps encapsulation;
 
@@ -59,14 +60,14 @@ set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port)
         address = (struct sockaddr_in *)&encapsulation.sue_address;
         address->sin_len = sizeof(*address);
         address->sin_family = AF_INET;
-        address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address->sin_addr.s_addr = htonl(wildcard ? INADDR_ANY : INADDR_LOOPBACK);
     } else {
         struct sockaddr_in6 *address;
 
         address = (struct sockaddr_in6 *)&encapsulation.sue_address;
         address->sin6_len = sizeof(*address);
         address->sin6_family = AF_INET6;
-        address->sin6_addr = in6addr_loopback;
+        address->sin6_addr = wildcard ? in6addr_any : in6addr_loopback;
     }
 
     return (setsockopt(fd, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
@@ -124,7 +125,7 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         goto out;
     }
 
-    if (set_remote_encapsulation(listener, family, remote_udp_port) < 0) {
+    if (set_remote_encapsulation(listener, family, remote_udp_port, 1) < 0) {
         perror("listener SCTP_REMOTE_UDP_ENCAPS_PORT");
         goto out;
     }
@@ -180,7 +181,7 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         perror("accepted socket receive timeout");
         goto out;
     }
-    if (set_remote_encapsulation(connection, family, remote_udp_port) < 0) {
+    if (set_remote_encapsulation(connection, family, remote_udp_port, 0) < 0) {
         perror("accepted socket SCTP_REMOTE_UDP_ENCAPS_PORT");
         goto out;
     }
