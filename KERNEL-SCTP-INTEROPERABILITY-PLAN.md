@@ -1054,3 +1054,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Follow-up cleanup after commit 123: the reset-event waiter now supplies valid receive-info, length, type, and message-flags storage to `usrsctp_recvv()`, consistent with the other client receive paths. This avoids reintroducing the null-output-argument misuse previously found in the shutdown reader.
 - The plan remains to prove the notification-race fix with both native kernel jobs before treating RFC 6525 reset as complete.
+
+
+### Commit 125 - capture the native receive error on FreeBSD stream reuse
+
+- Run [52610941840](https://github.com/jasminsehic/usrsctp/actions/runs/52610941840) passed all six baseline scenarios, both Linux stream-reset address families, both Linux PR-SCTP policies/address families, and both FreeBSD I-DATA data-transfer address families.
+- Linux completed the full fourteen-scenario matrix, with I-DATA negotiation-only explicitly partial. FreeBSD failed in the IPv4 stream-reset scenario after both endpoints reported the expected reset-completion notifications. The usrsctp client queued the post-reset stream-3 message, but the native FreeBSD server recvmsg returned -1 before receiving it. FreeBSD IPv6 and its PR-SCTP cases were consequently not reached.
+- Added errno reporting at that exact native receive failure so the next run can distinguish timeout, interruption, and socket-state errors. This is diagnostic only; it does not mask or relax the test.
+- The current evidence isolates the remaining reset problem to the post-reset data path on FreeBSD. It is not yet enough to attribute it to FreeBSD or usrsctp. CI verification is pending.

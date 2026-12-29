@@ -754,6 +754,7 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
                     (unsigned int)notification->sn_header.sn_type,
                     (long)length, msg.msg_flags);
         } else {
+            if (length < 0) perror("kernel recvmsg post-reset stream data");
             fprintf(stderr, "kernel post-reset receive incomplete: length=%ld expected=%u flags=0x%x\n",
                     (long)length, (unsigned int)FEATURE_SIZE, msg.msg_flags);
         }
