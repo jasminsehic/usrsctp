@@ -839,3 +839,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52584795842](https://github.com/jasminsehic/usrsctp/actions/runs/52584795842) passed the existing six baseline and two stream-reconfiguration scenarios on Linux, and both endpoint builds succeeded. The first PR-SCTP scenario did not reach the client protocol: the runner omitted the client's local UDP port from the remaining argument list, so the client rejected the invocation and the proxy correctly reported that it saw no SCTP packets.
 - Added the missing local UDP port to both PR-SCTP IPv4/IPv6 scenario invocations and updated the client usage text to include `--pr-sctp-only`.
 - No PR-SCTP protocol assertion was reached in that run. Fresh CI is required.
+
+
+### Commit 95 - correct PR-SCTP reliable successor message type
+
+- Run [52585259546](https://github.com/jasminsehic/usrsctp/actions/runs/52585259546) passed the baseline and stream-reconfiguration scenarios on Linux. The PR-SCTP relay successfully dropped the TTL-limited DATA message and forwarded FORWARD-TSN; the usrsctp client also verified the matching `SCTP_SEND_FAILED_EVENT` with `SCTP_DATA_SENT`.
+- The kernel peer received the reliable successor, but rejected its application header because the client marked it as message type 1 while the server's protocol validator requires type 5. The subsequent association-change notification was the server closing after that validation failure.
+- Corrected the follow-up message type to 5. The proxy and PR-SCTP protocol behavior are now demonstrated on Linux; a fresh run must verify the complete client/server exchange and IPv6/FreeBSD cases.
