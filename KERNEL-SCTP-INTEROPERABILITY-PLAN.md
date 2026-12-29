@@ -872,3 +872,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Updated the phase 3 and deterministic-relay task register to reflect the completed TTL/RTX scenarios, packet-drop rule, FORWARD-TSN observations, endpoint assertions, and relay cleanup. Removed a duplicated scheduler task.
 - Remaining scope includes broader SCTP reliable retransmission, stream-reset semantics, alternate schedulers, AUTH, multihoming/ADD-IP/path failover, and one-to-many sockets. No claim is made that the overall plan is complete.
 - This commit is a diagnostics/documentation correction; CI verification is pending.
+
+
+### Commit 99 - add RFC 6525 incoming/outgoing stream reset coverage
+
+- Extended the existing stream-reconfiguration scenarios rather than adding another executable or workflow.
+- The native kernel server resets its outgoing SSN for stream 4 and validates the corresponding reset-completion notification. The usrsctp client validates the incoming-SSN reset event, then resets its own outgoing SSN and validates the outgoing-SSN event.
+- Both endpoints then exchange a new ordered message on the reset stream and require SCTP SSN zero, the expected stream ID, PPID, receive context, sequence, and payload. This distinguishes stream SSN reset from association shutdown or stream addition.
+- The existing IPv4/IPv6 stream-reconfiguration scenarios now fail unless both endpoints verify reset notifications and successful stream reuse.
+- Fixed the remaining PR-SCTP diagnostics so send-failed notifications identify TTL versus RTX correctly; no TTL-only label remains in the generic failure path.
+- CI verification is pending. The previous FreeBSD IPv6 I-DATA run was intermittent: the client logged its first kernel echo acknowledgement, but the server did not log receiving it before timeout. A rerun is in progress and will be assessed separately.

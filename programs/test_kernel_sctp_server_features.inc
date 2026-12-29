@@ -541,6 +541,159 @@ feature_receive_pr_sctp(int fd)
     return (0);
 }
 
+
+static int
+feature_wait_for_stream_reset_event(int fd, uint16_t expected_flags,
+                                    uint16_t stream)
+{
+    uint8_t data[512];
+    size_t list_offset = offsetof(struct sctp_stream_reset_event,
+                                  strreset_stream_list);
+
+    for (;;) {
+        struct sctp_stream_reset_event *reset;
+        ssize_t length;
+        size_t count, i;
+        int found = 0;
+
+        length = recv(fd, data, sizeof(data), 0);
+        if (length < 0) {
+            perror("kernel recv stream-reset notification");
+            return -1;
+        }
+        if ((size_t)length < list_offset) {
+            fprintf(stderr, "truncated kernel stream-reset notification\n");
+            return -1;
+        }
+        reset = (struct sctp_stream_reset_event *)data;
+        if (reset->strreset_type != SCTP_STREAM_RESET_EVENT ||
+            (reset->strreset_flags & (SCTP_STREAM_RESET_DENIED |
+                                      SCTP_STREAM_RESET_FAILED |
+                                      SCTP_STREAM_CHANGED_DENIED)) != 0 ||
+            (reset->strreset_flags & expected_flags) == 0) {
+            fprintf(stderr, "unexpected kernel stream-reset notification (type=%u flags=0x%x)\n",
+                    reset->strreset_type, reset->strreset_flags);
+            return -1;
+        }
+        count = ((size_t)length - list_offset) / sizeof(uint16_t);
+        for (i = 0; i < count; i++) {
+            if (reset->strreset_stream_list[i] == stream) found = 1;
+        }
+        if (!found) {
+            fprintf(stderr, "kernel stream-reset notification omitted stream %u\n",
+                    (unsigned int)stream);
+            return -1;
+        }
+        fprintf(stderr, "verified kernel stream-reset notification flags=0x%x stream=%u\n",
+                reset->strreset_flags, (unsigned int)stream);
+        return 0;
+    }
+}
+
+static int
+feature_reset_streams(int fd)
+{
+    uint8_t reset_storage[offsetof(struct sctp_reset_streams, srs_stream_list) +
+                          sizeof(uint16_t)];
+    struct sctp_reset_streams *reset =
+        (struct sctp_reset_streams *)reset_storage;
+    uint8_t data[FEATURE_SIZE];
+    char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+    struct iovec iov;
+    struct msghdr msg;
+    struct cmsghdr *cm;
+    struct sctp_rcvinfo *ri = NULL;
+    uint32_t magic;
+    uint16_t value;
+    ssize_t length;
+
+    memset(reset_storage, 0, sizeof(reset_storage));
+    reset->srs_assoc_id = 0;
+    reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
+    reset->srs_number_streams = 1;
+    reset->srs_stream_list[0] = ADDED_STREAM;
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_RESET_STREAMS,
+                   reset, sizeof(reset_storage)) < 0) {
+        perror("kernel SCTP_RESET_STREAMS outgoing");
+        return -1;
+    }
+    if (feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_OUTGOING_SSN,
+                                            ADDED_STREAM) < 0 ||
+        feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_INCOMING_SSN,
+                                            ADDED_STREAM) < 0) {
+        return -1;
+    }
+
+    memset(&msg, 0, sizeof(msg));
+    memset(control, 0, sizeof(control));
+    iov.iov_base = data;
+    iov.iov_len = sizeof(data);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+    length = recvmsg(fd, &msg, 0);
+    if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) ||
+        (msg.msg_flags & MSG_NOTIFICATION)) {
+        fprintf(stderr, "kernel did not receive complete post-reset stream message\n");
+        return -1;
+    }
+    for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
+        if (cm->cmsg_level == IPPROTO_SCTP && cm->cmsg_type == SCTP_RCVINFO &&
+            cm->cmsg_len >= CMSG_LEN(sizeof(struct sctp_rcvinfo))) {
+            ri = (struct sctp_rcvinfo *)CMSG_DATA(cm);
+            break;
+        }
+    }
+    memcpy(&magic, data, 4);
+    memcpy(&value, data + 6, 2);
+    if (ri == NULL || ri->rcv_sid != ADDED_STREAM || ri->rcv_ssn != 0 ||
+        ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+        ri->rcv_context != SERVER_CONTEXT ||
+        ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
+        ntohs(value) != ADDED_STREAM ||
+        memcmp(data + 12, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "kernel post-reset stream message/SSN validation failed\n");
+        return -1;
+    }
+    memcpy(&value, data + 8, 2);
+    if (ntohs(value) != 701) {
+        fprintf(stderr, "kernel post-reset stream sequence mismatch\n");
+        return -1;
+    }
+    data[5] = 2;
+    {
+        char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+        struct iovec siov;
+        struct msghdr smsg;
+        struct cmsghdr *scm;
+        struct sctp_sndinfo *snd;
+
+        memset(&smsg, 0, sizeof(smsg));
+        memset(send_control, 0, sizeof(send_control));
+        siov.iov_base = data;
+        siov.iov_len = sizeof(data);
+        smsg.msg_iov = &siov;
+        smsg.msg_iovlen = 1;
+        smsg.msg_control = send_control;
+        smsg.msg_controllen = sizeof(send_control);
+        scm = CMSG_FIRSTHDR(&smsg);
+        scm->cmsg_level = IPPROTO_SCTP;
+        scm->cmsg_type = SCTP_SNDINFO;
+        scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+        snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+        memset(snd, 0, sizeof(*snd));
+        snd->snd_sid = ADDED_STREAM;
+        snd->snd_ppid = htonl(FEATURE_MAGIC);
+        if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
+            perror("kernel sendmsg post-reset stream response");
+            return -1;
+        }
+    }
+    puts("PASS kernel stream reset: incoming and outgoing SSNs reset and stream reused");
+    return 0;
+}
+
 static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_pr_sctp)
 {
@@ -597,6 +750,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         memset(&event, 0, sizeof(event));
         event.se_assoc_id = SCTP_FUTURE_ASSOC; event.se_type = SCTP_STREAM_CHANGE_EVENT; event.se_on = 1;
         if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) { perror("SCTP_EVENT stream change"); goto out; }
+        event.se_type = SCTP_STREAM_RESET_EVENT;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) { perror("SCTP_EVENT stream reset"); goto out; }
         reset.assoc_id = SCTP_FUTURE_ASSOC;
         reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ | SCTP_ENABLE_CHANGE_ASSOC_REQ;
         if (setsockopt(listener, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET, &reset, sizeof(reset)) < 0) { perror("SCTP_ENABLE_STREAM_RESET"); goto out; }
@@ -875,6 +1030,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
     }
     if (test_reconfig && feature_wait_for_added_stream(conn) < 0) goto out;
+    if (test_reconfig && feature_reset_streams(conn) < 0) goto out;
     if (test_pr_sctp && feature_receive_pr_sctp(conn) < 0) goto out;
     for (;;) {
         char discard[128];

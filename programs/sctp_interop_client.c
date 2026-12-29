@@ -339,6 +339,131 @@ wait_for_added_stream(struct socket *s, uint16_t initial_in, uint16_t initial_ou
     return 0;
 }
 
+
+static int
+wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
+                            uint16_t stream)
+{
+    uint8_t data[512];
+
+    for (;;) {
+        struct sctp_rcvinfo ri;
+        socklen_t info_length = sizeof(ri);
+        unsigned int info_type = SCTP_RECVV_RCVINFO;
+        int message_flags = 0;
+        ssize_t length;
+        union sctp_notification *notification;
+        struct sctp_stream_reset_event *reset;
+        size_t list_offset = offsetof(struct sctp_stream_reset_event,
+                                      strreset_stream_list);
+        size_t count, i;
+        int found = 0;
+
+        memset(&ri, 0, sizeof(ri));
+        length = usrsctp_recvv(s, data, sizeof(data), NULL, NULL, &ri,
+                               &info_length, &info_type, &message_flags);
+        if (length < 0) {
+            perror("usrsctp_recvv stream reset notification");
+            return -1;
+        }
+        if (!(message_flags & MSG_NOTIFICATION) ||
+            (size_t)length < list_offset) {
+            fprintf(stderr, "expected SCTP stream-reset notification\n");
+            return -1;
+        }
+        notification = (union sctp_notification *)data;
+        if (notification->sn_header.sn_type != SCTP_STREAM_RESET_EVENT) {
+            fprintf(stderr, "unexpected notification while waiting for stream reset: type=%u\n",
+                    (unsigned int)notification->sn_header.sn_type);
+            return -1;
+        }
+        reset = &notification->sn_strreset_event;
+        if ((reset->strreset_flags & (SCTP_STREAM_RESET_DENIED |
+                                      SCTP_STREAM_RESET_FAILED |
+                                      SCTP_STREAM_CHANGED_DENIED)) != 0 ||
+            (reset->strreset_flags & expected_flags) == 0) {
+            fprintf(stderr, "stream reset failed or wrong direction: flags=0x%x expected=0x%x\n",
+                    reset->strreset_flags, expected_flags);
+            return -1;
+        }
+        count = ((size_t)length - list_offset) / sizeof(uint16_t);
+        for (i = 0; i < count; i++) {
+            if (reset->strreset_stream_list[i] == stream) found = 1;
+        }
+        if (!found) {
+            fprintf(stderr, "stream-reset notification omitted stream %u\n",
+                    (unsigned int)stream);
+            return -1;
+        }
+        fprintf(stderr, "verified stream-reset notification flags=0x%x stream=%u\n",
+                reset->strreset_flags, (unsigned int)stream);
+        return 0;
+    }
+}
+
+static int
+test_stream_reset(struct socket *s)
+{
+    uint8_t reset_storage[offsetof(struct sctp_reset_streams, srs_stream_list) +
+                          sizeof(uint16_t)];
+    struct sctp_reset_streams *reset =
+        (struct sctp_reset_streams *)reset_storage;
+    struct sctp_sndinfo si;
+    struct sctp_rcvinfo ri;
+    uint8_t message[SIZE];
+    int association_up = 1;
+    int interleaving_supported = 1;
+    int length;
+    uint32_t magic;
+    uint16_t value;
+
+    if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_INCOMING_SSN,
+                                    ADDED_STREAM) < 0) {
+        return -1;
+    }
+    memset(reset_storage, 0, sizeof(reset_storage));
+    reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
+    reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
+    reset->srs_number_streams = 1;
+    reset->srs_stream_list[0] = ADDED_STREAM;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_RESET_STREAMS,
+                           reset, sizeof(reset_storage)) < 0) {
+        perror("SCTP_RESET_STREAMS outgoing");
+        return -1;
+    }
+    if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_OUTGOING_SSN,
+                                    ADDED_STREAM) < 0) {
+        return -1;
+    }
+
+    make_message(message, 1, ADDED_STREAM, 701, 0);
+    memset(&si, 0, sizeof(si));
+    si.snd_sid = ADDED_STREAM;
+    si.snd_ppid = htonl(MAGIC);
+    si.snd_context = CLIENT_CONTEXT;
+    if (usrsctp_sendv(s, message, sizeof(message), NULL, 0, &si, sizeof(si),
+                      SCTP_SENDV_SNDINFO, 0) != SIZE) {
+        perror("usrsctp_sendv post-reset stream message");
+        return -1;
+    }
+    length = read_data_message(s, message, sizeof(message), &ri,
+                               &association_up, &interleaving_supported);
+    if (length != SIZE) return -1;
+    memcpy(&magic, message, 4);
+    memcpy(&value, message + 6, 2);
+    if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
+        ntohs(value) != ADDED_STREAM || ri.rcv_sid != ADDED_STREAM ||
+        ri.rcv_ssn != 0 || ri.rcv_ppid != htonl(MAGIC) ||
+        ri.rcv_context != CLIENT_CONTEXT ||
+        memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "post-reset stream message or SSN validation failed (sid=%u ssn=%u)\n",
+                ri.rcv_sid, ri.rcv_ssn);
+        return -1;
+    }
+    puts("PASS stream reset: incoming and outgoing SSNs reset and stream reused");
+    return 0;
+}
+
 static int
 test_added_stream(struct socket *s)
 {
@@ -621,6 +746,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     if (test_reconfig) {
         event.se_type = SCTP_STREAM_CHANGE_EVENT;
         if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) { perror("SCTP_EVENT stream change"); goto out; }
+        event.se_type = SCTP_STREAM_RESET_EVENT;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) { perror("SCTP_EVENT stream reset"); goto out; }
         {
             struct sctp_assoc_value reset;
             reset.assoc_id = SCTP_FUTURE_ASSOC;
@@ -843,11 +970,11 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                         failed->ssfe_info.snd_context != FEATURE_PR_CONTEXT ||
                         (failed->ssfe_flags & SCTP_DATA_SENT) == 0 ||
                         memcmp(failed->ssfe_data, abandoned, sizeof(abandoned)) != 0) {
-                        fprintf(stderr, "PR-SCTP send-failed notification did not match the abandoned TTL message\n");
+                        fprintf(stderr, "PR-SCTP send-failed notification did not match the abandoned message\n");
                         goto out;
                     }
                     send_failed_seen = 1;
-                    fprintf(stderr, "verified SCTP_SEND_FAILED_EVENT for sent TTL message\n");
+                    fprintf(stderr, "verified SCTP_SEND_FAILED_EVENT for sent %s message\n");
                 } else if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
                            (size_t)length >= sizeof(struct sctp_assoc_change) &&
                            notification->sn_assoc_change.sac_state == SCTP_COMM_UP) {
@@ -893,6 +1020,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
     if (test_reconfig && test_added_stream(s) < 0) goto out;
+    if (test_reconfig && test_stream_reset(s) < 0) goto out;
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("usrsctp_shutdown");
         goto out;

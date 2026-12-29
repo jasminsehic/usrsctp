@@ -376,6 +376,8 @@ run_scenario()
             elif [ "$feature_mode" = "reconfig" ]; then
                 grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
+                grep -q "PASS stream reset:" "$client_log" || { echo "$description: client did not verify incoming/outgoing stream reset." >&2; return 1; }
+                grep -q "PASS kernel stream reset:" "$server_log" || { echo "$description: kernel peer did not verify incoming/outgoing stream reset." >&2; return 1; }
             else
                 case "$description" in
                     *"RTX"*) grep -q "PASS PR-SCTP RTX:" "$client_log" || { echo "$description: client did not verify PR-SCTP RTX abandonment and successor." >&2; return 1; } ;;
