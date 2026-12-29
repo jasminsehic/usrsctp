@@ -907,3 +907,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Linux CI caught that the new native server reset helpers use `offsetof` but the server translation unit did not include `<stddef.h>`. The strict `-Werror` build rejected the implicit declaration and dependent expressions.
 - Added the required standard header. No runtime test ran in the Linux job for this commit; the FreeBSD build result is also being checked.
+
+
+### Commit 104 - target the current association in native stream reset requests
+
+- Cross-checked the native Linux and FreeBSD SCTP UAPI definitions: both define `SCTP_CURRENT_ASSOC` as 1 and `SCTP_FUTURE_ASSOC` as 0. The one-to-one server must target the current association, not the future-association selector.
+- Changed the native server's `SCTP_RESET_STREAMS` request to use `SCTP_CURRENT_ASSOC`. This corrects the reset request before interpreting the in-flight run as a runtime result.

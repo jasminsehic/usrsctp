@@ -608,7 +608,7 @@ feature_reset_streams(int fd)
     ssize_t length;
 
     memset(reset_storage, 0, sizeof(reset_storage));
-    reset->srs_assoc_id = 0;
+    reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
     reset->srs_number_streams = 1;
     reset->srs_stream_list[0] = FEATURE_ADDED_STREAM;
