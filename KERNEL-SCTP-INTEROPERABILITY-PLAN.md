@@ -997,3 +997,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Extended the existing test-control UDP socket to RFC 6525 scenarios. After the kernel consumes both reset notifications, it sends a fixed-format readiness datagram to the client. The client waits for this signal before sending the post-reset SCTP message.
 - The readiness datagram is test synchronization only; the message under test remains SCTP on the reset stream. The client control socket is bound to a deterministic loopback port derived from its configured UDP encapsulation port, and both endpoints close it through their common cleanup paths.
 - I-DATA data transfer is now verified on FreeBSD IPv4 and IPv6 in two consecutive runs. Linux I-DATA remains negotiation-only. CI verification of the reset readiness handshake is pending.
+
+
+### Commit 117 - include the client socket timeout definition
+
+- Added the explicit `<sys/time.h>` include for the client-side `struct timeval` used to bound the reset-readiness control receive.
+- The reset readiness handshake and SCTP test messages are unchanged. CI verification is pending.
