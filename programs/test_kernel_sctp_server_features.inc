@@ -570,7 +570,7 @@ feature_wait_for_stream_reset_event(int fd, uint16_t expected_flags,
 }
 
 static int
-feature_reset_streams(int fd)
+feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
 {
     uint8_t reset_storage[offsetof(struct sctp_reset_streams, srs_stream_list) +
                           sizeof(uint16_t)];
@@ -644,6 +644,52 @@ feature_reset_streams(int fd)
     if (feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_INCOMING_SSN,
                                             FEATURE_ADDED_STREAM) < 0) {
         return -1;
+    }
+    {
+        uint8_t ready[FEATURE_SIZE];
+        struct sockaddr_storage destination;
+        socklen_t destination_length;
+        uint32_t magic = htonl(FEATURE_MAGIC);
+        uint16_t stream = htons(FEATURE_ADDED_STREAM);
+        uint16_t sequence = htons(703);
+        uint16_t flags = 0;
+        ssize_t sent;
+
+        memset(ready, 0, sizeof(ready));
+        memcpy(ready, &magic, 4);
+        ready[4] = 1;
+        ready[5] = 8;
+        memcpy(ready + 6, &stream, 2);
+        memcpy(ready + 8, &sequence, 2);
+        memcpy(ready + 10, &flags, 2);
+        memcpy(ready + 12, "SCTPTEST", 8);
+        memset(&destination, 0, sizeof(destination));
+        if (family == AF_INET) {
+            struct sockaddr_in *address = (struct sockaddr_in *)&destination;
+#if defined(__FreeBSD__)
+            address->sin_len = sizeof(*address);
+#endif
+            address->sin_family = AF_INET;
+            address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            address->sin_port = htons((uint16_t)(remote_udp + 1000U));
+            destination_length = sizeof(*address);
+        } else {
+            struct sockaddr_in6 *address = (struct sockaddr_in6 *)&destination;
+#if defined(__FreeBSD__)
+            address->sin6_len = sizeof(*address);
+#endif
+            address->sin6_family = AF_INET6;
+            address->sin6_addr = in6addr_loopback;
+            address->sin6_port = htons((uint16_t)(remote_udp + 1000U));
+            destination_length = sizeof(*address);
+        }
+        sent = sendto(control_fd, ready, sizeof(ready), 0,
+                      (struct sockaddr *)&destination, destination_length);
+        if (sent != FEATURE_SIZE) {
+            perror("kernel sendto stream-reset readiness");
+            return -1;
+        }
+        fprintf(stderr, "sent test-control readiness after both stream-reset notifications\\n");
     }
 
     memset(&msg, 0, sizeof(msg));
@@ -739,7 +785,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
 
     listener = socket(family, SOCK_STREAM, IPPROTO_SCTP);
     if (listener < 0) { perror("feature socket"); goto out; }
-    if (test_idata_data) {
+    if (test_idata_data || test_reconfig) {
         if (port > UINT16_MAX - 1000U) {
             fprintf(stderr, "I-DATA test-control port overflow\n");
             goto out;
@@ -1107,7 +1153,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
     }
     if (test_reconfig && feature_wait_for_added_stream(conn) < 0) goto out;
-    if (test_reconfig && feature_reset_streams(conn) < 0) goto out;
+    if (test_reconfig && feature_reset_streams(conn, control_fd, family, remote_udp) < 0) goto out;
     if (test_pr_sctp && feature_receive_pr_sctp(conn) < 0) goto out;
     for (;;) {
         char discard[128];

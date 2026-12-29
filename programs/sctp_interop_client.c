@@ -398,7 +398,7 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
 }
 
 static int
-test_stream_reset(struct socket *s)
+test_stream_reset(struct socket *s, int control_fd)
 {
     uint8_t reset_storage[offsetof(struct sctp_reset_streams, srs_stream_list) +
                           sizeof(uint16_t)];
@@ -449,6 +449,29 @@ test_stream_reset(struct socket *s)
     if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_OUTGOING_SSN,
                                     ADDED_STREAM) < 0) {
         return -1;
+    }
+    {
+        uint8_t ready[SIZE];
+        uint32_t ready_magic;
+        uint16_t ready_stream, ready_sequence, ready_flags;
+        ssize_t ready_length = recv(control_fd, ready, sizeof(ready), 0);
+
+        if (ready_length != SIZE) {
+            if (ready_length < 0) perror("recv stream-reset readiness");
+            else fprintf(stderr, "stream-reset readiness has wrong length\\n");
+            return -1;
+        }
+        memcpy(&ready_magic, ready, 4);
+        memcpy(&ready_stream, ready + 6, 2);
+        memcpy(&ready_sequence, ready + 8, 2);
+        memcpy(&ready_flags, ready + 10, 2);
+        if (ntohl(ready_magic) != MAGIC || ready[4] != 1 || ready[5] != 8 ||
+            ntohs(ready_stream) != ADDED_STREAM || ntohs(ready_sequence) != 703 ||
+            ntohs(ready_flags) != 0 || memcmp(ready + HEADER, "SCTPTEST", 8) != 0) {
+            fprintf(stderr, "invalid stream-reset readiness message\\n");
+            return -1;
+        }
+        fprintf(stderr, "received kernel readiness after both reset notifications\\n");
     }
 
     make_message(message, 1, ADDED_STREAM, 701, 0);
@@ -681,24 +704,57 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         if (inet_pton(AF_INET, ip, &a->sin_addr) != 1) return 2;
         peerlen = sizeof(*a);
     }
+    usrsctp_init(local_udp, NULL, debug_printf_stack);
     control_peer = peer;
-    if (test_idata && !skip_idata) {
-        if (port > UINT16_MAX - 1000U) {
-            fprintf(stderr, "I-DATA test-control port overflow\n");
+    if ((test_idata && !skip_idata) || test_reconfig) {
+        struct timeval control_timeout = { 15, 0 };
+        if (port > UINT16_MAX - 1000U || local_udp > UINT16_MAX - 1000U) {
+            fprintf(stderr, "SCTP test-control port overflow\\n");
             goto out;
         }
         if (peer.ss_family == AF_INET) {
+            struct sockaddr_in local_control;
+            memset(&local_control, 0, sizeof(local_control));
+#if defined(__FreeBSD__)
+            local_control.sin_len = sizeof(local_control);
+#endif
+            local_control.sin_family = AF_INET;
+            local_control.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            local_control.sin_port = htons((uint16_t)(local_udp + 1000U));
             ((struct sockaddr_in *)&control_peer)->sin_port = htons((uint16_t)(port + 1000U));
+            control_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+            if (control_fd < 0 || bind(control_fd, (struct sockaddr *)&local_control,
+                                       sizeof(local_control)) < 0) {
+                perror("SCTP test-control IPv4 socket/bind");
+                if (control_fd >= 0) close(control_fd);
+                control_fd = -1;
+                goto out;
+            }
         } else {
+            struct sockaddr_in6 local_control;
+            memset(&local_control, 0, sizeof(local_control));
+#if defined(__FreeBSD__)
+            local_control.sin6_len = sizeof(local_control);
+#endif
+            local_control.sin6_family = AF_INET6;
+            local_control.sin6_addr = in6addr_loopback;
+            local_control.sin6_port = htons((uint16_t)(local_udp + 1000U));
             ((struct sockaddr_in6 *)&control_peer)->sin6_port = htons((uint16_t)(port + 1000U));
+            control_fd = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+            if (control_fd < 0 || bind(control_fd, (struct sockaddr *)&local_control,
+                                       sizeof(local_control)) < 0) {
+                perror("SCTP test-control IPv6 socket/bind");
+                if (control_fd >= 0) close(control_fd);
+                control_fd = -1;
+                goto out;
+            }
         }
-        control_fd = socket(peer.ss_family, SOCK_DGRAM, IPPROTO_UDP);
-        if (control_fd < 0) {
-            perror("I-DATA test-control UDP socket");
+        if (setsockopt(control_fd, SOL_SOCKET, SO_RCVTIMEO,
+                       &control_timeout, sizeof(control_timeout)) < 0) {
+            perror("SCTP test-control receive timeout");
             goto out;
         }
     }
-    usrsctp_init(local_udp, NULL, debug_printf_stack);
     usrsctp_sysctl_set_sctp_blackhole(2);
     usrsctp_sysctl_set_sctp_no_csum_on_loopback(0);
     s = usrsctp_socket(peer.ss_family, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
@@ -1059,7 +1115,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
     if (test_reconfig && test_added_stream(s) < 0) goto out;
-    if (test_reconfig && test_stream_reset(s) < 0) goto out;
+    if (test_reconfig && test_stream_reset(s, control_fd) < 0) goto out;
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("usrsctp_shutdown");
         goto out;

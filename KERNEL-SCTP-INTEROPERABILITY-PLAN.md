@@ -989,3 +989,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - After the client resets its own outgoing stream, it sends the first usrsctp-to-kernel message with SSN 0. The kernel validates that value, then echoes it. The echo is the kernel's second post-reset message on that stream and must therefore carry SSN 1, not SSN 0.
 - Corrected the client-side echo assertion to expect SSN 1. The earlier assertion incorrectly expected the server's second post-reset message to reuse SSN 0.
 - This is a test expectation correction; CI verification is pending.
+
+
+### Commit 116 - synchronize FreeBSD IPv6 stream-reset sends with the peer
+
+- Run [52599618906](https://github.com/jasminsehic/usrsctp/actions/runs/52599618906) passed Linux's full fourteen-scenario matrix. FreeBSD passed baseline, I-DATA IPv4/IPv6, and stream-reset IPv4, but its IPv6 stream-reset association still did not transmit the first client message after both reset-completion notifications.
+- Extended the existing test-control UDP socket to RFC 6525 scenarios. After the kernel consumes both reset notifications, it sends a fixed-format readiness datagram to the client. The client waits for this signal before sending the post-reset SCTP message.
+- The readiness datagram is test synchronization only; the message under test remains SCTP on the reset stream. The client control socket is bound to a deterministic loopback port derived from its configured UDP encapsulation port, and both endpoints close it through their common cleanup paths.
+- I-DATA data transfer is now verified on FreeBSD IPv4 and IPv6 in two consecutive runs. Linux I-DATA remains negotiation-only. CI verification of the reset readiness handshake is pending.
