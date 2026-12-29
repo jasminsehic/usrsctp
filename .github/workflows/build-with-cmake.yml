@@ -340,7 +340,7 @@ jobs:
         sctp_inet6: [ON, OFF]
         sctp_inet: [ON, OFF]
 
-    name: ${{ matrix.platform }} - ${{ matrix.cmake_build_type }} - debug=${{ matrix.sctp_debug }} - invariants=${{ matrix.sctp_invariants }} - IPv4=${{ matrix.sctp_inet }} - IPv6=${{ matrix.sctp_inet6 }}
+    name: ${{ matrix.platform == 'macos-latest' && 'macOS' || matrix.platform }} - ${{ matrix.cmake_build_type }} - debug=${{ matrix.sctp_debug }} - invariants=${{ matrix.sctp_invariants }} - IPv4=${{ matrix.sctp_inet }} - IPv6=${{ matrix.sctp_inet6 }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 90
 
