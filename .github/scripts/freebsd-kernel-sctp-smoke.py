@@ -152,6 +152,151 @@ def loopback_exchange(family, socktype, address, label):
         server.close()
 
 
+
+def check_udp_encapsulation():
+    """Verify native kernel SCTP exchanges data using RFC 6951 UDP encapsulation."""
+    import tempfile
+
+    udp_port = 9899
+    compiler = shutil.which("cc") or shutil.which("clang")
+    tcpdump = shutil.which("tcpdump")
+    if not compiler or not tcpdump:
+        raise RuntimeError("C compiler and tcpdump are required for the UDP encapsulation check.")
+
+    result = run(["sysctl", "net.inet.sctp.udp_tunneling_port={}".format(udp_port)])
+    print(result.stdout.strip())
+
+    source = r"""
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/sctp.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int
+set_encapsulation(int fd)
+{
+    struct sctp_udpencaps encapsulation;
+
+    memset(&encapsulation, 0, sizeof(encapsulation));
+    encapsulation.sue_address.ss_family = AF_INET;
+    ((struct sockaddr_in *)&encapsulation.sue_address)->sin_addr.s_addr =
+        htonl(INADDR_LOOPBACK);
+    encapsulation.sue_port = htons(9899);
+    return (setsockopt(fd, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
+                       &encapsulation, sizeof(encapsulation)));
+}
+
+static int
+set_timeout(int fd)
+{
+    struct timeval timeout;
+
+    timeout.tv_sec = 10;
+    timeout.tv_usec = 0;
+    return (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)));
+}
+
+int
+main(void)
+{
+    int listener = -1, client = -1, accepted = -1;
+    struct sockaddr_in address;
+    socklen_t address_length = sizeof(address);
+    char buffer[128];
+    const char request[] = "kernel-udp-encap-request";
+    const char response[] = "kernel-udp-encap-response";
+    int result = 1;
+
+    listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
+    if (listener < 0 || set_timeout(listener) < 0 ||
+        set_encapsulation(listener) < 0) {
+        perror("create/configure SCTP listener");
+        goto out;
+    }
+
+    memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = 0;
+    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0 ||
+        listen(listener, 1) < 0 ||
+        getsockname(listener, (struct sockaddr *)&address, &address_length) < 0) {
+        perror("bind/listen SCTP listener");
+        goto out;
+    }
+
+    client = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
+    if (client < 0 || set_timeout(client) < 0 || set_encapsulation(client) < 0) {
+        perror("create/configure SCTP client");
+        goto out;
+    }
+    if (connect(client, (struct sockaddr *)&address, sizeof(address)) < 0) {
+        perror("connect over UDP-encapsulated SCTP");
+        goto out;
+    }
+
+    accepted = accept(listener, NULL, NULL);
+    if (accepted < 0 || set_timeout(accepted) < 0) {
+        perror("accept SCTP association");
+        goto out;
+    }
+
+    if (send(client, request, sizeof(request) - 1, 0) != sizeof(request) - 1 ||
+        recv(accepted, buffer, sizeof(buffer), 0) != sizeof(request) - 1 ||
+        memcmp(buffer, request, sizeof(request) - 1) != 0) {
+        perror("client-to-server SCTP data exchange");
+        goto out;
+    }
+    if (send(accepted, response, sizeof(response) - 1, 0) != sizeof(response) - 1 ||
+        recv(client, buffer, sizeof(buffer), 0) != sizeof(response) - 1 ||
+        memcmp(buffer, response, sizeof(response) - 1) != 0) {
+        perror("server-to-client SCTP data exchange");
+        goto out;
+    }
+
+    puts("Native kernel SCTP bidirectional exchange over UDP encapsulation passed.");
+    result = 0;
+out:
+    if (accepted >= 0) close(accepted);
+    if (client >= 0) close(client);
+    if (listener >= 0) close(listener);
+    return (result);
+}
+"""
+
+    with tempfile.TemporaryDirectory(prefix="sctp-udp-encap-") as directory:
+        source_path = directory + "/udp_encap_check.c"
+        binary_path = directory + "/udp_encap_check"
+        with open(source_path, "w", encoding="utf-8") as source_file:
+            source_file.write(source)
+
+        run([compiler, source_path, "-o", binary_path])
+        print("+ {} -ni lo0 -c 1 'udp port {}'".format(tcpdump, udp_port), flush=True)
+        capture = subprocess.Popen(
+            [tcpdump, "-nn", "-i", "lo0", "-c", "1",
+             "udp", "port", str(udp_port)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            subprocess.run([binary_path], check=True, text=True, timeout=20)
+            output, _ = capture.communicate(timeout=10)
+            print(output, flush=True)
+            if capture.returncode != 0 or "UDP" not in output:
+                raise RuntimeError("No UDP-encapsulated SCTP packet was captured on lo0.")
+        finally:
+            if capture.poll() is None:
+                capture.terminate()
+                capture.wait(timeout=5)
+
+    print("FreeBSD kernel SCTP UDP encapsulation check passed.", flush=True)
+
 def main():
     if not sys.platform.startswith("freebsd"):
         raise RuntimeError("This test must run inside the FreeBSD VM.")
@@ -159,6 +304,7 @@ def main():
     load_sctp()
     check_kernel_sysctls()
     check_sctp_headers()
+    check_udp_encapsulation()
 
     tests = (
         (socket.AF_INET, socket.SOCK_STREAM, ("127.0.0.1", 0),
