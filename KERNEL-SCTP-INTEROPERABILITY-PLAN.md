@@ -34,8 +34,8 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 ### New client and server protocol
 
-- [ ] Define and implement the versioned test-control messages and common validation helpers.
-- [x] Add `sctp_interop_client` source (CMake registration and kernel-server integration remain outstanding).
+- [x] Define and implement the fixed-width versioned test-control message format and common validation checks.
+- [x] Add `sctp_interop_client` source and register it in the existing build.
 - [x] Extend the native server to handle feature-test modes and report explicit pass/fail outcomes.
 - [x] Keep the six baseline runner scenarios unchanged; CI verification is pending.
 
@@ -183,3 +183,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The corrected client now compiles and links on Linux. The runner then failed while compiling the native server because its feature handler's `remote_udp` parameter is only consumed by the FreeBSD-specific encapsulation setup.
 - Explicitly mark the parameter as intentionally unused on Linux while retaining its use on FreeBSD.
 - The FreeBSD job from the same run is still being inspected separately; the next CI run will validate this warning fix on both compilers.
+
+
+### Commit 13 - validate association notification and stream metadata
+
+- The first runtime attempt on both kernels reached the new feature scenario. The kernel server received the six messages and echoed them, but the client treated the association-up notification as an application message and aborted before reading the replies.
+- The client now subscribes to and validates the SCTP association-change notification, including COMM_UP and the negotiated stream counts, before accepting data.
+- Expanded the exchange to eight ordered messages (two on each of four streams) and four unordered messages. Both endpoints validate per-stream ordered sequence, stream ID, PPID, context, unordered flag, message boundary, payload, and duplicate/missing sequence detection.
+- The kernel server echoes the received PPID and context rather than synthesizing metadata.
+- This completes the first meaningful multistream/message-semantics slice, subject to fresh Linux and FreeBSD runtime verification. Fragmentation, I-DATA, PR-SCTP and the remaining phases are still outstanding.

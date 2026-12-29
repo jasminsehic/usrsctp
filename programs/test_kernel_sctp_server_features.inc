@@ -1,4 +1,6 @@
-#define FEATURE_COUNT 6
+#define FEATURE_ORDERED_COUNT 8
+#define FEATURE_UNORDERED_COUNT 4
+#define FEATURE_COUNT (FEATURE_ORDERED_COUNT + FEATURE_UNORDERED_COUNT)
 #define FEATURE_MAGIC 0x53544350U
 #define FEATURE_SIZE 20
 
@@ -7,6 +9,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
+    unsigned int next_ordered[4] = {0, 0, 0, 0};
 
     (void)remote_udp;
 
@@ -102,13 +105,32 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
         memcpy(&v, data + 6, 2); sid = ntohs(v);
         memcpy(&v, data + 8, 2); seq = ntohs(v);
         memcpy(&v, data + 10, 2); flags = ntohs(v);
-        if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-            seq >= FEATURE_COUNT || sid != seq % 4 ||
-            flags != (seq >= 4 ? 1 : 0) || ri->rcv_sid != sid ||
-            (((ri->rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
-            memcmp(data + 12, "SCTPTEST", 8) != 0) {
-            fprintf(stderr, "kernel receive metadata or payload mismatch\n");
-            goto out;
+        {
+            uint16_t expected_sid;
+            uint16_t expected_flags;
+
+            if (seq < FEATURE_ORDERED_COUNT) {
+                expected_sid = (uint16_t)(seq % 4);
+                expected_flags = 0;
+            } else {
+                expected_sid = (uint16_t)(seq - FEATURE_ORDERED_COUNT);
+                expected_flags = 1;
+            }
+            if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
+                seq >= FEATURE_COUNT || sid != expected_sid ||
+                flags != expected_flags || ri->rcv_sid != sid ||
+                ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+                ri->rcv_context != (uint32_t)seq + 1 ||
+                (((ri->rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
+                memcmp(data + 12, "SCTPTEST", 8) != 0) {
+                fprintf(stderr, "kernel receive metadata or payload mismatch\n");
+                goto out;
+            }
+            if (seq < FEATURE_ORDERED_COUNT &&
+                seq / 4 != next_ordered[sid]++) {
+                fprintf(stderr, "ordered stream %u delivered out of order\n", sid);
+                goto out;
+            }
         }
         data[5] = 2;
         {
@@ -133,7 +155,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
             memset(snd, 0, sizeof(*snd));
             snd->snd_sid = sid;
             snd->snd_flags = flags ? SCTP_UNORDERED : 0;
-            snd->snd_ppid = htonl(FEATURE_MAGIC);
+            snd->snd_ppid = ri->rcv_ppid;
+            snd->snd_context = ri->rcv_context;
             if (sendmsg(conn, &smsg, 0) != n) {
                 perror("feature sendmsg"); goto out;
             }
@@ -152,7 +175,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
             perror("feature peer shutdown"); goto out;
         }
     }
-    puts("PASS kernel multistream metadata and message boundaries verified");
+    puts("PASS kernel multistream ordering, metadata and message boundaries verified");
     result = 0;
 out:
     if (conn >= 0) close(conn);
