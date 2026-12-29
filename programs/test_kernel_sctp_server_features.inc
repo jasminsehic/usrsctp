@@ -275,18 +275,35 @@ feature_wait_for_added_stream(int fd)
                 return -1;
             }
             if ((change->strchange_flags &
-                 (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
-                change->strchange_instrms < inbound_streams ||
+                 (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0) {
+                fprintf(stderr, "kernel stream addition denied or failed: flags=0x%x\\n",
+                        change->strchange_flags);
+                return -1;
+            }
+#if defined(__linux__)
+            /* Linux reports per-event increments; FreeBSD reports totals. */
+            if (change->strchange_instrms > 1 ||
+                change->strchange_outstrms > 1 ||
+                inbound_streams + change->strchange_instrms > 5 ||
+                outbound_streams + change->strchange_outstrms > 5) {
+                fprintf(stderr, "invalid Linux stream-addition increments: in=%u out=%u\\n",
+                        change->strchange_instrms, change->strchange_outstrms);
+                return -1;
+            }
+            inbound_streams += change->strchange_instrms;
+            outbound_streams += change->strchange_outstrms;
+#else
+            if (change->strchange_instrms < inbound_streams ||
                 change->strchange_outstrms < outbound_streams ||
                 change->strchange_instrms > 5 ||
                 change->strchange_outstrms > 5) {
-                fprintf(stderr, "kernel stream addition failed: flags=0x%x in=%u out=%u\n",
-                        change->strchange_flags, change->strchange_instrms,
-                        change->strchange_outstrms);
+                fprintf(stderr, "invalid FreeBSD stream-addition totals: in=%u out=%u\\n",
+                        change->strchange_instrms, change->strchange_outstrms);
                 return -1;
             }
             inbound_streams = change->strchange_instrms;
             outbound_streams = change->strchange_outstrms;
+#endif
             notification_seen = 1;
             fprintf(stderr, "kernel stream-change progress: inbound=%u outbound=%u\n",
                     inbound_streams, outbound_streams);
