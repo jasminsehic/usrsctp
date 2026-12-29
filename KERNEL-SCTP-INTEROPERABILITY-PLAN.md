@@ -750,3 +750,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52579205734](https://github.com/jasminsehic/usrsctp/actions/runs/52579205734) passed Linux. FreeBSD confirmed the client-to-kernel direction was correctly interleaved and reassembled, and the kernel queued both 64 KiB echoes. The IPv4 echo round trip passed; IPv6 failed on stream 2 after 16 partial-delivery reads, with 65,216 bytes accumulated and a further 4,096-byte fragment arriving without EOR.
 - Added per-fragment receive tracing with stream ID, SSN, current offset, fragment length, EOR state, TSN and cumulative TSN. This will distinguish a duplicate message, a wrong message boundary, or an unexpected receive-length issue in the kernel-to-usrsctp direction.
 - No reassembly checks were relaxed.
+
+
+### Commit 84 - drain loopback capture before asserting packets
+
+- Run [52579701025](https://github.com/jasminsehic/usrsctp/actions/runs/52579701025) passed Linux. FreeBSD IPv4 completed both directions of the I-DATA test: the usrsctp client reassembled two 64 KiB kernel echoes, and the kernel peer confirmed interleaving and reassembly of the client messages. The runner then failed because the pcap contained no packets, so IPv6 was not reached.
+- This is isolated to capture collection after a fast, high-packet-count loopback exchange. Increased the tcpdump capture buffer to 4 MiB and added a one-second drain interval before stopping tcpdump. Capture diagnostics are now printed when the direction assertion fails.
+- No SCTP scenario assertion was changed.

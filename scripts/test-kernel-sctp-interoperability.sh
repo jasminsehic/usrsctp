@@ -141,7 +141,7 @@ run_scenario()
         esac
     fi
     echo "=== $description ==="
-    tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" >/dev/null 2>"$capture_log" &
+    tcpdump -B 4096 -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" >/dev/null 2>"$capture_log" &
     CAPTURE_PID=$!
     attempt=0
     while ! grep -q "listening on" "$capture_log"; do
@@ -229,6 +229,8 @@ run_scenario()
     SERVER_PID=
     cat "$server_log"
 
+    # Let tcpdump drain the loopback capture buffer before stopping it.
+    sleep 1
     kill -INT "$CAPTURE_PID" 2>/dev/null || true
     if wait "$CAPTURE_PID"; then capture_status=0; else capture_status=$?; fi
     CAPTURE_PID=
@@ -246,6 +248,7 @@ run_scenario()
     if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
         grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
         echo "$description: capture is missing client-to-kernel UDP traffic." >&2
+        cat "$capture_log" >&2
         cat "$packet_log" >&2
         return 1
     fi
