@@ -729,6 +729,16 @@ main(int argc, char *argv[])
 		perror("shutdown server UDP socket");
 		exit(EXIT_FAILURE);
 	}
+#if defined(__sun)
+	if (send(fd_s, "", 0, 0) < 0) {
+		perror("send client UDP wakeup");
+		exit(EXIT_FAILURE);
+	}
+	if (send(fd_c, "", 0, 0) < 0) {
+		perror("send server UDP wakeup");
+		exit(EXIT_FAILURE);
+	}
+#endif
 	if ((rc = pthread_join(tid_c, NULL)) != 0) {
 		debug_printf("pthread_join tid_c: %s\n", strerror(rc));
 		exit(EXIT_FAILURE);
