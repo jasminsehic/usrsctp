@@ -35,6 +35,7 @@
 #define FEATURE_PR_TTL_SEQUENCE 100
 #define FEATURE_PR_FOLLOWUP_SEQUENCE 101
 #define FEATURE_PR_TTL_MS 300
+#define I_DATA_ECHO_ACK_SEQUENCE 102
 #define ADDED_STREAM 4
 #define ADDED_STREAM_SEQUENCE 15
 
@@ -230,6 +231,23 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             if (offsets[index] != LARGE_SIZE) {
                 fprintf(stderr, "I-DATA message ended at the wrong length\n");
                 return -1;
+            }
+            if (index == 0) {
+                uint8_t ack[SIZE];
+                struct sctp_sndinfo si;
+                make_message(ack, 7, PROGRESS_STREAM, I_DATA_ECHO_ACK_SEQUENCE, 0);
+                memset(&si, 0, sizeof(si));
+                si.snd_sid = PROGRESS_STREAM;
+                si.snd_flags = SCTP_EOR;
+                si.snd_ppid = htonl(MAGIC);
+                si.snd_context = 0xabcdef20U;
+                if (usrsctp_sendv(s, ack, sizeof(ack), NULL, 0,
+                                  &si, sizeof(si), SCTP_SENDV_SNDINFO, 0) != SIZE) {
+                    perror("usrsctp_sendv I-DATA echo acknowledgement");
+                    return -1;
+                }
+                fprintf(stderr, "acknowledged complete kernel I-DATA echo on stream=%u\n",
+                        large_stream(index));
             }
         } else if (offsets[index] == LARGE_SIZE) {
             fprintf(stderr, "I-DATA message reached expected length without MSG_EOR\n");

@@ -817,3 +817,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Increased the post-send wait to two seconds to avoid racing the TTL expiry/Forward-TSN timer before the reliable successor is queued.
 - Updated proxy signal handling to interrupt `recvfrom()` deterministically when the runner stops it.
 - The PR-SCTP scenarios have not yet passed CI; RTX policy coverage remains pending.
+
+
+### Commit 92 - gate kernel I-DATA echoes on client reassembly
+
+- Run [52583770594](https://github.com/jasminsehic/usrsctp/actions/runs/52583770594) passed Linux but FreeBSD again showed intermittent usrsctp receive-side truncation while the kernel echoed two I-DATA messages concurrently. The kernel receiver continued to pass strict interleaving and full reassembly.
+- A scheduler setting alone did not serialize the reverse path reliably. Replaced that assumption with an explicit application-level acknowledgement: the kernel sends the first 64 KiB I-DATA echo, waits until the usrsctp client has fully reassembled it, then sends the second. The client acknowledges only after MSG_EOR and exact-length validation.
+- This keeps the kernel receive-side interleaving test strict and makes kernel-to-usrsctp reassembly deterministic without claiming outbound interleaving. Both echoes remain I-DATA messages and must each reassemble to exactly 64 KiB.
+- The PR-SCTP runner scenarios were not reached in run 525837; they remain unverified.

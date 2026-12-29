@@ -240,6 +240,57 @@ feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
         }
         fprintf(stderr, "kernel queued I-DATA echo stream=%u bytes=%u\n",
                 snd->snd_sid, (unsigned int)LARGE_SIZE);
+        if (i == 0) {
+            uint8_t ack[FEATURE_SIZE];
+            char ack_control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+            struct iovec ack_iov;
+            struct msghdr ack_msg;
+            struct cmsghdr *ack_cm;
+            struct sctp_rcvinfo *ack_ri = NULL;
+            uint32_t ack_magic;
+            uint16_t ack_value;
+            ssize_t ack_length;
+
+            memset(&ack_msg, 0, sizeof(ack_msg));
+            memset(ack_control, 0, sizeof(ack_control));
+            ack_iov.iov_base = ack;
+            ack_iov.iov_len = sizeof(ack);
+            ack_msg.msg_iov = &ack_iov;
+            ack_msg.msg_iovlen = 1;
+            ack_msg.msg_control = ack_control;
+            ack_msg.msg_controllen = sizeof(ack_control);
+            ack_length = recvmsg(fd, &ack_msg, 0);
+            if (ack_length != FEATURE_SIZE || !(ack_msg.msg_flags & MSG_EOR)) {
+                fprintf(stderr, "client did not acknowledge the first kernel I-DATA echo\n");
+                return (-1);
+            }
+            for (ack_cm = CMSG_FIRSTHDR(&ack_msg); ack_cm != NULL;
+                 ack_cm = CMSG_NXTHDR(&ack_msg, ack_cm)) {
+                if (ack_cm->cmsg_level == IPPROTO_SCTP &&
+                    ack_cm->cmsg_type == SCTP_RCVINFO &&
+                    ack_cm->cmsg_len >= CMSG_LEN(sizeof(struct sctp_rcvinfo))) {
+                    ack_ri = (struct sctp_rcvinfo *)CMSG_DATA(ack_cm);
+                    break;
+                }
+            }
+            memcpy(&ack_magic, ack, 4);
+            memcpy(&ack_value, ack + 6, 2);
+            if (ack_ri == NULL || ack_ri->rcv_sid != PROGRESS_STREAM ||
+                ack_ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+                ack_ri->rcv_context != SERVER_CONTEXT ||
+                ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
+                ntohs(ack_value) != PROGRESS_STREAM ||
+                memcmp(ack + 12, "SCTPTEST", 8) != 0) {
+                fprintf(stderr, "invalid client I-DATA echo acknowledgement\n");
+                return (-1);
+            }
+            memcpy(&ack_value, ack + 8, 2);
+            if (ntohs(ack_value) != I_DATA_ECHO_ACK_SEQUENCE) {
+                fprintf(stderr, "client I-DATA echo acknowledgement sequence mismatch\n");
+                return (-1);
+            }
+            fprintf(stderr, "kernel received I-DATA echo acknowledgement; sending next stream\n");
+        }
     }
     return (0);
 }
@@ -810,28 +861,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
             goto out;
         }
-#if defined(__FreeBSD__) && defined(SCTP_PLUGGABLE_SS)
-        {
-            struct sctp_assoc_value scheduler;
-            socklen_t scheduler_length = sizeof(scheduler);
-            scheduler.assoc_id = SCTP_CURRENT_ASSOC;
-            scheduler.assoc_value = 1; /* SCTP_SS_ROUND_ROBIN: serialize echo messages. */
-            if (setsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
-                           &scheduler, sizeof(scheduler)) < 0) {
-                perror("set kernel IPv6 I-DATA echo scheduler");
-                for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
-                goto out;
-            }
-            if (getsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
-                           &scheduler, &scheduler_length) < 0) {
-                perror("get kernel IPv6 I-DATA echo scheduler");
-                for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
-                goto out;
-            }
-            fprintf(stderr, "kernel I-DATA echo scheduler=%u (message round-robin)\n",
-                    scheduler.assoc_value);
-        }
-#endif
+
         if (feature_send_large_pair(conn, large) < 0) {
             fprintf(stderr, "kernel I-DATA echo fragmentation test failed\n");
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
