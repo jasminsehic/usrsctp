@@ -429,3 +429,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - This is a reporting correction only. It does not resolve Linux I-DATA-over-UDP encapsulation and does not mark Phase 2 complete on Linux.
 - The same run confirms FreeBSD kernel-side interleaving and reassembly; the usrsctp echo receive path reported `interleaved=0`, so only the kernel receive direction is asserted to interleave.
 - Next work remains PR-SCTP/Forward-TSN and stream reconfiguration, with deterministic impairment needed for reliable abandonment assertions.
+
+
+### Commit 44 - require unique sequence coverage at the native peer
+
+- Code review found that the native kernel server consumed exactly twelve messages and checked ordered sequence progression, but did not maintain a sequence bitmap. A duplicate unordered message could therefore replace a missing unordered message without the server detecting it.
+- Added duplicate detection and a final complete-sequence mask check at the native endpoint. This makes the server independently verify all eight ordered and four unordered message IDs rather than relying only on the usrsctp client's receive-side checks.
+- The change is awaiting Linux and FreeBSD CI. It does not add a new feature phase; it tightens the existing Phase 1 oracle.
