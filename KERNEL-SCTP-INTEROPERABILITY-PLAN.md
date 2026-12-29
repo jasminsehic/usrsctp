@@ -93,8 +93,8 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 ### Integration and completion
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [x] Run the complete baseline and feature matrix on Linux (8/8 scenarios).
-- [x] Run the complete baseline and feature matrix on FreeBSD 15 (8/8 scenarios).
+- [x] Run six baseline and two multistream scenarios on Linux; I-DATA data exchange is explicitly skipped and remains unverified.
+- [x] Run the complete baseline and feature matrix on FreeBSD 15 (8/8 scenarios), including kernel-side I-DATA interleaving.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -419,3 +419,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD 15 passed all eight scenarios, including both IPv4 and IPv6 full I-DATA transfers. The native kernel received two 64 KiB messages interleaved across streams 2 and 3 and reassembled them through partial delivery; the usrsctp client validated both echoed messages.
 - Phase 1 is complete for the shared Linux/FreeBSD matrix. Phase 2 is complete on FreeBSD and negotiation-only on Linux pending a separate resolution of the Linux UDP-encapsulation I-DATA receive limitation.
 - Next: add PR-SCTP timed/RTX abandonment and Forward-TSN validation using a deterministic impairment path, then stream reconfiguration.
+
+
+### Commit 43 - distinguish Linux I-DATA skips from passing scenarios
+
+- Reviewed current PR head `3f1fe3f247ead07c505b76b4fb1aec70536ff49a` and CI run [52544695097](https://github.com/jasminsehic/usrsctp/actions/runs/52544695097). Both Ubuntu 24.04 and FreeBSD 15 jobs passed.
+- The Linux logs explicitly show I-DATA data exchange skipped in both address-family scenarios; the runner nevertheless labelled those scenarios `PASS` and ended with “All eight ... passed”. That wording overstated coverage and contradicted the design rule that a platform-specific skip is not a pass.
+- Updated the runner to report the Linux feature scenarios as `PARTIAL` and to state that I-DATA data exchange remains unverified. FreeBSD retains its full-pass wording.
+- This is a reporting correction only. It does not resolve Linux I-DATA-over-UDP encapsulation and does not mark Phase 2 complete on Linux.
+- The same run confirms FreeBSD kernel-side interleaving and reassembly; the usrsctp echo receive path reported `interleaved=0`, so only the kernel receive direction is asserted to interleave.
+- Next work remains PR-SCTP/Forward-TSN and stream reconfiguration, with deterministic impairment needed for reliable abandonment assertions.
