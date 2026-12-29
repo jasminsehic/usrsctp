@@ -1184,3 +1184,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Run [52620449797](https://github.com/jasminsehic/usrsctp/actions/runs/52620449797) reached the AUTH scenario on Linux. The client connected, but the native server's AUTH capability check returned false. Review of the Linux SCTP socket-option documentation showed that `SCTP_AUTH_SUPPORTED` takes `struct sctp_assoc_value`, not an `int`; it must be enabled for `SCTP_FUTURE_ASSOC` and queried with `SCTP_CURRENT_ASSOC`. The previous code read the association ID field as a boolean, producing a false negative.
 - Updated both endpoints to explicitly enable AUTH for future associations and to query the negotiated value using the correct structure. The shared key and authenticated RE-CONFIG chunk setup remain unchanged. This corrects the API usage; actual AUTH chunk observation still requires a passing CI run.
+
+
+### Commit 141 - restore the client source and apply AUTH enablement in place
+
+- Static review immediately after commit 140 caught a source-edit boundary error in the client AUTH helper: the function body splice had duplicated the beginning of the source file inside the helper. This was caught before relying on the next CI result.
+- Restored `programs/sctp_interop_client.c` from the last clean commit and reapplied the `SCTP_AUTH_SUPPORTED` association-value setup and verification as localized edits. The client source now has one include block and the complete AUTH helper functions.
+- The native server's association-value change remains intact. Build and runtime verification are pending.

@@ -433,10 +433,10 @@ static const uint8_t auth_shared_key[] = "kernel-sctp-auth-test-key-v1";
 static int
 configure_client_auth(struct socket *s)
 {
-    struct sctp_assoc_value auth_supported;
     struct sctp_authkey *key;
     struct sctp_authkeyid active_key;
     struct sctp_authchunk chunk;
+    struct sctp_assoc_value auth_supported;
     size_t key_length = sizeof(auth_shared_key) - 1U;
     size_t option_length = sizeof(*key) + key_length;
 
@@ -448,46 +448,36 @@ configure_client_auth(struct socket *s)
         perror("usrsctp SCTP_AUTH_SUPPORTED");
         return -1;
     }
-.h>
-#include <string.h>
-#include <unistd.h>
-#include <usrsctp.h>
-#include "programs_helper.h"
 
-#define ORDERED_COUNT 8
-#define UNORDERED_COUNT 4
-#define COUNT (ORDERED_COUNT + UNORDERED_COUNT)
-#define MAGIC 0x53544350U
-#define HEADER 12
-#define SIZE 20
-#define CLIENT_CONTEXT 0x13579bdfU
-#define LARGE_SIZE (64U * 1024U)
-#define LARGE_COUNT 2
-#define LARGE_STREAM_0 2
-#define LARGE_STREAM_1 3
-#define LARGE_SEQUENCE_0 12
-#define LARGE_SEQUENCE_1 13
-#define PARTIAL_DELIVERY_POINT 4096
-#define PROGRESS_STREAM 1
-#define PROGRESS_SEQUENCE 14
-#define FEATURE_PR_TTL_PPID 0x50525431U
-#define FEATURE_PR_RTX_PPID 0x50525231U
-#define FEATURE_PR_FOLLOWUP_PPID 0x50524631U
-#define FEATURE_PR_CONTEXT 0x31415926U
-#define FEATURE_PR_STREAM 1
-#define FEATURE_PR_TTL_SEQUENCE 100
-#define FEATURE_PR_FOLLOWUP_SEQUENCE 101
-#define FEATURE_PR_TTL_MS 300
-#define I_DATA_ECHO_ACK_SEQUENCE 102
-#define ADDED_STREAM 4
-#define RESET_SERVER_STREAM 2
-#define RESET_CLIENT_STREAM 3
-#define ADDED_STREAM_SEQUENCE 15
+    key = (struct sctp_authkey *)calloc(1, option_length);
+    if (key == NULL) return -1;
+    key->sca_assoc_id = SCTP_FUTURE_ASSOC;
+    key->sca_keynumber = AUTH_KEY_NUMBER;
+    key->sca_keylength = (uint16_t)key_length;
+    memcpy(key->sca_key, auth_shared_key, key_length);
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_KEY,
+                           key, (socklen_t)option_length) < 0) {
+        perror("usrsctp SCTP_AUTH_KEY");
+        free(key);
+        return -1;
+    }
+    free(key);
 
-static void
-make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
-{
-    uint32_t magic = h
+    memset(&active_key, 0, sizeof(active_key));
+    active_key.scact_assoc_id = SCTP_FUTURE_ASSOC;
+    active_key.scact_keynumber = AUTH_KEY_NUMBER;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_ACTIVE_KEY,
+                           &active_key, sizeof(active_key)) < 0) {
+        perror("usrsctp SCTP_AUTH_ACTIVE_KEY");
+        return -1;
+    }
+    chunk.sauth_chunk = AUTH_RECONFIG_CHUNK;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                           &chunk, sizeof(chunk)) < 0) {
+        perror("usrsctp SCTP_AUTH_CHUNK RE-CONFIG");
+        return -1;
+    }
+    return 0;
 }
 
 static int
