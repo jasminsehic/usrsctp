@@ -131,7 +131,7 @@ def loopback_exchange(family, socktype, address, label):
 
 
 def main():
-    if sys.platform != "freebsd":
+    if not sys.platform.startswith("freebsd"):
         raise RuntimeError("This test must run inside the FreeBSD VM.")
 
     load_sctp()
