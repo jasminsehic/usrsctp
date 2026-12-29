@@ -35,7 +35,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 ### New client and server protocol
 
 - [ ] Define and implement the versioned test-control messages and common validation helpers.
-- [ ] Add `sctp_interop_client` and build it through the existing programs CMake target.
+- [x] Add `sctp_interop_client` source (CMake registration and kernel-server integration remain outstanding).
 - [ ] Extend the native server to handle feature-test modes and report explicit pass/fail outcomes.
 - [ ] Keep the baseline runner scenarios unchanged and passing.
 
@@ -113,3 +113,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - No code or workflow changes in this commit.
 - Starting branch head: `9688875d1e72ad96b9ec9a6ad4cb61376a196dd6`.
 - Baseline CI previously verified 12/12 scenarios (six Linux and six FreeBSD 15) at that starting head.
+
+
+### Commit 3 - introduce the feature-oriented usrsctp client
+
+- Added `programs/sctp_interop_client.c` with four-stream negotiation, six test messages, ordered/unordered send metadata, receive-side stream/flag checks, payload validation, and orderly shutdown.
+- This is an incremental source addition only. It is not yet wired into the build or runner and has not been compiled or executed.
+- The next implementation step is to add the matching native-kernel server mode, CMake target, and IPv4/IPv6 runner scenarios before attempting CI.
