@@ -443,7 +443,7 @@ test_stream_reset(struct socket *s, int control_fd)
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
     reset->srs_number_streams = 1;
-    reset->srs_stream_list[0] = RESET_STREAM;
+    reset->srs_stream_list[0] = RESET_CLIENT_STREAM;
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_RESET_STREAMS,
                            reset, sizeof(reset_storage)) < 0) {
         perror("SCTP_RESET_STREAMS outgoing");
