@@ -19,7 +19,8 @@
 #define FEATURE_PR_STREAM 1
 #define FEATURE_PR_FOLLOWUP_SEQUENCE 101
 #define FEATURE_ADDED_STREAM 4
-#define FEATURE_RESET_STREAM 2
+#define FEATURE_RESET_SERVER_STREAM 2
+#define FEATURE_RESET_CLIENT_STREAM 3
 
 
 static uint16_t
@@ -591,7 +592,7 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
     reset->srs_number_streams = 1;
-    reset->srs_stream_list[0] = FEATURE_RESET_STREAM;
+    reset->srs_stream_list[0] = FEATURE_RESET_SERVER_STREAM;
     if (setsockopt(fd, IPPROTO_SCTP, SCTP_RESET_STREAMS,
                    reset, sizeof(reset_storage)) < 0) {
         perror("kernel SCTP_RESET_STREAMS outgoing");

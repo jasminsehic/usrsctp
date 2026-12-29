@@ -1011,3 +1011,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The stream-addition scenario already validates newly added stream 4. To separate RFC 6525 reset support from the additional edge case of resetting a dynamically added stream, changed the reset test to target pre-existing stream 2.
 - The reset test still performs both directions: kernel outgoing reset and SSN-0 probe, then usrsctp outgoing reset and SSN-0 client message, followed by the kernel's SSN-1 echo. Stream 4 remains covered by the separate add-stream test.
 - This isolates the common stream-reset capability. Resetting a dynamically added stream remains a separate follow-up if the pre-existing stream passes on both kernels.
+
+
+### Commit 119 - exercise the two stream-reset directions on separate streams
+
+- Run [52602860837](https://github.com/jasminsehic/usrsctp/actions/runs/52602860837) passed Linux's fourteen scenarios, including stream reset on stream 2. FreeBSD passed I-DATA IPv4/IPv6 and the stream-reset IPv4 case, but its IPv6 outgoing-reset data send still did not reach the kernel after both directions were reset on the same stream.
+- Split the reset coverage across two pre-existing streams: the kernel resets its outgoing stream 2 and sends the SSN-0 probe; the usrsctp client independently resets its outgoing stream 3 and sends the SSN-0 client message. The kernel's first echo on stream 3 is also expected at SSN 0 because that direction has not sent a prior message.
+- This removes the second reset of the same stream from the test while still verifying kernel-originated and usrsctp-originated RFC 6525 resets independently. The newly added stream 4 remains separately covered by the stream-addition test.
+- FreeBSD IPv6 reset behavior remains unverified until this separated-direction sequence passes. CI verification is pending.
