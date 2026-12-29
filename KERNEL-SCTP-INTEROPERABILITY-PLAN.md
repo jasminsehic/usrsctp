@@ -695,3 +695,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The expanded diagnostics show the FreeBSD kernel received and reassembled both 64 KiB messages (30 and 22 partial deliveries) and received the short progress message before completion. However, all fragments from each large message arrived serially: `interleaved=0`. The server therefore rejected the scenario and the client observed association state 4 (`SCTP_COMM_LOST`) after server termination.
 - The FreeBSD server confirms its scheduler option reads back as 2. Added a corresponding `getsockopt(SCTP_PLUGGABLE_SS)` check on the usrsctp client after COMM_UP so the next run proves whether the active association, rather than only the future-association option, uses round-robin-packet scheduling.
 - Removed the I-DATA interleaving completion check from the verified list until the current implementation passes again. The earlier successful run remains historical evidence, not current-head verification.
+
+
+### Commit 77 - scope scheduler verification to negotiated I-DATA
+
+- CI run [52576459795](https://github.com/jasminsehic/usrsctp/actions/runs/52576459795) caught a compile error in the new scheduler diagnostic: it referenced the scenario-local `test_idata` flag from the shared receive helper, where that variable is not in scope.
+- The diagnostic is now gated by the association's actual `SCTP_ASSOC_SUPPORTS_INTERLEAVING` indication, which is the correct receive-helper condition and also prevents querying the scheduler on reconfiguration-only associations.
+- The FreeBSD job from that run is still being inspected; this compile correction does not change protocol behavior or feature assertions.

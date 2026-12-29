@@ -436,7 +436,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                         (unsigned int)notification->sn_assoc_change.sac_state);
                 return -1;
             }
-            if (test_idata) {
+            if (*interleaving_supported) {
                 struct sctp_assoc_value scheduler;
                 socklen_t scheduler_length = sizeof(scheduler);
                 scheduler.assoc_id = SCTP_CURRENT_ASSOC;
