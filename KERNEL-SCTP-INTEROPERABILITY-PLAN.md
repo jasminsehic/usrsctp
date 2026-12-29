@@ -1099,3 +1099,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review of the split reset modes found two build/configuration cleanups before CI: the prior native `SCTP_STATUS` helper became unused when the combined reset routine was split, and the server CLI was still enabling I-DATA for the new reset-only modes.
 - Removed the unused helper to preserve the `-Wall -Wextra -Werror` build and limited server I-DATA negotiation to the two I-DATA modes. RFC 6525 reset scenarios now run without enabling an unrelated extension.
 - The split reset scenarios remain unverified pending the next Linux and FreeBSD CI run.
+
+
+### Commit 131 - pass the split reset modes into the client runner
+
+- Run [52615496970](https://github.com/jasminsehic/usrsctp/actions/runs/52615496970) exposed a compile-time wiring error in the client refactor: the new kernel/client reset flags were used inside `run()` and passed by `main()`, but had not been added to the `run()` parameter list. Both OS builds failed at that same point; no runtime tests ran.
+- Added the two missing parameters. This is a compile-only correction; the independent reset scenarios remain unverified until the next run.

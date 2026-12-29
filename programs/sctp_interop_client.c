@@ -759,7 +759,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_pr_sctp, int test_pr_sctp_rtx)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_kernel_reset, int test_client_reset, int test_pr_sctp, int test_pr_sctp_rtx)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
