@@ -44,13 +44,13 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 - [x] Negotiate multiple inbound/outbound streams.
 - [x] Verify stream IDs, PPIDs, receive context, message boundaries, and sequence metadata.
 - [x] Verify ordered and unordered delivery semantics.
-- [ ] Verify independent progress across streams and concurrent/bundled traffic.
+- [x] Verify independent progress across streams during concurrent fragmented traffic (short stream-1 message is echoed before both large stream-2/3 messages complete).
 
 ### Phase 2: fragmentation, partial delivery, and interleaving
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [ ] Negotiate RFC 8260 I-DATA interleaving and verify actual interleaved delivery.
+- [x] Negotiate RFC 8260 I-DATA and verify actual interleaved delivery at the native FreeBSD kernel receiver; Linux negotiates but its UDP-encapsulated I-DATA exchange remains skipped.
 - [ ] Exercise supported stream schedulers without assuming identical scheduler controls across kernels.
 
 ### Phase 3: PR-SCTP and retransmission
@@ -94,7 +94,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
 - [x] Run six baseline and two multistream scenarios on Linux; I-DATA data exchange is explicitly skipped and remains unverified.
-- [x] Run the complete baseline and feature matrix on FreeBSD 15 (8/8 scenarios), including kernel-side I-DATA interleaving.
+- [x] Run the complete baseline and feature matrix on FreeBSD 15 (8/8 scenarios), including kernel-side I-DATA interleaving and cross-stream progress.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -452,3 +452,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The kernel validates the message's type, sequence, PPID, receive context, ordering, stream ID, and message boundary, then echoes it immediately on stream 1.
 - Both endpoints now require this short response before completing large-message reassembly. The kernel endpoint still independently requires actual I-DATA interleaving across streams 2 and 3.
 - This phase-1 addition is pending cross-platform CI. It is expected to run only in the existing full-I-DATA scenario (FreeBSD); Linux's documented UDP-encapsulation I-DATA skip is unchanged.
+
+
+### Commit 47 - verify concurrent cross-stream progress
+
+- CI run [52550987519](https://github.com/jasminsehic/usrsctp/actions/runs/52550987519) passed both Ubuntu 24.04 and FreeBSD 15.
+- The six original baseline scenarios passed on both platforms.
+- Both Linux feature scenarios passed multistream/metadata checks and reported the documented I-DATA data-transfer skip.
+- Both FreeBSD feature scenarios passed. The native kernel received the two 64 KiB I-DATA messages interleaved across streams 2 and 3, while a short stream-1 message was echoed before either large message pair completed. The usrsctp client verified that response during partial reassembly.
+- This closes the Phase 1 independent-progress item. Phase 2 still has scheduler coverage outstanding and Linux I-DATA data transfer remains unverified.
