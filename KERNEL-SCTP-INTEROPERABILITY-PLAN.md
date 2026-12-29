@@ -50,7 +50,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The usrsctp sender queues alternating 4 KiB partial messages with explicit EOR and a one-packet burst; the kernel confirms interleaving and reassembles both 64 KiB messages in both families. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
+- [ ] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. IPv4 passes. IPv6 has repeatedly stalled after the client reassembles the first 64 KiB kernel echo and sends its application-level acknowledgement; the kernel server does not advance to the second echo. The acknowledgement is being moved to a dedicated UDP test-control channel so it does not depend on the SCTP data path under test. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
 - [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
@@ -913,3 +913,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Cross-checked the native Linux and FreeBSD SCTP UAPI definitions: both define `SCTP_CURRENT_ASSOC` as 1 and `SCTP_FUTURE_ASSOC` as 0. The one-to-one server must target the current association, not the future-association selector.
 - Changed the native server's `SCTP_RESET_STREAMS` request to use `SCTP_CURRENT_ASSOC`. This corrects the reset request before interpreting the in-flight run as a runtime result.
+
+
+### Commit 105 - isolate I-DATA echo sequencing from SCTP data delivery
+
+- Two recent FreeBSD runs reproduced the same IPv6-only stall after the usrsctp client fully reassembled the first 64 KiB kernel I-DATA echo. The client reported a successful SCTP acknowledgement send, but the kernel server did not receive that message and therefore did not send the second echo. IPv4 passed in both runs.
+- Replaced the application-level SCTP acknowledgement with a small fixed-format UDP test-control datagram on a separate port (`SCTP port + 1000`). The same native server process owns the control socket; no additional SCTP server or client was introduced.
+- The control datagram is emitted only after the client has validated the first full 64 KiB SCTP message. It gates the second kernel SCTP echo but is not counted as SCTP data or as part of the protocol coverage. The two large messages and their interleaving/reassembly remain SCTP over RFC 6951 UDP encapsulation.
+- The FreeBSD IPv6 I-DATA item is marked incomplete until this synchronization change passes repeatedly. CI verification is pending.

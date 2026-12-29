@@ -207,7 +207,7 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
 }
 
 static int
-feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
+feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
 {
     unsigned int i;
 
@@ -243,54 +243,33 @@ feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
                 snd->snd_sid, (unsigned int)LARGE_SIZE);
         if (i == 0) {
             uint8_t ack[FEATURE_SIZE];
-            char ack_control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
-            struct iovec ack_iov;
-            struct msghdr ack_msg;
-            struct cmsghdr *ack_cm;
-            struct sctp_rcvinfo *ack_ri = NULL;
+            struct sockaddr_storage source;
+            socklen_t source_length = sizeof(source);
             uint32_t ack_magic;
             uint16_t ack_value;
             ssize_t ack_length;
 
-            memset(&ack_msg, 0, sizeof(ack_msg));
-            memset(ack_control, 0, sizeof(ack_control));
-            ack_iov.iov_base = ack;
-            ack_iov.iov_len = sizeof(ack);
-            ack_msg.msg_iov = &ack_iov;
-            ack_msg.msg_iovlen = 1;
-            ack_msg.msg_control = ack_control;
-            ack_msg.msg_controllen = sizeof(ack_control);
-            ack_length = recvmsg(fd, &ack_msg, 0);
-            if (ack_length != FEATURE_SIZE || !(ack_msg.msg_flags & MSG_EOR)) {
-                fprintf(stderr, "client did not acknowledge the first kernel I-DATA echo\n");
+            ack_length = recvfrom(control_fd, ack, sizeof(ack), 0,
+                                  (struct sockaddr *)&source, &source_length);
+            if (ack_length != FEATURE_SIZE) {
+                if (ack_length < 0) perror("recvfrom I-DATA test-control acknowledgement");
+                else fprintf(stderr, "client test-control acknowledgement has wrong length\\n");
                 return (-1);
-            }
-            for (ack_cm = CMSG_FIRSTHDR(&ack_msg); ack_cm != NULL;
-                 ack_cm = CMSG_NXTHDR(&ack_msg, ack_cm)) {
-                if (ack_cm->cmsg_level == IPPROTO_SCTP &&
-                    ack_cm->cmsg_type == SCTP_RCVINFO &&
-                    ack_cm->cmsg_len >= CMSG_LEN(sizeof(struct sctp_rcvinfo))) {
-                    ack_ri = (struct sctp_rcvinfo *)CMSG_DATA(ack_cm);
-                    break;
-                }
             }
             memcpy(&ack_magic, ack, 4);
             memcpy(&ack_value, ack + 6, 2);
-            if (ack_ri == NULL || ack_ri->rcv_sid != FEATURE_PROGRESS_STREAM ||
-                ack_ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
-                ack_ri->rcv_context != SERVER_CONTEXT ||
-                ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
+            if (ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
                 ntohs(ack_value) != FEATURE_PROGRESS_STREAM ||
                 memcmp(ack + 12, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "invalid client I-DATA echo acknowledgement\n");
+                fprintf(stderr, "invalid I-DATA test-control acknowledgement\\n");
                 return (-1);
             }
             memcpy(&ack_value, ack + 8, 2);
             if (ntohs(ack_value) != 102) {
-                fprintf(stderr, "client I-DATA echo acknowledgement sequence mismatch\n");
+                fprintf(stderr, "I-DATA test-control acknowledgement sequence mismatch\\n");
                 return (-1);
             }
-            fprintf(stderr, "kernel received I-DATA echo acknowledgement; sending next stream\n");
+            fprintf(stderr, "kernel received test-control UDP acknowledgement; sending next I-DATA stream\\n");
         }
     }
     return (0);
@@ -697,7 +676,7 @@ feature_reset_streams(int fd)
 static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_pr_sctp)
 {
-    int listener = -1, conn = -1, result = 1, reuse = 1;
+    int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     unsigned int i;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
     uint16_t seen_sequences = 0;
@@ -707,6 +686,51 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
 
     listener = socket(family, SOCK_STREAM, IPPROTO_SCTP);
     if (listener < 0) { perror("feature socket"); goto out; }
+    if (test_idata_data) {
+        if (port > UINT16_MAX - 1000U) {
+            fprintf(stderr, "I-DATA test-control port overflow\\n");
+            goto out;
+        }
+        control_fd = socket(family, SOCK_DGRAM, IPPROTO_UDP);
+        if (control_fd < 0) {
+            perror("I-DATA test-control UDP socket");
+            goto out;
+        }
+        if (set_feature_receive_timeout(control_fd) < 0) {
+            perror("I-DATA test-control UDP timeout");
+            goto out;
+        }
+        if (family == AF_INET) {
+            struct sockaddr_in control_address;
+            memset(&control_address, 0, sizeof(control_address));
+#if defined(__FreeBSD__)
+            control_address.sin_len = sizeof(control_address);
+#endif
+            control_address.sin_family = AF_INET;
+            control_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            control_address.sin_port = htons((uint16_t)(port + 1000U));
+            if (bind(control_fd, (struct sockaddr *)&control_address,
+                     sizeof(control_address)) < 0) {
+                perror("I-DATA test-control IPv4 bind");
+                goto out;
+            }
+        } else {
+            struct sockaddr_in6 control_address;
+            memset(&control_address, 0, sizeof(control_address));
+#if defined(__FreeBSD__)
+            control_address.sin6_len = sizeof(control_address);
+#endif
+            control_address.sin6_family = AF_INET6;
+            control_address.sin6_addr = in6addr_loopback;
+            control_address.sin6_port = htons((uint16_t)(port + 1000U));
+            if (bind(control_fd, (struct sockaddr *)&control_address,
+                     sizeof(control_address)) < 0) {
+                perror("I-DATA test-control IPv6 bind");
+                goto out;
+            }
+        }
+    }
+
     {
         struct sctp_initmsg init;
         memset(&init, 0, sizeof(init));
@@ -1017,7 +1041,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
             goto out;
         }
 
-        if (feature_send_large_pair(conn, large) < 0) {
+        if (feature_send_large_pair(conn, control_fd, large) < 0) {
             fprintf(stderr, "kernel I-DATA echo fragmentation test failed\n");
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
             goto out;

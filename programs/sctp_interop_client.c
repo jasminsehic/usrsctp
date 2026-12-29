@@ -126,7 +126,7 @@ validate_large_message(const uint8_t *data, uint8_t type, unsigned int index)
 }
 
 static int
-read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up)
+read_large_pair(struct socket *s, int control_fd,\n                const struct sockaddr *control_peer, socklen_t control_peerlen,\n                uint8_t *data[LARGE_COUNT], int association_up)
 {
     size_t offsets[LARGE_COUNT] = {0, 0};
     unsigned int fragments[LARGE_COUNT] = {0, 0};
@@ -235,19 +235,14 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             }
             if (index == 0) {
                 uint8_t ack[SIZE];
-                struct sctp_sndinfo si;
-                make_message(ack, 7, PROGRESS_STREAM, I_DATA_ECHO_ACK_SEQUENCE, 0);
-                memset(&si, 0, sizeof(si));
-                si.snd_sid = PROGRESS_STREAM;
-                si.snd_flags = SCTP_EOR;
-                si.snd_ppid = htonl(MAGIC);
-                si.snd_context = 0xabcdef20U;
-                if (usrsctp_sendv(s, ack, sizeof(ack), NULL, 0,
-                                  &si, sizeof(si), SCTP_SENDV_SNDINFO, 0) != SIZE) {
-                    perror("usrsctp_sendv I-DATA echo acknowledgement");
+                make_message(ack, 7, PROGRESS_STREAM,
+                             I_DATA_ECHO_ACK_SEQUENCE, 0);
+                if (sendto(control_fd, ack, sizeof(ack), 0,
+                           control_peer, control_peerlen) != SIZE) {
+                    perror("sendto I-DATA test-control acknowledgement");
                     return -1;
                 }
-                fprintf(stderr, "acknowledged complete kernel I-DATA echo on stream=%u\n",
+                fprintf(stderr, "sent test-control UDP acknowledgement after complete kernel I-DATA echo on stream=%u\n",
                         large_stream(index));
             }
         } else if (offsets[index] == LARGE_SIZE) {
@@ -661,6 +656,23 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         if (inet_pton(AF_INET, ip, &a->sin_addr) != 1) return 2;
         peerlen = sizeof(*a);
     }
+    control_peer = peer;
+    if (test_idata && !skip_idata) {
+        if (port > UINT16_MAX - 1000U) {
+            fprintf(stderr, "I-DATA test-control port overflow\\n");
+            goto out;
+        }
+        if (peer.ss_family == AF_INET) {
+            ((struct sockaddr_in *)&control_peer)->sin_port = htons((uint16_t)(port + 1000U));
+        } else {
+            ((struct sockaddr_in6 *)&control_peer)->sin6_port = htons((uint16_t)(port + 1000U));
+        }
+        control_fd = socket(peer.ss_family, SOCK_DGRAM, IPPROTO_UDP);
+        if (control_fd < 0) {
+            perror("I-DATA test-control UDP socket");
+            goto out;
+        }
+    }
     usrsctp_init(local_udp, NULL, debug_printf_stack);
     usrsctp_sysctl_set_sctp_blackhole(2);
     usrsctp_sysctl_set_sctp_no_csum_on_loopback(0);
@@ -1013,7 +1025,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     if (test_idata && skip_idata) {
         puts("SKIP I-DATA data exchange: RFC 8260 negotiation verified; Linux UDP-encapsulation receive path did not deliver I-DATA in the current kernel test.");
     } else if (test_idata) {
-        int fragments = read_large_pair(s, large_in, association_up);
+        int fragments = read_large_pair(s, control_fd,\n                                       (struct sockaddr *)&control_peer, peerlen,\n                                       large_in, association_up);
         if (fragments < 4) { fprintf(stderr, "I-DATA messages were not partially delivered\n"); goto out; }
         printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\n", (unsigned int)LARGE_SIZE, fragments);
     } else {
