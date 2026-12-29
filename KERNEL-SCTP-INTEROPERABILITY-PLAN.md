@@ -48,8 +48,8 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 ### Phase 2: fragmentation, partial delivery, and interleaving
 
-- [ ] Transfer large messages and verify exact reassembly.
-- [ ] Exercise partial-delivery behavior and its notifications where the kernel API exposes them.
+- [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
+- [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
 - [ ] Negotiate RFC 8260 I-DATA interleaving and verify actual interleaved delivery.
 - [ ] Exercise supported stream schedulers without assuming identical scheduler controls across kernels.
 
@@ -270,3 +270,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The current FreeBSD run passed all application-level multistream and 128 KiB partial-delivery checks, and the server received the client-initiated shutdown. It failed only because the resulting pcap contained no packets matching the existing `udp port 9899` BPF capture filter on FreeBSD's `DLT_NULL` loopback interface.
 - Broadened capture to all UDP packets on the isolated loopback interface. The post-capture assertions still require the exact client UDP port and kernel encapsulation port in both directions, so unrelated UDP traffic cannot satisfy the test.
 - This is a capture-diagnostics adjustment, not a relaxation of the encapsulation verification. The next FreeBSD run will show whether the BPF filter was the cause.
+
+
+### Commit 24 - record verified fragmentation and partial delivery
+
+- CI run `52535807233` passed on Ubuntu 24.04 and FreeBSD 15.
+- Both platforms passed all eight scenarios (16/16 total). The feature test transferred a 128 KiB user message in both directions and required multiple partial-delivery reads at both endpoints, exact reassembly, stable stream/PPID/context metadata, and final `MSG_EOR`.
+- Linux observed 33 client-side and 107 kernel-side partial reads in the IPv6 case; FreeBSD observed 33 client-side and 43 kernel-side partial reads. Counts vary with kernel delivery behavior and are diagnostic, not fixed assertions.
+- The runner now captures all UDP traffic on the isolated loopback interface, then asserts the exact client and kernel UDP ports in both directions. This avoids a FreeBSD `DLT_NULL` BPF-filter issue without relaxing the encapsulation check.
+- Phase 2 fragmentation and partial-delivery behavior is verified. RFC 8260 I-DATA negotiation/actual interleaving and scheduler coverage remain open.
