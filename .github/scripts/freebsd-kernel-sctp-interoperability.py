@@ -74,7 +74,7 @@ def wait_for_server(server, timeout=10):
 def stop_capture(capture):
     if capture.poll() is None:
         # Let tcpdump drain packets already queued by the loopback BPF device.
-        time.sleep(0.2)
+        time.sleep(1.5)
         capture.send_signal(signal.SIGINT)
     try:
         _, error = capture.communicate(timeout=5)
