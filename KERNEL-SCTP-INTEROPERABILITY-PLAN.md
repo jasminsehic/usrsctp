@@ -655,3 +655,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Restored `.github/workflows/abi-check.yml` to its original master-only pull-request trigger. Together with Commit 70, all eight unrelated workflows now retain their normal triggers; only pull requests targeting the release-candidate branch are excluded where their broad PR triggers would otherwise run on PR #71.
 - Updated the feature listener to use the 60-second receive timeout (the accepted association already used it) and increased only the RFC 6525 scenario's client watchdog to 60 seconds. The verified FreeBSD reconfiguration scenarios take about 32 seconds, so the earlier 40-second global watchdog left too little margin.
 - This commit changes no feature assertions. Fresh CI will reverify the final workflow configuration and timing changes.
+
+
+### Commit 72 - add deterministic SCTP/UDP impairment proxy
+
+- Added `sctp_udp_impairment_proxy`, a UDP relay for SCTP-over-UDP tests. It learns the client endpoint, forwards both directions, identifies DATA chunks by PPID, drops the selected PR-SCTP message and subsequent DATA until a FORWARD-TSN/I-FORWARD-TSN chunk is observed, then resumes forwarding.
+- The proxy logs the deliberate PR DATA drop and the FORWARD-TSN forwarding event so the runner can assert both independently of application delivery.
+- Registered the utility in the existing programs CMake list and the existing Linux/FreeBSD integration workflow build targets. No workflow was added.
+- This commit adds the deterministic impairment mechanism only; the TTL/RTX client/server scenarios are the next task and are not marked complete.

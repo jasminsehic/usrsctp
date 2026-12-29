@@ -137,6 +137,7 @@ list(APPEND check_programs
 	http_client.c
 	http_client_upcall.c
 	sctp_interop_client.c
+	sctp_udp_impairment_proxy.c
 	rtcweb.c
 	st_client.c
 	test_getaddrs.c

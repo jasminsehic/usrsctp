@@ -29,6 +29,7 @@ jobs:
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
             -Dsctp_build_programs=ON
           cmake --build build-linux-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client
+            sctp_udp_impairment_proxy
       - name: Test against Linux kernel SCTP
         run: sudo sh scripts/test-kernel-sctp-interoperability.sh --build-dir build-linux-kernel
 
