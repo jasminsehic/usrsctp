@@ -368,3 +368,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Reused the repository's established AF_CONN transport pattern (as used by `programs/ekr_loop.c`) for the raw scenario. The new client adapter opens an IPv4/IPv6 raw SCTP socket, registers an AF_CONN address, sends usrsctp packets through a `conn_output` callback, and feeds inbound SCTP packets back through `usrsctp_conninput`.
 - The input thread filters the client's own loopback transmissions by SCTP source port and forwards only packets from the native kernel peer. The raw path is stopped and deregistered before `usrsctp_finish()`.
 - This remains a direct raw SCTP transport, not UDP encapsulation. A new CI run is required to verify Linux and FreeBSD raw socket behavior.
+
+
+### Commit 36 - register and start raw input before association setup
+
+- Moved AF_CONN address registration and the raw packet-reader thread to immediately after `usrsctp_init()`, before creating/binding/connecting the SCTP socket.
+- This ensures the transport address is registered before `usrsctp_connect()` emits INIT and that an early INIT_ACK cannot arrive before the raw input thread is ready.

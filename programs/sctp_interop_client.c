@@ -507,6 +507,9 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     stack_initialized = 1;
     usrsctp_sysctl_set_sctp_blackhole(2);
     usrsctp_sysctl_set_sctp_no_csum_on_loopback(0);
+    if (raw_mode && raw_transport_run() < 0) {
+        goto out;
+    }
     s = usrsctp_socket(raw_mode ? AF_CONN : peer.ss_family, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
     if (s == NULL) {
         perror("usrsctp_socket");
@@ -611,7 +614,6 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             perror("usrsctp_connect AF_CONN raw transport");
             goto out;
         }
-        if (raw_transport_run() < 0) goto out;
     } else if (usrsctp_connect(s, (struct sockaddr *)&peer, peerlen) < 0) {
         perror("usrsctp_connect");
         goto out;
