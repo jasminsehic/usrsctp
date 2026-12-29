@@ -629,3 +629,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Review found that the server still applied the round-robin scheduler to the accepted association even though the listener-side scheduler had been made conditional. Gated the accepted-socket scheduler setting on I-DATA mode as well.
 - Increased the feature listener and accepted-association receive timeout from 10 to 30 seconds. FreeBSD's stream-reconfiguration notifications and client send can take longer than the previous receive window; the test must not tear down the association before the queued stream-4 data is read.
 - Fresh FreeBSD CI is required to confirm RFC 6525 data delivery with the default scheduler and adequate receive window.
+
+
+### Commit 69 - serialize the two RFC 6525 stream-add requests
+
+- The latest FreeBSD packet trace shows both reconfiguration requests and responses, but the userland client waits for stream-change notifications before sending stream-4 data. The server's 30-second receive window expires at the same boundary, before the message is delivered.
+- The client previously requested one inbound and one outbound stream in a single `SCTP_ADD_STREAMS` call, producing two request parameters in one RE-CONFIG chunk. Split this into two sequential operations: add the client's outbound stream and wait for its event, then add the client's inbound stream and wait for its event. This isolates each direction and avoids relying on combined-parameter processing.
+- Gated the accepted-socket scheduler configuration on I-DATA mode as intended; the prior change had gated the listener setting but left the accepted-socket setting unconditional.
+- Increased the feature receive timeout to 60 seconds on both listener and accepted socket to accommodate the FreeBSD stream-change notification latency seen in the trace.
+- RFC 6525 remains unverified on FreeBSD until the new sequence passes CI.

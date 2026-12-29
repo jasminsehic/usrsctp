@@ -378,7 +378,7 @@ static int
 set_feature_receive_timeout(int fd)
 {
     struct timeval timeout;
-    timeout.tv_sec = 30;
+    timeout.tv_sec = 60;
     timeout.tv_usec = 0;
     return (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)));
 }

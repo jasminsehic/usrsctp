@@ -233,13 +233,13 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                   int *interleaving_supported);
 
 static int
-wait_for_added_stream(struct socket *s)
+wait_for_added_stream(struct socket *s, uint16_t initial_in, uint16_t initial_out, uint16_t target_in, uint16_t target_out)
 {
     uint8_t data[256];
-    uint16_t inbound_streams = 4;
-    uint16_t outbound_streams = 4;
+    uint16_t inbound_streams = initial_in;
+    uint16_t outbound_streams = initial_out;
 
-    while (inbound_streams < 5 || outbound_streams < 5) {
+    while (inbound_streams < target_in || outbound_streams < target_out) {
         struct sctp_rcvinfo ri;
         socklen_t info_length = sizeof(ri);
         unsigned int info_type = SCTP_RECVV_RCVINFO;
@@ -274,8 +274,8 @@ wait_for_added_stream(struct socket *s)
                  (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
                 change->strchange_instrms < inbound_streams ||
                 change->strchange_outstrms < outbound_streams ||
-                change->strchange_instrms > 5 ||
-                change->strchange_outstrms > 5) {
+                change->strchange_instrms > target_in ||
+                change->strchange_outstrms > target_out) {
                 fprintf(stderr, "SCTP stream addition failed: flags=0x%x in=%u out=%u\n",
                         change->strchange_flags, change->strchange_instrms,
                         change->strchange_outstrms);
@@ -308,14 +308,23 @@ test_added_stream(struct socket *s)
 
     memset(&add, 0, sizeof(add));
     add.sas_assoc_id = SCTP_CURRENT_ASSOC;
-    add.sas_instrms = 1;
     add.sas_outstrms = 1;
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ADD_STREAMS,
                            &add, sizeof(add)) < 0) {
-        perror("SCTP_ADD_STREAMS");
+        perror("SCTP_ADD_STREAMS outbound");
         return -1;
     }
-    if (wait_for_added_stream(s) < 0) return -1;
+    if (wait_for_added_stream(s, 4, 4, 4, 5) < 0) return -1;
+
+    memset(&add, 0, sizeof(add));
+    add.sas_assoc_id = SCTP_CURRENT_ASSOC;
+    add.sas_instrms = 1;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ADD_STREAMS,
+                           &add, sizeof(add)) < 0) {
+        perror("SCTP_ADD_STREAMS inbound");
+        return -1;
+    }
+    if (wait_for_added_stream(s, 4, 5, 5, 5) < 0) return -1;
     memset(&status, 0, sizeof(status));
     status_length = sizeof(status);
     if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
