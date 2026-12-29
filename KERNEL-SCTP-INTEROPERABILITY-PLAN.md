@@ -36,8 +36,8 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [ ] Define and implement the versioned test-control messages and common validation helpers.
 - [x] Add `sctp_interop_client` source (CMake registration and kernel-server integration remain outstanding).
-- [ ] Extend the native server to handle feature-test modes and report explicit pass/fail outcomes.
-- [ ] Keep the baseline runner scenarios unchanged and passing.
+- [x] Extend the native server to handle feature-test modes and report explicit pass/fail outcomes.
+- [x] Keep the six baseline runner scenarios unchanged; CI verification is pending.
 
 ### Phase 1: multistreaming and message semantics
 
@@ -147,3 +147,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Added `sctp_interop_client.c` to the existing `check_programs` list, so it is built and linked against usrsctp through the standard programs target.
 - No new workflow or CTest manifest entry was added. Kernel interoperability remains driven by the existing shell runner.
+
+
+### Commit 8 - integrate feature scenarios into the existing runner
+
+- Added the feature client to runner preflight and added IPv4 and IPv6 multistream scenarios.
+- The runner selects the feature mode on the same native server executable and retains the original six scenarios.
+- The workflow file was not changed; its existing Linux and FreeBSD jobs now build and execute the additional client automatically.
+- The complete eight-scenario matrix is awaiting CI. Phase 1 is implemented as an initial slice but is not complete: unique sequence accounting, cross-stream progress/reordering, and receive-side PPID/context checks remain.
