@@ -108,7 +108,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     struct sctp_initmsg init;
     struct sctp_udpencaps enc;
     struct sctp_event event;
-    uint32_t receive_context = CLIENT_CONTEXT;
+    struct sctp_assoc_value receive_context;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
     uint16_t seen = 0;
     unsigned int i;
@@ -146,6 +146,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         perror("SCTP_INITMSG");
         goto out;
     }
+    receive_context.assoc_id = SCTP_FUTURE_ASSOC;
+    receive_context.assoc_value = CLIENT_CONTEXT;
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_CONTEXT,
                            &receive_context, sizeof(receive_context)) < 0) {
         perror("SCTP_CONTEXT");

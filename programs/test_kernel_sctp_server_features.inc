@@ -11,7 +11,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
-    uint32_t receive_context = SERVER_CONTEXT;
+    struct sctp_assoc_value receive_context;
 
     (void)remote_udp;
 
@@ -71,6 +71,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
             perror("SCTP_RECVRCVINFO"); goto out;
         }
     }
+    receive_context.assoc_id = SCTP_CURRENT_ASSOC;
+    receive_context.assoc_value = SERVER_CONTEXT;
     if (setsockopt(conn, IPPROTO_SCTP, SCTP_CONTEXT,
                     &receive_context, sizeof(receive_context)) < 0) {
         perror("SCTP_CONTEXT"); goto out;

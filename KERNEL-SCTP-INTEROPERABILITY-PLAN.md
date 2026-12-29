@@ -200,3 +200,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - RFC 6458 defines `SCTP_CONTEXT` as the receiver's local context value returned in receive metadata. Updated both endpoints to set distinct local `SCTP_CONTEXT` values and validate those values in `sctp_rcvinfo.rcv_context`. The sender's `snd_context` is not treated as a wire field.
 - Added explicit association-change diagnostics and retained COMM_UP validation. Actual negotiated stream use is verified by sending on stream IDs 0 through 3 and checking the native peer's receive metadata.
 - The next run will identify the exact association notification values if negotiation still fails.
+
+
+### Commit 15 - pass the SCTP_CONTEXT option structure
+
+- The next CI run confirmed that the client reached the feature test but `SCTP_CONTEXT` failed with `EINVAL`. Inspection of the usrsctp implementation showed that this option takes `struct sctp_assoc_value`, not a bare `uint32_t`.
+- Updated the usrsctp endpoint to set the context for `SCTP_FUTURE_ASSOC` and the accepted native-kernel endpoint to set it for `SCTP_CURRENT_ASSOC`, using the API-defined structure.
+- The preceding run did not reach message exchange after this option failure. A fresh cross-platform run is required.
