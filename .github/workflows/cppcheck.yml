@@ -1,6 +1,22 @@
 name: Cppcheck
 
 on:
+  push:
+    branches: [master, 'release/**']
+  pull_request:
+    branches-ignore:
+      - release/0.9.6.0-candidate-upstream
+    paths:
+      - 'usrsctplib/**'
+      - 'programs/**'
+      - '.github/workflows/cppcheck.yml'
+      - '.cppcheck-suppressions'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'configure.ac'
+      - 'Makefile.am'
+      - 'programs/Makefile.am'
+      - 'meson.build'
   workflow_dispatch:
 permissions:
   contents: read

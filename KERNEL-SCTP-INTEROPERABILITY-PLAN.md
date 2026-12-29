@@ -37,7 +37,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 - [x] Define and implement the fixed-width versioned test-control message format and common validation checks.
 - [x] Add `sctp_interop_client` source and register it in the existing build.
 - [x] Extend the native server to handle feature-test modes and report explicit pass/fail outcomes.
-- [x] Keep the six baseline runner scenarios unchanged; CI verification is pending.
+- [x] Keep the six baseline runner scenarios unchanged and verify them in the ten-scenario Linux/FreeBSD matrix.
 
 ### Phase 1: multistreaming and message semantics
 
@@ -65,7 +65,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [ ] Reset outgoing and incoming streams using RFC 6525.
 - [ ] Verify reset completion and stream-reset notifications.
-- [ ] Add outbound streams and verify negotiated stream counts and use of new streams.
+- [x] Add outbound streams and verify negotiated stream counts and use of new streams on Linux and FreeBSD.
 - [ ] Verify SSN reset semantics independently from association shutdown.
 
 ### Phase 5: authentication and address management
@@ -93,8 +93,8 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 ### Integration and completion
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [x] Run six baseline and two multistream scenarios on Linux; I-DATA data exchange is explicitly skipped and remains unverified.
-- [x] Run the complete baseline and feature matrix on FreeBSD 15 (8/8 scenarios), including kernel-side I-DATA interleaving and cross-stream progress.
+- [x] Run ten scenarios on Linux: six baseline, two RFC 6525 stream-reconfiguration, and two I-DATA-negotiation scenarios; I-DATA data transfer is explicitly skipped and remains unverified.
+- [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -638,3 +638,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Gated the accepted-socket scheduler configuration on I-DATA mode as intended; the prior change had gated the listener setting but left the accepted-socket setting unconditional.
 - Increased the feature receive timeout to 60 seconds on both listener and accepted socket to accommodate the FreeBSD stream-change notification latency seen in the trace.
 - RFC 6525 remains unverified on FreeBSD until the new sequence passes CI.
+
+
+### Commit 70 - verify RFC 6525 and scope temporary CI suppression
+
+- CI run [52563596871](https://github.com/jasminsehic/usrsctp/actions/runs/52563596871) passed both Ubuntu 24.04 and FreeBSD 15.
+- Linux: six baseline scenarios passed; two I-DATA scenarios verified negotiation and explicitly skipped data transfer; two isolated RFC 6525 scenarios passed stream addition and stream-4 data/echo over IPv4 and IPv6.
+- FreeBSD: six baseline scenarios passed; two I-DATA scenarios verified two 64 KiB messages, partial-delivery reassembly, and native-kernel interleaving over IPv4 and IPv6; two isolated RFC 6525 scenarios passed separate inbound/outbound stream-add requests and validated stream-4 data/echo over IPv4 and IPv6.
+- The FreeBSD usrsctp echo receive path reports `interleaved=0`; the native FreeBSD kernel receive path independently verifies interleaved I-DATA. The plan does not claim both directions interleave.
+- Review found eight unrelated workflow files had been changed to `workflow_dispatch` only. Restored the seven workflows with broad PR triggers and excluded only PRs targeting `release/0.9.6.0-candidate-upstream`. The ABI workflow's original master-only PR trigger is to be restored in the next cleanup commit.
+- The final scope review and remaining RFC phases are still outstanding. RFC 6525 stream addition is now verified; stream reset/SSN reset, PR-SCTP, AUTH, ADD-IP/multihoming, one-to-many sockets, and deterministic impairment remain.

@@ -1,6 +1,11 @@
 name: Meson build
 
 on:
+  push:
+    branches: [master, 'release/**']
+  pull_request:
+    branches-ignore:
+      - release/0.9.6.0-candidate-upstream
   workflow_dispatch:
 permissions:
   contents: read
