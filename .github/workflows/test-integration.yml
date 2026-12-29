@@ -28,7 +28,7 @@ jobs:
           cmake -S . -B build-linux-kernel -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
             -Dsctp_build_programs=ON
-          cmake --build build-linux-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client sctp_interop_client
+          cmake --build build-linux-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client
       - name: Test against Linux kernel SCTP
         run: sudo sh scripts/test-kernel-sctp-interoperability.sh --build-dir build-linux-kernel
 
@@ -47,5 +47,5 @@ jobs:
           run: |
             set -eux
             cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
-            cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall
+            cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client
             sh scripts/test-kernel-sctp-interoperability.sh --build-dir build-freebsd-kernel
