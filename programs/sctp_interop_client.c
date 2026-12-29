@@ -608,7 +608,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         make_message(msg, 1, sid, (uint16_t)i, flags);
         memset(&si, 0, sizeof(si));
         si.snd_sid = sid;
-        si.snd_flags = flags ? SCTP_UNORDERED : 0;
+        si.snd_flags = (flags ? SCTP_UNORDERED : 0) |
+                       (test_idata ? SCTP_EOR : 0);
         si.snd_ppid = htonl(MAGIC);
         si.snd_context = i + 1;
         if (usrsctp_sendv(s, msg, sizeof(msg), NULL, 0, &si, sizeof(si),

@@ -729,3 +729,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Enabled usrsctp `SCTP_EXPLICIT_EOR` for I-DATA scenarios and changed the sender to submit each large message in 4 KiB partial-message fragments, alternating streams. The final fragment of each message carries `SCTP_EOR`. The short cross-stream progress message is sent after the first fragment pair while both large messages remain incomplete.
 - This makes two incomplete messages simultaneously available to the round-robin-packet scheduler instead of relying on timing between two whole-message send calls. The strict native-kernel interleaving check remains unchanged.
 - I-DATA completion is marked pending again until repeated FreeBSD IPv4/IPv6 CI runs confirm the new method is stable.
+
+
+### Commit 81 - terminate initial messages with explicit EOR
+
+- The first explicit-EOR attempt in run [52578347754](https://github.com/jasminsehic/usrsctp/actions/runs/52578347754) failed on FreeBSD before reaching the large-message phase. The new socket option correctly made send calls partial by default, but the twelve existing short multistream messages were not marked with `SCTP_EOR`; the kernel therefore reported an incomplete message.
+- Updated those initial messages to carry `SCTP_EOR` whenever the I-DATA test enables `SCTP_EXPLICIT_EOR`. The large-message fragments remain open until their final fragment, and the progress message is explicitly terminated.
+- This fixes the test-harness message-boundary mistake; deterministic interleaving remains pending fresh CI.
