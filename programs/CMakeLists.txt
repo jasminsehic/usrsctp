@@ -137,7 +137,6 @@ list(APPEND check_programs
 	http_client.c
 	http_client_upcall.c
 	sctp_interop_client.c
-	sctp_udp_impairment_proxy.c
 	rtcweb.c
 	st_client.c
 	test_getaddrs.c
@@ -146,6 +145,10 @@ list(APPEND check_programs
 	tsctp.c
 	tsctp_upcall.c
 )
+
+if(UNIX)
+	list(APPEND check_programs sctp_udp_impairment_proxy.c)
+endif()
 
 # These AF_CONN regression tests do not require POSIX threads.
 list(APPEND check_programs test_reset_unordered.c)

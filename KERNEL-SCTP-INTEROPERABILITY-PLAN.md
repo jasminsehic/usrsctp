@@ -663,3 +663,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The proxy logs the deliberate PR DATA drop and the FORWARD-TSN forwarding event so the runner can assert both independently of application delivery.
 - Registered the utility in the existing programs CMake list and the existing Linux/FreeBSD integration workflow build targets. No workflow was added.
 - This commit adds the deterministic impairment mechanism only; the TTL/RTX client/server scenarios are the next task and are not marked complete.
+
+
+### Commit 73 - fix proxy target registration and CI build invocation
+
+- The first proxy-build CI run failed before compiling the new source: the target name had been inserted on a separate shell line, so the runner attempted to execute `sctp_udp_impairment_proxy` as a command.
+- Corrected both Linux and FreeBSD CMake build commands to include the proxy target on the `cmake --build --target` line.
+- Guarded the POSIX-only proxy target with `if(UNIX)` so adding the relay does not introduce a Windows program-build regression.
+- No PR-SCTP scenario is enabled yet; this commit only makes the proxy buildable on the supported test platforms.
