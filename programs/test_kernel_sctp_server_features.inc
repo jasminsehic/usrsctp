@@ -345,10 +345,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
             perror("feature peer shutdown"); goto out;
         }
     }
-    if (shutdown(conn, SHUT_WR) < 0) {
-        perror("feature shutdown response");
-        goto out;
-    }
+    /* The kernel automatically acknowledges the peer's orderly SHUTDOWN. */
     puts("PASS kernel multistream ordering, metadata and message boundaries verified");
     result = 0;
 out:

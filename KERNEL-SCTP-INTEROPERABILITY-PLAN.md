@@ -256,3 +256,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD then exposed a shutdown race: the kernel server initiated SHUTDOWN immediately after sending its echo, so the usrsctp association could complete its close before the client called `usrsctp_shutdown()`. Linux tolerated that ordering; FreeBSD returned `ENOTCONN`.
 - Changed the native server to wait for the client's orderly SHUTDOWN first, then issue its own write-side shutdown to complete the handshake. This preserves a deterministic client-initiated close and avoids depending on timing differences between kernel implementations.
 - A fresh two-platform run is required to confirm the adjusted shutdown sequence.
+
+
+### Commit 22 - let the native kernel acknowledge peer-initiated shutdown
+
+- The client-initiated shutdown sequence completed on Linux. FreeBSD confirmed that receiving the client's SHUTDOWN causes the native kernel SCTP stack to acknowledge and advance the association automatically; a subsequent application `shutdown(SHUT_WR)` returned `ENOTCONN`.
+- Removed the redundant server-side shutdown call. The native server now waits for orderly EOF from the client and then closes the accepted socket; the kernel handles SHUTDOWN_ACK/SHUTDOWN_COMPLETE as specified.
+- Both platforms have now passed large-message reassembly and partial-delivery validation at both endpoints; this commit removes only the redundant shutdown operation. A new cross-platform run will verify full completion.
