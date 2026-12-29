@@ -743,3 +743,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52578750940](https://github.com/jasminsehic/usrsctp/actions/runs/52578750940) passed the Linux job. On FreeBSD, the native kernel receiver confirmed actual interleaving and reassembled both 64 KiB messages from 68 partial deliveries, but the usrsctp client rejected the kernel's echoed messages with a duplicate/oversized-fragment error.
 - The failure now reports stream ID, stream index, completion state, current offset, fragment length, message flags, and fragment count. The kernel peer also logs each complete I-DATA echo it queues.
 - The kernel receive/interleaving portion is independently demonstrated; client-side reassembly and the complete round trip remain unverified. No assertion has been relaxed.
+
+
+### Commit 83 - trace I-DATA echo message boundaries
+
+- Run [52579205734](https://github.com/jasminsehic/usrsctp/actions/runs/52579205734) passed Linux. FreeBSD confirmed the client-to-kernel direction was correctly interleaved and reassembled, and the kernel queued both 64 KiB echoes. The IPv4 echo round trip passed; IPv6 failed on stream 2 after 16 partial-delivery reads, with 65,216 bytes accumulated and a further 4,096-byte fragment arriving without EOR.
+- Added per-fragment receive tracing with stream ID, SSN, current offset, fragment length, EOR state, TSN and cumulative TSN. This will distinguish a duplicate message, a wrong message boundary, or an unexpected receive-length issue in the kernel-to-usrsctp direction.
+- No reassembly checks were relaxed.

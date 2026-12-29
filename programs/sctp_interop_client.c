@@ -196,6 +196,11 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
             fprintf(stderr, "unexpected stream %u during I-DATA pair\n", ri.rcv_sid);
             return -1;
         }
+        fprintf(stderr, "I-DATA receive fragment stream=%u ssn=%u offset=%lu length=%ld "
+                "eor=%d tsn=%u cumtsn=%u\n",
+                ri.rcv_sid, ri.rcv_ssn, (unsigned long)offsets[index],
+                (long)length, (message_flags & MSG_EOR) != 0,
+                ri.rcv_tsn, ri.rcv_cumtsn);
         if (complete[index] || offsets[index] + (size_t)length > LARGE_SIZE) {
             fprintf(stderr, "duplicate or oversized I-DATA fragment: stream=%u index=%d "
                     "complete=%d offset=%lu length=%lu flags=0x%x fragments=%u\n",
