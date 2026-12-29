@@ -50,7 +50,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [ ] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. IPv4 passes. IPv6 has repeatedly stalled after the client reassembles the first 64 KiB kernel echo and sends its application-level acknowledgement; the kernel server does not advance to the second echo. The acknowledgement is being moved to a dedicated UDP test-control channel so it does not depend on the SCTP data path under test. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
+- [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The test-control UDP channel sequences the two kernel echoes only after the client has fully reassembled the first; both address families passed in runs 52595579872 and 52597775421. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
 - [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
@@ -966,3 +966,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The latest Linux runtime log showed the PR-SCTP reliable successor was received correctly, but the native server returned a 512-byte response instead of the 20-byte feature message. The expanded diagnostic buffer had matched the PR-SCTP helper rather than the stream-reset helper.
 - Restored the PR-SCTP receive/echo buffer to `FEATURE_SIZE`. Expanded only the stream-reset receive buffer to hold notifications, while explicitly limiting its echoed application message to `FEATURE_SIZE`.
 - Linux stream reset passed in both address families in run [52597128955](https://github.com/jasminsehic/usrsctp/actions/runs/52597128955); the PR-SCTP failure was caused by this test-helper buffer-size regression, not by PR-SCTP behavior. The corrected run is pending.
+
+
+### Commit 113 - serialize the two RFC 6525 reset directions
+
+- FreeBSD reports both expected reset-completion events, but the client-to-kernel post-reset message was not observed by the native server. Linux passes the previous bidirectional reset test.
+- Changed the test sequence to avoid overlapping the two directions: the kernel first resets its outgoing SSN and sends a post-reset message; the usrsctp client validates that message and SSN zero; only then does the client reset its outgoing SSN and send a message for the kernel to validate and echo.
+- This independently tests kernel-to-usrsctp and usrsctp-to-kernel stream reuse after each endpoint's reset has completed. It avoids initiating the second direction until the first direction has demonstrated post-reset delivery.
+- Marked FreeBSD I-DATA interleaving complete after two consecutive runs passed both IPv4 and IPv6 with the test-control sequencing channel. Linux I-DATA data transfer remains explicitly unsupported/skipped in the common matrix.
+- RFC 6525 stream reset remains incomplete until the sequential-direction test passes on FreeBSD. CI verification is pending.

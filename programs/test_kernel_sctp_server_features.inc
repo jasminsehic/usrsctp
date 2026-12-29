@@ -597,8 +597,50 @@ feature_reset_streams(int fd)
         return -1;
     }
     if (feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_OUTGOING_SSN,
-                                            FEATURE_ADDED_STREAM) < 0 ||
-        feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_INCOMING_SSN,
+                                            FEATURE_ADDED_STREAM) < 0) {
+        return -1;
+    }
+
+    memset(data, 0, sizeof(data));
+    {
+        uint32_t magic = htonl(FEATURE_MAGIC);
+        uint16_t stream = htons(FEATURE_ADDED_STREAM);
+        uint16_t sequence = htons(700);
+        char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+        struct iovec siov;
+        struct msghdr smsg;
+        struct cmsghdr *scm;
+        struct sctp_sndinfo *snd;
+
+        memcpy(data, &magic, 4);
+        data[4] = 1;
+        data[5] = 2;
+        memcpy(data + 6, &stream, 2);
+        memcpy(data + 8, &sequence, 2);
+        memcpy(data + 10, &stream, 2);
+        memcpy(data + 12, "SCTPTEST", 8);
+        memset(&smsg, 0, sizeof(smsg));
+        memset(send_control, 0, sizeof(send_control));
+        siov.iov_base = data;
+        siov.iov_len = FEATURE_SIZE;
+        smsg.msg_iov = &siov;
+        smsg.msg_iovlen = 1;
+        smsg.msg_control = send_control;
+        smsg.msg_controllen = sizeof(send_control);
+        scm = CMSG_FIRSTHDR(&smsg);
+        scm->cmsg_level = IPPROTO_SCTP;
+        scm->cmsg_type = SCTP_SNDINFO;
+        scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+        snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+        memset(snd, 0, sizeof(*snd));
+        snd->snd_sid = FEATURE_ADDED_STREAM;
+        snd->snd_ppid = htonl(FEATURE_MAGIC);
+        if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
+            perror("kernel sendmsg post-reset stream probe");
+            return -1;
+        }
+    }
+    if (feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_INCOMING_SSN,
                                             FEATURE_ADDED_STREAM) < 0) {
         return -1;
     }

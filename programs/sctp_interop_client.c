@@ -417,6 +417,25 @@ test_stream_reset(struct socket *s)
                                     ADDED_STREAM) < 0) {
         return -1;
     }
+    length = read_data_message(s, message, sizeof(message), &ri,
+                               &association_up, &interleaving_supported);
+    if (length != SIZE) return -1;
+    memcpy(&magic, message, 4);
+    memcpy(&value, message + 6, 2);
+    {
+        uint16_t sequence;
+        memcpy(&sequence, message + 8, 2);
+        if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
+            ntohs(value) != ADDED_STREAM || ntohs(sequence) != 700 ||
+            ri.rcv_sid != ADDED_STREAM || ri.rcv_ssn != 0 ||
+            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
+            memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
+            fprintf(stderr, "kernel-to-usrsctp post-reset message validation failed (sid=%u ssn=%u)\\n",
+                    ri.rcv_sid, ri.rcv_ssn);
+            return -1;
+        }
+    }
+    fprintf(stderr, "verified kernel-to-usrsctp post-reset stream reuse (SSN=0)\\n");
     memset(reset_storage, 0, sizeof(reset_storage));
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
