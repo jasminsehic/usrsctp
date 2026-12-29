@@ -1078,6 +1078,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
     result = 0;
 out:
     if (conn >= 0) close(conn);
+    if (control_fd >= 0) close(control_fd);
     if (listener >= 0) close(listener);
     return result;
 }

@@ -1088,6 +1088,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     puts("PASS multistream: four streams, ordered sequence, unordered messages, PPID/context and association notification verified");
     rc = 0;
 out:
+    if (control_fd >= 0) close(control_fd);
     for (i = 0; i < LARGE_COUNT; i++) { free(large_out[i]); free(large_in[i]); }
     if (s != NULL) {
         usrsctp_close(s);

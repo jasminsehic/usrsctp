@@ -928,3 +928,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added explicit cleanup for the client and native server UDP test-control sockets on all exit paths.
 - Normalized the new control-channel diagnostic strings to use actual line breaks.
 - This completes the resource lifecycle for the I-DATA synchronization channel; the next CI run will verify compilation and the FreeBSD IPv6 scenario.
+
+
+### Commit 107 - apply test-control socket cleanup on both endpoints
+
+- Ensured the new control UDP descriptors are closed from the common cleanup labels in both the client and native server, including early-error exits.
+- The control-channel setup, validation and SCTP I-DATA test semantics are unchanged. CI verification remains pending.
