@@ -940,3 +940,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - The native server now explicitly includes `<stdint.h>`, which provides `UINT16_MAX` used by the I-DATA control-port overflow guard. This avoids relying on indirect platform header inclusion.
 - No test behavior changed. The current control-channel build and runtime verification will be rerun at the updated head.
+
+
+### Commit 109 - fix I-DATA control-channel client declarations
+
+- The first build of the control-channel change caught literal newline escape sequences in the expanded `read_large_pair` declaration and call, and the run-scope control socket variables had not been inserted.
+- Corrected both declarations and added the client control descriptor/address variables and cleanup. The previous build did not reach runtime; the next run must compile and exercise both families.

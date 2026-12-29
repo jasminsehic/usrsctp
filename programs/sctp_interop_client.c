@@ -126,7 +126,9 @@ validate_large_message(const uint8_t *data, uint8_t type, unsigned int index)
 }
 
 static int
-read_large_pair(struct socket *s, int control_fd,\n                const struct sockaddr *control_peer, socklen_t control_peerlen,\n                uint8_t *data[LARGE_COUNT], int association_up)
+read_large_pair(struct socket *s, int control_fd,
+                const struct sockaddr *control_peer, socklen_t control_peerlen,
+                uint8_t *data[LARGE_COUNT], int association_up)
 {
     size_t offsets[LARGE_COUNT] = {0, 0};
     unsigned int fragments[LARGE_COUNT] = {0, 0};
@@ -638,6 +640,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     unsigned int i;
     int association_up = 0;
     int interleaving_supported = 0;
+    int control_fd = -1;
+    struct sockaddr_storage control_peer;
     uint8_t *large_out[LARGE_COUNT] = {NULL, NULL};
     uint8_t *large_in[LARGE_COUNT] = {NULL, NULL};
     int rc = 1;
@@ -1025,7 +1029,9 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     if (test_idata && skip_idata) {
         puts("SKIP I-DATA data exchange: RFC 8260 negotiation verified; Linux UDP-encapsulation receive path did not deliver I-DATA in the current kernel test.");
     } else if (test_idata) {
-        int fragments = read_large_pair(s, control_fd,\n                                       (struct sockaddr *)&control_peer, peerlen,\n                                       large_in, association_up);
+        int fragments = read_large_pair(s, control_fd,
+                                       (struct sockaddr *)&control_peer, peerlen,
+                                       large_in, association_up);
         if (fragments < 4) { fprintf(stderr, "I-DATA messages were not partially delivered\n"); goto out; }
         printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\n", (unsigned int)LARGE_SIZE, fragments);
     } else {
