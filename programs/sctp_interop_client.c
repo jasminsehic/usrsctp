@@ -974,7 +974,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                         goto out;
                     }
                     send_failed_seen = 1;
-                    fprintf(stderr, "verified SCTP_SEND_FAILED_EVENT for sent %s message\n");
+                    fprintf(stderr, "verified SCTP_SEND_FAILED_EVENT for sent %s message\n",
+                            test_pr_sctp_rtx ? "RTX" : "TTL");
                 } else if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
                            (size_t)length >= sizeof(struct sctp_assoc_change) &&
                            notification->sn_assoc_change.sac_state == SCTP_COMM_UP) {

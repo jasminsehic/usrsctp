@@ -882,3 +882,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The existing IPv4/IPv6 stream-reconfiguration scenarios now fail unless both endpoints verify reset notifications and successful stream reuse.
 - Fixed the remaining PR-SCTP diagnostics so send-failed notifications identify TTL versus RTX correctly; no TTL-only label remains in the generic failure path.
 - CI verification is pending. The previous FreeBSD IPv6 I-DATA run was intermittent: the client logged its first kernel echo acknowledgement, but the server did not log receiving it before timeout. A rerun is in progress and will be assessed separately.
+
+
+### Commit 100 - complete PR-SCTP diagnostic format arguments
+
+- Final source inspection found the policy-specific send-failed diagnostic had been changed to a `%s` format but its TTL/RTX argument had not been added. Corrected the format call before accepting the next CI result.
+- The stream-reset implementation from commit 99 is now awaiting compilation and runtime verification on Linux and FreeBSD.
