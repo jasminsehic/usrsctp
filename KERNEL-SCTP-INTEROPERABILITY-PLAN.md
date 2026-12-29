@@ -410,3 +410,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Linux's IPv4 and IPv6 scenarios now pass with the documented I-DATA data-transfer skip; Linux verifies four-stream ordered/unordered traffic and RFC 8260 negotiation.
 - FreeBSD IPv4 passes the complete I-DATA transfer/interleaving test. FreeBSD IPv6 fails during the small-message metadata checks, before the large-message test, and the client's subsequent I-DATA send fails because the server has already closed the association.
 - Expanded the native server's failure log to print message sequence, stream, PPID, receive context, unordered flags, SCTP message flags, and payload validation. The next run will identify which IPv6 receive field differs.
+
+
+### Commit 42 - record passing Linux and FreeBSD Phase 1/2 verification
+
+- CI run [52544265933](https://github.com/jasminsehic/usrsctp/actions/runs/52544265933) passed both jobs.
+- Linux passed all eight scenarios, including the six original baseline cases and the two multistream feature cases. The feature client verifies RFC 8260 negotiation, four streams, ordered/unordered delivery, message boundaries, PPID/context and association notifications. Large I-DATA data transfer is skipped and reported on Linux due the observed UDP-encapsulation receive behavior.
+- FreeBSD 15 passed all eight scenarios, including both IPv4 and IPv6 full I-DATA transfers. The native kernel received two 64 KiB messages interleaved across streams 2 and 3 and reassembled them through partial delivery; the usrsctp client validated both echoed messages.
+- Phase 1 is complete for the shared Linux/FreeBSD matrix. Phase 2 is complete on FreeBSD and negotiation-only on Linux pending a separate resolution of the Linux UDP-encapsulation I-DATA receive limitation.
+- Next: add PR-SCTP timed/RTX abandonment and Forward-TSN validation using a deterministic impairment path, then stream reconfiguration.
