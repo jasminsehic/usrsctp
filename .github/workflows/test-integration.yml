@@ -57,7 +57,11 @@ jobs:
           cpu: 2
           disable-cache: true
           prepare: pkg install -y cmake gmake
-          run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
+          run: |
+            set -eux
+            cmake -S . -B build-freebsd-kernel -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+            cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall
+            python3 .github/scripts/freebsd-kernel-sctp-interoperability.py --build-dir build-freebsd-kernel
 
   netbsd:
     name: NetBSD 10 - CTest local integration test

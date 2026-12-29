@@ -1,0 +1,306 @@
+/*
+ * Native FreeBSD kernel SCTP peer for the userspace interoperability tests.
+ *
+ * Usage: test_kernel_sctp_server --ip4|--ip6 sctp-port remote-udp-port
+ */
+
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/sctp.h>
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define REQUEST_BUFFER_SIZE 4096
+#define KERNEL_UDP_ENCAP_PORT 9899
+
+static int
+parse_port(const char *text, uint16_t *port)
+{
+    char *end = NULL;
+    long value = strtol(text, &end, 10);
+
+    if ((end == text) || (*end != '\0') || (value < 1) || (value > 65535)) {
+        return (-1);
+    }
+    *port = (uint16_t)value;
+    return (0);
+}
+
+static int
+set_receive_timeout(int fd)
+{
+    struct timeval timeout;
+
+    timeout.tv_sec = 10;
+    timeout.tv_usec = 0;
+    return (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO,
+                       &timeout, sizeof(timeout)));
+}
+
+static int
+set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port)
+{
+    struct sctp_udpencaps encapsulation;
+
+    memset(&encapsulation, 0, sizeof(encapsulation));
+    encapsulation.sue_assoc_id = 0;
+    encapsulation.sue_port = htons(remote_udp_port);
+
+    if (family == AF_INET) {
+        struct sockaddr_in *address;
+
+        address = (struct sockaddr_in *)&encapsulation.sue_address;
+        address->sin_family = AF_INET;
+        address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    } else {
+        struct sockaddr_in6 *address;
+
+        address = (struct sockaddr_in6 *)&encapsulation.sue_address;
+        address->sin6_family = AF_INET6;
+        address->sin6_addr = in6addr_loopback;
+    }
+
+    return (setsockopt(fd, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
+                       &encapsulation, sizeof(encapsulation)));
+}
+
+static int
+send_all(int fd, const char *buffer, size_t length)
+{
+    size_t offset = 0;
+
+    while (offset < length) {
+        ssize_t sent = send(fd, buffer + offset, length - offset, 0);
+
+        if (sent < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return (-1);
+        }
+        if (sent == 0) {
+            return (-1);
+        }
+        offset += (size_t)sent;
+    }
+    return (0);
+}
+
+static int
+serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
+{
+    int listener = -1;
+    int connection = -1;
+    int result = 1;
+    int reuse = 1;
+    char request[REQUEST_BUFFER_SIZE];
+    size_t request_length = 0;
+    struct sctp_udpencaps encapsulation;
+    static const char response_body[] = "native kernel SCTP\n";
+    char response[256];
+    int response_length;
+
+    listener = socket(family, SOCK_STREAM, IPPROTO_SCTP);
+    if (listener < 0) {
+        perror("kernel SCTP socket");
+        goto out;
+    }
+    if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR,
+                   &reuse, sizeof(reuse)) < 0) {
+        perror("SO_REUSEADDR");
+        goto out;
+    }
+    if (set_receive_timeout(listener) < 0) {
+        perror("listener receive timeout");
+        goto out;
+    }
+
+    memset(&encapsulation, 0, sizeof(encapsulation));
+    encapsulation.sue_assoc_id = 0;
+    encapsulation.sue_port = htons(remote_udp_port);
+    if (family == AF_INET) {
+        struct sockaddr_in *remote;
+
+        remote = (struct sockaddr_in *)&encapsulation.sue_address;
+        remote->sin_family = AF_INET;
+        remote->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    } else {
+        struct sockaddr_in6 *remote;
+
+        remote = (struct sockaddr_in6 *)&encapsulation.sue_address;
+        remote->sin6_family = AF_INET6;
+        remote->sin6_addr = in6addr_loopback;
+    }
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
+                   &encapsulation, sizeof(encapsulation)) < 0) {
+        perror("listener SCTP_REMOTE_UDP_ENCAPS_PORT");
+        goto out;
+    }
+
+    if (family == AF_INET) {
+        struct sockaddr_in local;
+
+        memset(&local, 0, sizeof(local));
+        local.sin_family = AF_INET;
+        local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        local.sin_port = htons(sctp_port);
+        if (bind(listener, (struct sockaddr *)&local, sizeof(local)) < 0) {
+            perror("IPv4 SCTP bind");
+            goto out;
+        }
+    } else {
+        struct sockaddr_in6 local;
+        int v6only = 1;
+
+        memset(&local, 0, sizeof(local));
+        local.sin6_family = AF_INET6;
+        local.sin6_addr = in6addr_loopback;
+        local.sin6_port = htons(sctp_port);
+        if (setsockopt(listener, IPPROTO_IPV6, IPV6_V6ONLY,
+                       &v6only, sizeof(v6only)) < 0) {
+            perror("IPV6_V6ONLY");
+            goto out;
+        }
+        if (bind(listener, (struct sockaddr *)&local, sizeof(local)) < 0) {
+            perror("IPv6 SCTP bind");
+            goto out;
+        }
+    }
+
+    if (listen(listener, 1) < 0) {
+        perror("SCTP listen");
+        goto out;
+    }
+
+    printf("READY family=%s sctp_port=%u remote_udp_port=%u\n",
+           family == AF_INET ? "IPv4" : "IPv6",
+           (unsigned int)sctp_port, (unsigned int)remote_udp_port);
+    fflush(stdout);
+
+    connection = accept(listener, NULL, NULL);
+    if (connection < 0) {
+        perror("SCTP accept");
+        goto out;
+    }
+    if (set_receive_timeout(connection) < 0) {
+        perror("accepted socket receive timeout");
+        goto out;
+    }
+    if (set_remote_encapsulation(connection, family, remote_udp_port) < 0) {
+        perror("accepted socket SCTP_REMOTE_UDP_ENCAPS_PORT");
+        goto out;
+    }
+
+    memset(request, 0, sizeof(request));
+    while (request_length < sizeof(request) - 1) {
+        ssize_t received;
+
+        received = recv(connection, request + request_length,
+                        sizeof(request) - request_length - 1, 0);
+        if (received < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            perror("receive SCTP request");
+            goto out;
+        }
+        if (received == 0) {
+            fprintf(stderr, "Peer closed before completing its request\n");
+            goto out;
+        }
+        request_length += (size_t)received;
+        request[request_length] = '\0';
+        if (strstr(request, "\r\n\r\n") != NULL) {
+            break;
+        }
+    }
+
+    if (strncmp(request, "GET / HTTP/1.0\r\n", 15) != 0 ||
+        strstr(request, "\r\n\r\n") == NULL) {
+        fprintf(stderr, "Unexpected or incomplete application request: %s\n",
+                request);
+        goto out;
+    }
+    printf("Received complete HTTP-like request (%lu bytes)\n",
+           (unsigned long)request_length);
+
+    response_length = snprintf(
+        response, sizeof(response),
+        "HTTP/1.0 200 OK\r\n"
+        "Content-Type: text/plain\r\n"
+        "Content-Length: %lu\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+        "%s",
+        (unsigned long)(sizeof(response_body) - 1), response_body);
+    if (response_length < 0 ||
+        (size_t)response_length >= sizeof(response) ||
+        send_all(connection, response, (size_t)response_length) < 0) {
+        perror("send SCTP response");
+        goto out;
+    }
+
+    /*
+     * Send an orderly SCTP shutdown after the response. The three clients
+     * treat peer EOF as completion of their request/response exchange.
+     */
+    if (shutdown(connection, SHUT_WR) < 0) {
+        perror("SCTP shutdown");
+        goto out;
+    }
+    for (;;) {
+        char discard[256];
+        ssize_t received = recv(connection, discard, sizeof(discard), 0);
+
+        if (received == 0) {
+            break;
+        }
+        if (received < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            perror("wait for peer SCTP shutdown");
+            goto out;
+        }
+    }
+
+    puts("Native FreeBSD kernel SCTP exchange completed.");
+    result = 0;
+
+out:
+    if (connection >= 0) {
+        close(connection);
+    }
+    if (listener >= 0) {
+        close(listener);
+    }
+    return (result);
+}
+
+int
+main(int argc, char *argv[])
+{
+    int family;
+    uint16_t sctp_port, remote_udp_port;
+
+    if (argc != 4 ||
+        (strcmp(argv[1], "--ip4") != 0 && strcmp(argv[1], "--ip6") != 0) ||
+        parse_port(argv[2], &sctp_port) != 0 ||
+        parse_port(argv[3], &remote_udp_port) != 0) {
+        fprintf(stderr,
+                "Usage: %s --ip4|--ip6 sctp-port remote-udp-port\n",
+                argv[0]);
+        return (2);
+    }
+
+    family = strcmp(argv[1], "--ip4") == 0 ? AF_INET : AF_INET6;
+    return (serve(family, sctp_port, remote_udp_port));
+}
