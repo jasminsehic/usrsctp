@@ -901,3 +901,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Corrected the server-side feature stream constant names after applying the server/client namespace separation. The shared feature sequence constant retains its original name, and the server-only stream ID is `FEATURE_ADDED_STREAM`.
 - This is a source-level correction before the next CI build; no runtime result is claimed.
+
+
+### Commit 103 - include the standard offset definition in the native server
+
+- Linux CI caught that the new native server reset helpers use `offsetof` but the server translation unit did not include `<stddef.h>`. The strict `-Werror` build rejected the implicit declaration and dependent expressions.
+- Added the required standard header. No runtime test ran in the Linux job for this commit; the FreeBSD build result is also being checked.
