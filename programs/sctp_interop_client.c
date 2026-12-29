@@ -228,6 +228,11 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
 }
 
 static int
+read_data_message(struct socket *s, uint8_t *data, size_t capacity,
+                  struct sctp_rcvinfo *ri, int *association_up,
+                  int *interleaving_supported);
+
+static int
 wait_for_added_stream(struct socket *s)
 {
     uint8_t data[256];
