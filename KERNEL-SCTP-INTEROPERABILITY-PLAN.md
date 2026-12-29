@@ -545,3 +545,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The first compile of the two-notification handling caught a control-flow error: the native helper's loop could exit after both notifications without returning a value, and it would also stop before reading the new-stream payload.
 - Restored the receive loop until the actual stream-4 message arrives. The data branch now explicitly requires that both inbound and outbound stream counts have reached five before accepting the payload.
 - This is a compile/control-flow correction; no new interoperability result is claimed.
+
+
+### Commit 59 - normalize platform-specific stream-change notification semantics
+
+- The latest Linux run confirmed both stream additions were successfully negotiated and delivered as two notifications. Linux reports each event's added-stream delta (for example inbound=1/outbound=0), whereas FreeBSD reports the resulting totals (for example inbound=5/outbound=4).
+- The native server now accumulates Linux event deltas and validates FreeBSD cumulative totals. It waits until the effective inbound and outbound counts both reach five before accepting stream-4 data.
+- The usrsctp client continues to validate cumulative totals, matching the userland stack's notification semantics.
+- The previous Linux run failed because the native server treated Linux's delta as a total. A fresh run is required to verify the platform-specific handling and the end-to-end echo.
