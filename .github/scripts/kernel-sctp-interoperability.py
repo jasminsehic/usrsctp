@@ -147,33 +147,18 @@ def run_scenario(server_binary, client_binary, description, family,
         wait_for_server(server)
 
         result = run([client_binary] + client_arguments, check=False, timeout=40)
-        if result.returncode != 0:
-            raise RuntimeError("{} exited with status {}".format(
-                description, result.returncode))
-        if description.startswith("st_client"):
-            if "Msg of length " not in result.stdout:
-                raise RuntimeError("{} did not report receiving SCTP data".format(
-                    description))
-        elif "native kernel SCTP" not in result.stdout:
-            raise RuntimeError("{} did not receive the kernel response body".format(
-                description))
 
         try:
             server_status = server.wait(timeout=12)
         except subprocess.TimeoutExpired:
             server.kill()
-            server.wait()
-            raise RuntimeError("{}: kernel server did not complete shutdown".format(
-                description))
+            server_status = server.wait()
+            print("ERROR: {}: kernel server did not complete shutdown".format(
+                description), flush=True)
         server_output = server.stdout.read()
         if server_output:
-            print(server_output, end="" if server_output.endswith("\n") else "\n",
-                  flush=True)
-        if server_status != 0:
-            raise RuntimeError("{}: kernel server exited with status {}".format(
-                description, server_status))
-
-        print("PASS: {}".format(description), flush=True)
+            print("kernel server output:\n" + server_output,
+                  end="" if server_output.endswith("\n") else "\n", flush=True)
     finally:
         if server is not None and server.poll() is None:
             server.terminate()
@@ -185,6 +170,22 @@ def run_scenario(server_binary, client_binary, description, family,
         stop_capture(capture)
 
     verify_capture(pcap_path, local_udp_port, description)
+
+    if server_status != 0:
+        raise RuntimeError("{}: kernel server exited with status {}".format(
+            description, server_status))
+    if result.returncode != 0:
+        raise RuntimeError("{} exited with status {}".format(
+            description, result.returncode))
+    if description.startswith("st_client"):
+        if "Msg of length " not in result.stdout:
+            raise RuntimeError("{} did not report receiving SCTP data".format(
+                description))
+    elif "native kernel SCTP" not in result.stdout:
+        raise RuntimeError("{} did not receive the kernel response body".format(
+            description))
+
+    print("PASS: {}".format(description), flush=True)
 
 
 def main():
