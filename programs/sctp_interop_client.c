@@ -263,15 +263,18 @@ wait_for_added_stream(struct socket *s)
                 &notification->sn_strchange_event;
 
             if (notification->sn_header.sn_type != SCTP_STREAM_CHANGE_EVENT ||
-                (size_t)length < sizeof(*change) ||
-                (change->strchange_flags &
+                (size_t)length < sizeof(*change)) {
+                fprintf(stderr, "unexpected stream-change notification: type=%u length=%ld\\n",
+                        (unsigned int)notification->sn_header.sn_type, (long)length);
+                return -1;
+            }
+            if ((change->strchange_flags &
                  (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
                 change->strchange_instrms != 5 ||
                 change->strchange_outstrms != 5) {
-                fprintf(stderr, "SCTP stream addition failed: type=%u length=%ld flags=0x%x in=%u out=%u\\n",
-                        (unsigned int)notification->sn_header.sn_type,
-                        (long)length, change->strchange_flags,
-                        change->strchange_instrms, change->strchange_outstrms);
+                fprintf(stderr, "SCTP stream addition failed: flags=0x%x in=%u out=%u\\n",
+                        change->strchange_flags, change->strchange_instrms,
+                        change->strchange_outstrms);
                 return -1;
             }
             puts("PASS stream reconfiguration: added one inbound and outbound stream");
