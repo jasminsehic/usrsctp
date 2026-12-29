@@ -648,3 +648,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The FreeBSD usrsctp echo receive path reports `interleaved=0`; the native FreeBSD kernel receive path independently verifies interleaved I-DATA. The plan does not claim both directions interleave.
 - Review found eight unrelated workflow files had been changed to `workflow_dispatch` only. Restored the seven workflows with broad PR triggers and excluded only PRs targeting `release/0.9.6.0-candidate-upstream`. The ABI workflow's original master-only PR trigger is to be restored in the next cleanup commit.
 - The final scope review and remaining RFC phases are still outstanding. RFC 6525 stream addition is now verified; stream reset/SSN reset, PR-SCTP, AUTH, ADD-IP/multihoming, one-to-many sockets, and deterministic impairment remain.
+
+
+### Commit 71 - finish CI trigger restoration and timing headroom
+
+- Restored `.github/workflows/abi-check.yml` to its original master-only pull-request trigger. Together with Commit 70, all eight unrelated workflows now retain their normal triggers; only pull requests targeting the release-candidate branch are excluded where their broad PR triggers would otherwise run on PR #71.
+- Updated the feature listener to use the 60-second receive timeout (the accepted association already used it) and increased only the RFC 6525 scenario's client watchdog to 60 seconds. The verified FreeBSD reconfiguration scenarios take about 32 seconds, so the earlier 40-second global watchdog left too little margin.
+- This commit changes no feature assertions. Fresh CI will reverify the final workflow configuration and timing changes.

@@ -190,9 +190,13 @@ run_scenario()
     fi
 
     CLIENT_PID=$!
+    client_timeout=40
+    if [ "$feature_mode" = "reconfig" ]; then
+        client_timeout=60
+    fi
     attempt=0
     while kill -0 "$CLIENT_PID" 2>/dev/null; do
-        if [ "$attempt" -ge 40 ]; then
+        if [ "$attempt" -ge "$client_timeout" ]; then
             kill "$CLIENT_PID" 2>/dev/null || true
             break
         fi

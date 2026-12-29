@@ -408,7 +408,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         }
     }
     if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
-        set_receive_timeout(listener) < 0) {
+        set_feature_receive_timeout(listener) < 0) {
         perror("feature listener options"); goto out;
     }
     if (enable_idata) {
