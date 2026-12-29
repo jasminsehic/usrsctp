@@ -611,3 +611,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The new reconfiguration-only scenario then failed before stream addition because `read_data_message()` unconditionally rejected associations that did not negotiate RFC 8260. That check belonged in the feature-specific caller, not in the generic association-up/receive helper.
 - The helper now validates only the SCTP association state and records whether I-DATA was negotiated. The caller enforces I-DATA presence for the I-DATA scenario and absence for the reconfiguration-only scenario.
 - This is a test-harness logic correction; RFC 6525 verification remains pending.
+
+
+### Commit 67 - use the default scheduler for isolated stream reconfiguration
+
+- The split-matrix run now passes all ten Linux scenarios. FreeBSD passes all six baseline scenarios and both full I-DATA scenarios.
+- FreeBSD's reconfiguration-only client receives both stream-change notifications and confirms five inbound/outbound streams, but its stream-4 message is not emitted on the UDP transport before the server's receive timeout.
+- The feature harness was still forcing the round-robin-packet scheduler in the reconfiguration-only association. That scheduler is needed for the I-DATA interleaving test, not for RFC 6525 stream addition.
+- Restricted the explicit scheduler selection to I-DATA associations on both endpoints. The reconfiguration-only association now uses each stack's default scheduler, removing an unrelated scheduler interaction from the RFC 6525 test.
+- FreeBSD RFC 6525 verification remains pending; the next run will determine whether the scheduler setting was responsible.

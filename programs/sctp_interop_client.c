@@ -511,8 +511,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 1;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED, &option, sizeof(option)) < 0) { perror("SCTP_INTERLEAVING_SUPPORTED"); goto out; }
         }
-        option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 2;
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS round-robin-packet"); goto out; }
+            option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 2;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS round-robin-packet"); goto out; }
     }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;

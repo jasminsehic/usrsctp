@@ -435,7 +435,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         if (setsockopt(listener, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET, &reset, sizeof(reset)) < 0) { perror("SCTP_ENABLE_STREAM_RESET"); goto out; }
     }
 #if defined(SCTP_STREAM_SCHEDULER)
-    {
+    if (enable_idata) {
         struct sctp_assoc_value scheduler_option;
         scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
         scheduler_option.assoc_value = 2; /* Linux SCTP_SS_RR */
@@ -445,7 +445,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         }
     }
 #elif defined(SCTP_PLUGGABLE_SS)
-    {
+    if (enable_idata) {
         struct sctp_assoc_value scheduler_option;
         scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
         scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
