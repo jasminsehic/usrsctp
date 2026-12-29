@@ -236,7 +236,7 @@ feature_wait_for_added_stream(int fd)
     uint16_t inbound_streams = 4;
     uint16_t outbound_streams = 4;
 
-    while (!notification_seen || inbound_streams < 5 || outbound_streams < 5) {
+    for (;;) {
         uint8_t data[128];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
         struct iovec iov;
@@ -302,7 +302,8 @@ feature_wait_for_added_stream(int fd)
         {
             uint32_t magic;
             uint16_t value;
-            if (!notification_seen || length != FEATURE_SIZE ||
+            if (!notification_seen || inbound_streams != 5 ||
+                outbound_streams != 5 || length != FEATURE_SIZE ||
                 !(msg.msg_flags & MSG_EOR) || ri == NULL ||
                 ri->rcv_sid != 4 || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
                 ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
