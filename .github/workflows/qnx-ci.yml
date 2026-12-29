@@ -1,0 +1,49 @@
+name: QNX CI
+
+on:
+  push:
+    branches:
+      - qnx/local-backup
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qnx-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qnx:
+    if: ${{ vars.ACCEPT_QNX_LICENSE == 'true' }}
+    name: QNX 8.0 - GitHub-hosted QEMU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build and test on QNX 8.0
+        uses: big14way/setup-qnx@b0e7a08b64eb49509f5f0255f0de1f8833e2f43e
+        with:
+          myqnx-user: ${{ secrets.MYQNX_USER }}
+          myqnx-password: ${{ secrets.MYQNX_PASSWORD }}
+          cache-passphrase: ${{ secrets.QNX_CACHE_PASSPHRASE }}
+          accept-qnx-license: ${{ vars.ACCEPT_QNX_LICENSE }}
+          build: |
+            cmake -S . -B build-qnx -DCMAKE_TOOLCHAIN_FILE="$SETUP_QNX_TOOLCHAIN" \
+              -Dsctp_build_programs=ON -Dsctp_werror=ON
+            cmake --build build-qnx --parallel 2
+          files: |
+            build-qnx/programs/test_recv_callback_deadlock
+            build-qnx/programs/test_forward_tsn_callback_race
+            build-qnx/programs/test_partial_delivery_race
+            build-qnx/programs/test_callback_reentrancy
+            build-qnx/programs/test_close_race
+          test: |
+            set -eu
+            ./test_recv_callback_deadlock
+            ./test_forward_tsn_callback_race
+            ./test_partial_delivery_race 100 unordered
+            ./test_partial_delivery_race 100 blocking
+            ./test_callback_reentrancy getsockopt
+            ./test_callback_reentrancy get_events
+            ./test_callback_reentrancy assoc_down
+            ./test_close_race 100 input
