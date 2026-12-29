@@ -136,7 +136,6 @@ list(APPEND check_programs
 	ekr_server.c
 	http_client.c
 	http_client_upcall.c
-	sctp_interop_client.c
 	rtcweb.c
 	st_client.c
 	test_getaddrs.c
@@ -147,7 +146,7 @@ list(APPEND check_programs
 )
 
 if(UNIX)
-	list(APPEND check_programs sctp_udp_impairment_proxy.c)
+	list(APPEND check_programs sctp_interop_client.c sctp_udp_impairment_proxy.c)
 endif()
 
 # These AF_CONN regression tests do not require POSIX threads.

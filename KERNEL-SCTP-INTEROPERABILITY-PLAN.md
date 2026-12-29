@@ -775,3 +775,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The usrsctp receiver reassembled both kernel echoes over IPv4 with interleaving. For IPv6, the kernel switches its echo scheduler to message-level round-robin after the strict kernel receive-side test; the usrsctp receiver then reassembles both messages without interleaving. This avoids the separate overrun observed when the FreeBSD kernel interleaved echo fragments to the usrsctp IPv6 receiver.
 - Packet capture recorded 178 UDP packets for IPv4 and 203 for IPv6, with both directions verified.
 - Linux passed all ten scenarios, but its two I-DATA data-transfer cases remain explicitly negotiation-only. Do not count those as Linux I-DATA data coverage.
+
+
+### Commit 87 - keep POSIX interoperability tools out of Windows builds
+
+- A PR-wide build review found that `sctp_interop_client.c` uses POSIX socket and process APIs but had been added unconditionally to `check_programs`. The integration workflow builds it only on Linux and FreeBSD, but ordinary Windows CMake builds also consume this target list.
+- Moved both `sctp_interop_client` and `sctp_udp_impairment_proxy` into the existing `if(UNIX)` target registration. Linux and FreeBSD retain the targets; native MSVC/Windows builds do not acquire POSIX-only sources.
+- This is a portability guard only and does not change the kernel test behavior.
