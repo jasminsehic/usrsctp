@@ -427,6 +427,35 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
 }
 
 static int
+wait_for_client_outstanding_data(struct socket *s)
+{
+    unsigned int attempt;
+
+    for (attempt = 0; attempt < 10; attempt++) {
+        struct sctp_status status;
+        socklen_t length = sizeof(status);
+
+        memset(&status, 0, sizeof(status));
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                               &status, &length) < 0) {
+            perror("SCTP_STATUS while waiting for reset quiescence");
+            return -1;
+        }
+        if (status.sstat_state != SCTP_ESTABLISHED) {
+            fprintf(stderr, "association left ESTABLISHED before stream reset (state=%u)\\n",
+                    status.sstat_state);
+            return -1;
+        }
+        if (status.sstat_unackdata == 0) {
+            return 0;
+        }
+        sleep(1);
+    }
+    fprintf(stderr, "outgoing DATA did not drain before stream reset\\n");
+    return -1;
+}
+
+static int
 test_kernel_stream_reset(struct socket *s)
 {
     struct sctp_rcvinfo ri;
@@ -492,6 +521,7 @@ test_client_stream_reset(struct socket *s, int control_fd)
     }
     server_stream_ssn = ri.rcv_ssn;
 
+    if (wait_for_client_outstanding_data(s) < 0) return -1;
     memset(reset_storage, 0, sizeof(reset_storage));
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;

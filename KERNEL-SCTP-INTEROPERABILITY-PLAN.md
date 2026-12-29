@@ -1120,3 +1120,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review of the stream-addition split found stale runner assertions in the kernel-reset branch. It still required the stream-addition PASS messages even though the reset-only server/client modes intentionally no longer execute stream addition, and duplicated the client reset assertion.
 - Removed those stale requirements. The kernel-reset scenario now requires only the kernel-originated reset notification/SSN-zero validation from the client and the kernel outgoing-reset/stream-reuse PASS from the server. The separate stream-addition scenario owns the stream-add assertions.
 - This is a runner assertion correction; runtime verification remains pending.
+
+
+### Commit 134 - drain outstanding DATA before requesting RFC 6525 resets
+
+- Run [52616732192](https://github.com/jasminsehic/usrsctp/actions/runs/52616732192) verified both stream-addition scenarios on Linux. The separate kernel-originated reset then failed before the reset request: native Linux `setsockopt(SCTP_RESET_STREAMS)` returned `EAGAIN`, and the client observed the association close. The reset was being requested immediately after the initial multistream exchange, while DATA sent on the association could still be outstanding.
+- Added an explicit SCTP_STATUS quiescence wait on both endpoints before issuing a stream reset. The client and native kernel peer now wait until their outbound unacknowledged DATA count reaches zero, with a bounded timeout and association-state validation. This follows RFC 6525's requirement that affected outstanding data be handled before SSN reset and avoids treating a transient `EAGAIN` as a reset failure.
+- The same wait is applied to the client-originated reset path. Reset scenarios remain strict and fail if the association does not drain within the bound.
