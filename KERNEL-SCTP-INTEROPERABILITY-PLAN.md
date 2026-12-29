@@ -295,3 +295,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The first I-DATA build passed for the usrsctp client but Linux native-server compilation failed because Ubuntu's public `netinet/sctp.h` does not expose `SCTP_SS_VALUE`.
 - Kept the round-robin-per-packet scheduler selection on the usrsctp client. The native server now selects it only when the platform header exposes `SCTP_SS_VALUE`; otherwise Linux uses its kernel default scheduler. I-DATA negotiation and fragment interleave remain explicitly enabled on both sides.
 - This preserves the intended cross-platform test without inventing a Linux socket option that is not part of its public UAPI. The next run will show whether the default Linux kernel scheduler interleaves the queued I-DATA messages sufficiently for the behavioral assertion.
+
+
+### Commit 27 - configure fragment interleave before enabling I-DATA
+
+- Linux rejected `SCTP_INTERLEAVING_SUPPORTED` with `EPERM`. Kernel source confirms the option requires both `net.sctp.intl_enable=1` and a non-zero `SCTP_FRAGMENT_INTERLEAVE` setting.
+- The runner already enables the sysctl, but both endpoints were enabling I-DATA before setting fragment interleave. Reordered client setup and configured fragment interleave on the native listening socket before enabling I-DATA negotiation.
+- The accepted kernel socket retains the explicit fragment-interleave setting as well. A fresh run will verify the option ordering and actual I-DATA exchange.

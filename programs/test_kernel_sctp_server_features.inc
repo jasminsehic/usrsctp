@@ -194,6 +194,13 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
         set_receive_timeout(listener) < 0) {
         perror("feature listener options"); goto out;
     }
+    {
+        int interleave = 2;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
+                       &interleave, sizeof(interleave)) < 0) {
+            perror("SCTP_FRAGMENT_INTERLEAVE listener"); goto out;
+        }
+    }
     interleaving_option.assoc_id = SCTP_FUTURE_ASSOC;
     interleaving_option.assoc_value = 1;
     if (setsockopt(listener, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,

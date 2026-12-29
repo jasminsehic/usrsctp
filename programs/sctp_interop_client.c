@@ -312,6 +312,11 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         struct sctp_assoc_value option;
         int interleave = 2;
 
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
+                               &interleave, sizeof(interleave)) < 0) {
+            perror("SCTP_FRAGMENT_INTERLEAVE");
+            goto out;
+        }
         option.assoc_id = SCTP_FUTURE_ASSOC;
         option.assoc_value = 1;
         if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
@@ -323,11 +328,6 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_SS_VALUE,
                                &option, sizeof(option)) < 0) {
             perror("SCTP_SS_VALUE round-robin-packet");
-            goto out;
-        }
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
-                               &interleave, sizeof(interleave)) < 0) {
-            perror("SCTP_FRAGMENT_INTERLEAVE");
             goto out;
         }
     }
