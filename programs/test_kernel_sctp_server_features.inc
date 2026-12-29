@@ -11,6 +11,8 @@
 #define LARGE_SEQUENCE_0 12
 #define LARGE_SEQUENCE_1 13
 #define PARTIAL_DELIVERY_POINT 4096
+#define FEATURE_PROGRESS_STREAM 1
+#define FEATURE_PROGRESS_SEQUENCE 14
 
 
 static uint16_t
@@ -62,6 +64,7 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
     int seen[LARGE_COUNT] = {0, 0};
     int complete[LARGE_COUNT] = {0, 0};
     int interleaved = 0;
+    int progress_seen = 0;
     unsigned int total_fragments = 0;
 
     while (!complete[0] || !complete[1]) {
@@ -99,7 +102,56 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
                 break;
             }
         }
-        if (ri == NULL || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+        if (ri == NULL) {
+            fprintf(stderr, "I-DATA kernel receive metadata missing\n");
+            return (-1);
+        }
+        if (length == FEATURE_SIZE) {
+            uint32_t magic;
+            uint16_t value, sequence;
+            char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+            struct iovec siov;
+            struct msghdr smsg;
+            struct cmsghdr *scm;
+            struct sctp_sndinfo *snd;
+            memcpy(&magic, chunk, 4);
+            memcpy(&value, chunk + 8, 2);
+            sequence = ntohs(value);
+            if (progress_seen || !(msg.msg_flags & MSG_EOR) ||
+                ri->rcv_sid != FEATURE_PROGRESS_STREAM ||
+                ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+                ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED) ||
+                ntohl(magic) != FEATURE_MAGIC || chunk[4] != 1 || chunk[5] != 1 ||
+                sequence != FEATURE_PROGRESS_SEQUENCE ||
+                memcmp(chunk + 12, "SCTPTEST", 8) != 0) {
+                fprintf(stderr, "cross-stream progress request validation failed\n");
+                return (-1);
+            }
+            chunk[5] = 2;
+            memset(&smsg, 0, sizeof(smsg));
+            memset(send_control, 0, sizeof(send_control));
+            siov.iov_base = chunk;
+            siov.iov_len = (size_t)length;
+            smsg.msg_iov = &siov;
+            smsg.msg_iovlen = 1;
+            smsg.msg_control = send_control;
+            smsg.msg_controllen = sizeof(send_control);
+            scm = CMSG_FIRSTHDR(&smsg);
+            scm->cmsg_level = IPPROTO_SCTP;
+            scm->cmsg_type = SCTP_SNDINFO;
+            scm->cmsg_len = CMSG_LEN(sizeof(*snd));
+            snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+            memset(snd, 0, sizeof(*snd));
+            snd->snd_sid = FEATURE_PROGRESS_STREAM;
+            snd->snd_ppid = htonl(FEATURE_MAGIC);
+            if (sendmsg(fd, &smsg, 0) != length) {
+                perror("kernel cross-stream progress response");
+                return (-1);
+            }
+            progress_seen = 1;
+            continue;
+        }
+        if (ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
             ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
             fprintf(stderr, "I-DATA kernel receive metadata mismatch\n");
             return (-1);
@@ -131,10 +183,10 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
             return (-1);
         }
     }
-    if (!interleaved ||
+    if (!interleaved || !progress_seen ||
         feature_validate_large(data[0], 1, 0) != 0 ||
         feature_validate_large(data[1], 1, 1) != 0) {
-        fprintf(stderr, "kernel I-DATA interleaving or reassembly validation failed\n");
+        fprintf(stderr, "kernel I-DATA interleaving, cross-stream progress or reassembly validation failed\n");
         return (-1);
     }
     return ((int)total_fragments);
