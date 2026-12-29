@@ -154,7 +154,7 @@ def loopback_exchange(family, socktype, address, label):
 
 
 def check_udp_encapsulation_configuration():
-    """Verify native kernel SCTP exchanges data using RFC 6951 UDP encapsulation."""
+    """Verify native SCTP UDP encapsulation configuration and local data exchange."""
     import tempfile
 
     udp_port = 9899
@@ -258,7 +258,7 @@ main(void)
         goto out;
     }
 
-    puts("Native kernel SCTP bidirectional exchange over UDP encapsulation passed.");
+    puts("Native kernel SCTP bidirectional exchange with UDP encapsulation configured passed.");
     result = 0;
 out:
     if (accepted >= 0) close(accepted);
