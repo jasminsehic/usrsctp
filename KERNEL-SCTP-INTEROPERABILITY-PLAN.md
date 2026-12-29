@@ -444,3 +444,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The client now waits for the short response while it is still reassembling the large-message pair. It rejects the scenario unless that response arrives before both large messages complete.
 - This directly tests independent progress on another stream during fragmented traffic, rather than inferring it from separate small-message exchanges.
 - The native peer validation and matching response are added in the next commit; this commit alone is intentionally incomplete and not CI-ready.
+
+
+### Commit 46 - validate and echo cross-stream progress at the kernel peer
+
+- Extended the native kernel I-DATA receive loop to recognize the separate stream-1 progress message while it is still receiving the two large messages.
+- The kernel validates the message's type, sequence, PPID, receive context, ordering, stream ID, and message boundary, then echoes it immediately on stream 1.
+- Both endpoints now require this short response before completing large-message reassembly. The kernel endpoint still independently requires actual I-DATA interleaving across streams 2 and 3.
+- This phase-1 addition is pending cross-platform CI. It is expected to run only in the existing full-I-DATA scenario (FreeBSD); Linux's documented UDP-encapsulation I-DATA skip is unchanged.
