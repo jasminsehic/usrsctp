@@ -421,21 +421,6 @@ feature_wait_for_added_stream(int fd)
     }
 }
 
-static void
-feature_log_sctp_status(int fd, const char *where)
-{
-    struct sctp_status status;
-    socklen_t length = sizeof(status);
-
-    memset(&status, 0, sizeof(status));
-    if (getsockopt(fd, IPPROTO_SCTP, SCTP_STATUS, &status, &length) < 0) {
-        perror("kernel SCTP_STATUS");
-        return;
-    }
-    fprintf(stderr, "kernel SCTP_STATUS %s: state=%u unackdata=%u penddata=%u streams=%u/%u\\n",
-            where, status.sstat_state, status.sstat_unackdata,
-            status.sstat_penddata, status.sstat_instrms, status.sstat_outstrms);
-}
 
 static int
 set_feature_receive_timeout(int fd)

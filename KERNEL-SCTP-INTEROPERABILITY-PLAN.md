@@ -1092,3 +1092,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Split kernel-originated and usrsctp-originated stream reset into separate test modes and separate associations. The kernel-reset scenario validates the kernel's outgoing reset and SSN-zero probe without issuing a client reset. The client-reset scenario validates the client's outgoing reset and stream reuse without first issuing a kernel reset. Both retain stream-addition coverage and strict endpoint assertions.
 - This isolates whether FreeBSD's failure requires the two reset directions in one association or occurs for the client-originated reset independently. Neither direction is marked complete until its independent Linux and FreeBSD scenarios pass.
 - The plan's previous duplicate Commit 127 heading has been corrected to Commit 128; the progress log now reflects the actual status/ABORT diagnostics. CI verification is pending.
+
+
+### Commit 130 - remove obsolete reset diagnostics and scope I-DATA configuration
+
+- Static review of the split reset modes found two build/configuration cleanups before CI: the prior native `SCTP_STATUS` helper became unused when the combined reset routine was split, and the server CLI was still enabling I-DATA for the new reset-only modes.
+- Removed the unused helper to preserve the `-Wall -Wextra -Werror` build and limited server I-DATA negotiation to the two I-DATA modes. RFC 6525 reset scenarios now run without enabling an unrelated extension.
+- The split reset scenarios remain unverified pending the next Linux and FreeBSD CI run.

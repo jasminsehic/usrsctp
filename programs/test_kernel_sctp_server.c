@@ -307,7 +307,8 @@ main(int argc, char *argv[])
          strcmp(argv[1], "--feature-client-reset") == 0 ||
          strcmp(argv[1], "--feature-pr-sctp") == 0)) {
         int test_pr_sctp = strcmp(argv[1], "--feature-pr-sctp") == 0;
-        int enable_idata = strcmp(argv[1], "--feature-reconfig") != 0 && !test_pr_sctp;
+        int enable_idata = strcmp(argv[1], "--feature-idata") == 0 ||
+                           strcmp(argv[1], "--feature-idata-skip") == 0;
         int test_idata_data = strcmp(argv[1], "--feature-idata") == 0;
         int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0 ||
                             strcmp(argv[1], "--feature-kernel-reset") == 0 ||
