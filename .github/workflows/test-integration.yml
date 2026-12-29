@@ -46,7 +46,7 @@ jobs:
       - run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   freebsd:
-    name: FreeBSD 15 - CTest local integration test
+    name: FreeBSD 15 - native kernel SCTP interoperability
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -56,7 +56,7 @@ jobs:
           release: "15"
           cpu: 2
           disable-cache: true
-          prepare: pkg install -y cmake gmake
+          prepare: pkg install -y cmake gmake python3
           run: |
             set -eux
             cmake -S . -B build-freebsd-kernel -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON

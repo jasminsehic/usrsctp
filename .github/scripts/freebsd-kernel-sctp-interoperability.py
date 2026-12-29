@@ -2,7 +2,6 @@
 """Run the existing usrsctp clients against native FreeBSD kernel SCTP."""
 
 import argparse
-import os
 import select
 import shutil
 import signal

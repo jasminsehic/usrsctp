@@ -19,7 +19,6 @@
 #include <unistd.h>
 
 #define REQUEST_BUFFER_SIZE 4096
-#define KERNEL_UDP_ENCAP_PORT 9899
 
 static int
 parse_port(const char *text, uint16_t *port)
