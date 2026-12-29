@@ -895,3 +895,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Source review against the Linux SCTP UAPI found that `SCTP_STREAM_CHANGED_DENIED` is not part of the kernel API; the test now checks the shared reset-denied and reset-failed flags only.
 - The native server now uses its own explicit feature-protocol stream constant instead of the usrsctp client's `ADDED_STREAM` macro, which is not in scope in the server translation unit.
 - These are compile-portability corrections for the RFC 6525 reset implementation. CI verification remains pending.
+
+
+### Commit 102 - correct server feature constant names
+
+- Corrected the server-side feature stream constant names after applying the server/client namespace separation. The shared feature sequence constant retains its original name, and the server-only stream ID is `FEATURE_ADDED_STREAM`.
+- This is a source-level correction before the next CI build; no runtime result is claimed.

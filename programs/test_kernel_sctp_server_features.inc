@@ -13,12 +13,12 @@
 #define PARTIAL_DELIVERY_POINT 4096
 #define FEATURE_PROGRESS_STREAM 1
 #define FEATURE_PROGRESS_SEQUENCE 14
-#define FEATURE_FEATURE_ADDED_STREAM_SEQUENCE 15
+#define FEATURE_ADDED_STREAM_SEQUENCE 15
 #define FEATURE_PR_TTL_PPID 0x50525431U
 #define FEATURE_PR_FOLLOWUP_PPID 0x50524631U
 #define FEATURE_PR_STREAM 1
 #define FEATURE_PR_FOLLOWUP_SEQUENCE 101
-#define FEATURE_FEATURE_ADDED_STREAM 4
+#define FEATURE_ADDED_STREAM 4
 
 
 static uint16_t
@@ -401,7 +401,7 @@ feature_wait_for_added_stream(int fd)
             memcpy(&sequence, data + 8, 2);
             memcpy(&flags, data + 10, 2);
             if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-                ntohs(stream) != 4 || ntohs(sequence) != FEATURE_FEATURE_ADDED_STREAM_SEQUENCE ||
+                ntohs(stream) != 4 || ntohs(sequence) != FEATURE_ADDED_STREAM_SEQUENCE ||
                 ntohs(flags) != 0) {
                 fprintf(stderr, "kernel new-stream message payload invalid\n");
                 return -1;
