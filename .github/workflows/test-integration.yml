@@ -37,7 +37,7 @@ jobs:
       - run: sh .github/scripts/cmake-feature-matrix.sh integration make
 
   macos:
-    name: macOS 15 Intel - CTest local integration test
+    name: macOS - CTest local integration test
     runs-on: macos-latest
     timeout-minutes: 180
     steps:
