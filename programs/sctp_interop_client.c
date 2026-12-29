@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,13 @@
 #define PARTIAL_DELIVERY_POINT 4096
 #define PROGRESS_STREAM 1
 #define PROGRESS_SEQUENCE 14
+#define FEATURE_PR_TTL_PPID 0x50525431U
+#define FEATURE_PR_FOLLOWUP_PPID 0x50524631U
+#define FEATURE_PR_CONTEXT 0x31415926U
+#define FEATURE_PR_STREAM 1
+#define FEATURE_PR_TTL_SEQUENCE 100
+#define FEATURE_PR_FOLLOWUP_SEQUENCE 101
+#define FEATURE_PR_TTL_MS 300
 #define ADDED_STREAM 4
 #define ADDED_STREAM_SEQUENCE 15
 
@@ -478,7 +486,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_pr_sctp)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
@@ -583,6 +591,13 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
         perror("SCTP_EVENT association change");
         goto out;
+    }
+    if (test_pr_sctp) {
+        event.se_type = SCTP_SEND_FAILED_EVENT;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+            perror("SCTP_EVENT send-failed");
+            goto out;
+        }
     }
     if (test_reconfig) {
         event.se_type = SCTP_STREAM_CHANGE_EVENT;
@@ -730,6 +745,120 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         goto out;
     }
 
+    if (test_pr_sctp) {
+        uint8_t abandoned[SIZE], followup[SIZE];
+        struct sctp_sendv_spa spa;
+        struct sctp_sndinfo si;
+        int send_failed_seen = 0;
+        int followup_seen = 0;
+
+        make_message(abandoned, 1, FEATURE_PR_STREAM, FEATURE_PR_TTL_SEQUENCE, 0);
+        memset(&spa, 0, sizeof(spa));
+        spa.sendv_flags = SCTP_SEND_SNDINFO_VALID | SCTP_SEND_PRINFO_VALID;
+        spa.sendv_sndinfo.snd_sid = FEATURE_PR_STREAM;
+        spa.sendv_sndinfo.snd_ppid = htonl(FEATURE_PR_TTL_PPID);
+        spa.sendv_sndinfo.snd_context = FEATURE_PR_CONTEXT;
+        spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_TTL;
+        spa.sendv_prinfo.pr_value = FEATURE_PR_TTL_MS;
+        if (usrsctp_sendv(s, abandoned, sizeof(abandoned), NULL, 0,
+                          &spa, sizeof(spa), SCTP_SENDV_SPA, 0) != SIZE) {
+            perror("usrsctp_sendv PR-SCTP TTL message");
+            goto out;
+        }
+        fprintf(stderr, "queued PR-SCTP TTL message ppid=0x%08x ttl=%u ms\n",
+                FEATURE_PR_TTL_PPID, FEATURE_PR_TTL_MS);
+
+        /* Let the deliberately dropped message expire and emit FORWARD-TSN. */
+        sleep(1);
+        make_message(followup, 1, FEATURE_PR_STREAM,
+                     FEATURE_PR_FOLLOWUP_SEQUENCE, 0);
+        memset(&si, 0, sizeof(si));
+        si.snd_sid = FEATURE_PR_STREAM;
+        si.snd_ppid = htonl(FEATURE_PR_FOLLOWUP_PPID);
+        si.snd_context = FEATURE_PR_CONTEXT + 1;
+        if (usrsctp_sendv(s, followup, sizeof(followup), NULL, 0,
+                          &si, sizeof(si), SCTP_SENDV_SNDINFO, 0) != SIZE) {
+            perror("usrsctp_sendv reliable PR-SCTP successor");
+            goto out;
+        }
+
+        while (!send_failed_seen || !followup_seen) {
+            uint8_t received[SIZE + 256];
+            struct sctp_rcvinfo ri;
+            socklen_t info_length = sizeof(ri);
+            unsigned int info_type = SCTP_RECVV_RCVINFO;
+            int message_flags = 0;
+            ssize_t length;
+
+            memset(&ri, 0, sizeof(ri));
+            length = usrsctp_recvv(s, received, sizeof(received), NULL, NULL,
+                                   &ri, &info_length, &info_type, &message_flags);
+            if (length < 0) {
+                perror("usrsctp_recvv PR-SCTP result");
+                goto out;
+            }
+            if (length == 0) {
+                fprintf(stderr, "EOF before PR-SCTP failure and successor were verified\n");
+                goto out;
+            }
+            if (message_flags & MSG_NOTIFICATION) {
+                union sctp_notification *notification =
+                    (union sctp_notification *)received;
+                if ((size_t)length < sizeof(struct sctp_tlv)) {
+                    fprintf(stderr, "truncated PR-SCTP notification\n");
+                    goto out;
+                }
+                if (notification->sn_header.sn_type == SCTP_SEND_FAILED_EVENT) {
+                    struct sctp_send_failed_event *failed =
+                        &notification->sn_send_failed_event;
+                    size_t minimum_length =
+                        offsetof(struct sctp_send_failed_event, ssfe_data) +
+                        sizeof(abandoned);
+                    if ((size_t)length < minimum_length ||
+                        failed->ssfe_length < minimum_length ||
+                        failed->ssfe_info.snd_sid != FEATURE_PR_STREAM ||
+                        failed->ssfe_info.snd_ppid != htonl(FEATURE_PR_TTL_PPID) ||
+                        failed->ssfe_info.snd_context != FEATURE_PR_CONTEXT ||
+                        (failed->ssfe_flags & SCTP_DATA_SENT) == 0 ||
+                        memcmp(failed->ssfe_data, abandoned, sizeof(abandoned)) != 0) {
+                        fprintf(stderr, "PR-SCTP send-failed notification did not match the abandoned TTL message\n");
+                        goto out;
+                    }
+                    send_failed_seen = 1;
+                    fprintf(stderr, "verified SCTP_SEND_FAILED_EVENT for sent TTL message\n");
+                } else if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+                           (size_t)length >= sizeof(struct sctp_assoc_change) &&
+                           notification->sn_assoc_change.sac_state == SCTP_COMM_UP) {
+                    continue;
+                } else {
+                    fprintf(stderr, "unexpected PR-SCTP notification type=%u\n",
+                            (unsigned int)notification->sn_header.sn_type);
+                    goto out;
+                }
+            } else {
+                uint32_t magic;
+                uint16_t sequence;
+                memcpy(&magic, received, 4);
+                memcpy(&sequence, received + 8, 2);
+                if (followup_seen || length != SIZE ||
+                    !(message_flags & MSG_EOR) ||
+                    info_type != SCTP_RECVV_RCVINFO ||
+                    ri.rcv_sid != FEATURE_PR_STREAM ||
+                    ri.rcv_ppid != htonl(FEATURE_PR_FOLLOWUP_PPID) ||
+                    ri.rcv_context != CLIENT_CONTEXT ||
+                    (ri.rcv_flags & SCTP_UNORDERED) != 0 ||
+                    ntohl(magic) != MAGIC || received[4] != 1 ||
+                    received[5] != 6 || ntohs(sequence) != FEATURE_PR_FOLLOWUP_SEQUENCE ||
+                    memcmp(received + 12, "SCTPTEST", 8) != 0) {
+                    fprintf(stderr, "reliable PR-SCTP successor response validation failed\n");
+                    goto out;
+                }
+                followup_seen = 1;
+            }
+        }
+        puts("PASS PR-SCTP TTL: abandoned DATA reported by send-failed event; reliable successor delivered after FORWARD-TSN");
+    }
+
     if (test_idata && skip_idata) {
         puts("SKIP I-DATA data exchange: RFC 8260 negotiation verified; Linux UDP-encapsulation receive path did not deliver I-DATA in the current kernel test.");
     } else if (test_idata) {
@@ -809,15 +938,16 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, skip_idata = 0;
+    int test_idata = 0, test_reconfig = 0, test_pr_sctp = 0, skip_idata = 0;
     if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) test_reconfig = 1;
+    else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
     if (argc == 7) {
         if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\n", argv[6]); return 2; }
         skip_idata = 1;
     }
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
-    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig);
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_pr_sctp);
 }

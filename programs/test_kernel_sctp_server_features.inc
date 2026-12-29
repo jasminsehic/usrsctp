@@ -14,6 +14,10 @@
 #define FEATURE_PROGRESS_STREAM 1
 #define FEATURE_PROGRESS_SEQUENCE 14
 #define FEATURE_ADDED_STREAM_SEQUENCE 15
+#define FEATURE_PR_TTL_PPID 0x50525431U
+#define FEATURE_PR_FOLLOWUP_PPID 0x50524631U
+#define FEATURE_PR_STREAM 1
+#define FEATURE_PR_FOLLOWUP_SEQUENCE 101
 
 
 static uint16_t
@@ -394,7 +398,100 @@ set_feature_receive_timeout(int fd)
 }
 
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig)
+feature_receive_pr_sctp(int fd)
+{
+    uint8_t data[FEATURE_SIZE];
+    char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+    struct iovec iov;
+    struct msghdr msg;
+    struct cmsghdr *cm;
+    struct sctp_rcvinfo *ri = NULL;
+    uint32_t magic;
+    uint16_t value;
+    ssize_t length;
+
+    memset(&msg, 0, sizeof(msg));
+    memset(control, 0, sizeof(control));
+    iov.iov_base = data;
+    iov.iov_len = sizeof(data);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+    length = recvmsg(fd, &msg, 0);
+    if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR)) {
+        fprintf(stderr, "PR-SCTP reliable successor was not a complete SCTP message\n");
+        return (-1);
+    }
+    for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
+        if (cm->cmsg_level == IPPROTO_SCTP && cm->cmsg_type == SCTP_RCVINFO &&
+            cm->cmsg_len >= CMSG_LEN(sizeof(struct sctp_rcvinfo))) {
+            ri = (struct sctp_rcvinfo *)CMSG_DATA(cm);
+            break;
+        }
+    }
+    if (ri == NULL) {
+        fprintf(stderr, "PR-SCTP reliable successor missing SCTP_RCVINFO\n");
+        return (-1);
+    }
+    memcpy(&magic, data, 4);
+    memcpy(&value, data + 6, 2);
+    if (ri->rcv_sid != FEATURE_PR_STREAM ||
+        ri->rcv_ppid != htonl(FEATURE_PR_FOLLOWUP_PPID) ||
+        ri->rcv_context != SERVER_CONTEXT ||
+        (ri->rcv_flags & SCTP_UNORDERED) != 0 ||
+        ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 5 ||
+        ntohs(value) != FEATURE_PR_STREAM ||
+        memcmp(data + 12, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "PR-SCTP reliable successor metadata or payload mismatch (sid=%u ppid=0x%08x context=0x%08x)\n",
+                ri->rcv_sid, ri->rcv_ppid, ri->rcv_context);
+        return (-1);
+    }
+    memcpy(&value, data + 8, 2);
+    if (ntohs(value) != FEATURE_PR_FOLLOWUP_SEQUENCE) {
+        fprintf(stderr, "PR-SCTP reliable successor sequence mismatch\n");
+        return (-1);
+    }
+    memcpy(&value, data + 10, 2);
+    if (ntohs(value) != 0) {
+        fprintf(stderr, "PR-SCTP reliable successor unexpectedly unordered\n");
+        return (-1);
+    }
+    data[5] = 6;
+    {
+        char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+        struct iovec siov;
+        struct msghdr smsg;
+        struct cmsghdr *scm;
+        struct sctp_sndinfo *snd;
+
+        memset(&smsg, 0, sizeof(smsg));
+        memset(send_control, 0, sizeof(send_control));
+        siov.iov_base = data;
+        siov.iov_len = sizeof(data);
+        smsg.msg_iov = &siov;
+        smsg.msg_iovlen = 1;
+        smsg.msg_control = send_control;
+        smsg.msg_controllen = sizeof(send_control);
+        scm = CMSG_FIRSTHDR(&smsg);
+        scm->cmsg_level = IPPROTO_SCTP;
+        scm->cmsg_type = SCTP_SNDINFO;
+        scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+        snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+        memset(snd, 0, sizeof(*snd));
+        snd->snd_sid = FEATURE_PR_STREAM;
+        snd->snd_ppid = htonl(FEATURE_PR_FOLLOWUP_PPID);
+        if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
+            perror("feature sendmsg PR-SCTP successor response");
+            return (-1);
+        }
+    }
+    puts("PASS kernel PR-SCTP: reliable successor received; abandoned TTL message was not delivered");
+    return (0);
+}
+
+static int
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_pr_sctp)
 {
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -748,10 +845,16 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
     }
     if (test_reconfig && feature_wait_for_added_stream(conn) < 0) goto out;
+    if (test_pr_sctp && feature_receive_pr_sctp(conn) < 0) goto out;
     for (;;) {
         char discard[128];
         ssize_t n = recv(conn, discard, sizeof(discard), 0);
         if (n == 0) break;
+        if (n > 0 && test_pr_sctp) {
+            fprintf(stderr, "unexpected application message after PR-SCTP successor (length=%ld)\n",
+                    (long)n);
+            goto out;
+        }
         if (n < 0) {
             if (errno == EINTR) continue;
 #if defined(__linux__)

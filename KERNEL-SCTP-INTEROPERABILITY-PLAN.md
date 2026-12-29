@@ -782,3 +782,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - A PR-wide build review found that `sctp_interop_client.c` uses POSIX socket and process APIs but had been added unconditionally to `check_programs`. The integration workflow builds it only on Linux and FreeBSD, but ordinary Windows CMake builds also consume this target list.
 - Moved both `sctp_interop_client` and `sctp_udp_impairment_proxy` into the existing `if(UNIX)` target registration. Linux and FreeBSD retain the targets; native MSVC/Windows builds do not acquire POSIX-only sources.
 - This is a portability guard only and does not change the kernel test behavior.
+
+
+### Commit 88 - add PR-SCTP TTL abandonment interoperability tests
+
+- Added a PR-SCTP feature scenario using RFC 3758 timed reliability. The usrsctp client sends a uniquely identified TTL-limited message, waits beyond its TTL, then sends a reliable successor on the same ordered stream.
+- The client requires a matching `SCTP_SEND_FAILED_EVENT` with `SCTP_DATA_SENT`, the original PPID/context and original payload. It then validates delivery of the reliable successor response.
+- The native kernel peer requires the reliable successor as the next application message and rejects any further application data before orderly shutdown, so delivery of the abandoned message fails the scenario.
+- The runner/UDP relay integration, PR-SCTP sysctl enablement, FORWARD-TSN assertions and IPv4/IPv6 scenarios are the next part of this phase; this commit adds the endpoint-side protocol handling only.
+- RTX policy coverage and CI verification remain pending.
