@@ -1075,12 +1075,20 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 ### Commit 127 - rule out Nagle-style send deferral after stream reset
 
 - Run [52612444884](https://github.com/jasminsehic/usrsctp/actions/runs/52612444884) passed the Linux matrix. FreeBSD again passed both I-DATA address families and stream addition/reset notification completion, but timed out waiting for the post-reset stream-3 DATA message.
-- The post-send status readback showed the usrsctp association remained ESTABLISHED with five streams in each direction, but no unacknowledged DATA. The packet capture contains no client DATA after the readiness datagram. The server's eventual ECONNRESET follows the runner killing the timed-out client and receiving ICMP port-unreachable; it is not evidence of a kernel rejection of the reset DATA.
+- The post-send status readback showed the usrsctp association remained ESTABLISHED with five streams in each direction, but no unacknowledged DATA. The packet capture contains no client DATA after the readiness datagram. The native FreeBSD server reported ESTABLISHED immediately before `recvmsg()`, then received `ECONNRESET`; its follow-up `SCTP_STATUS` failed because the association was no longer available. The packet capture shows a FreeBSD-originated ABORT and subsequent ICMP port-unreachable. The exact trigger remains unresolved.
 - Enabled and read back SCTP_NODELAY immediately before the post-reset send. This tests whether the queued message was being held by Nagle-style bundling/delayed-send behaviour. It does not relax the reset or delivery assertions. CI will determine whether this changes the FreeBSD result.
 
 
-### Commit 127 - record native association state around the reset data failure
+### Commit 128 - record native association state around the reset data failure
 
 - The diagnostic run [52612444884](https://github.com/jasminsehic/usrsctp/actions/runs/52612444884) again passed Linux and both FreeBSD I-DATA cases. FreeBSD reset failed with `ECONNRESET` from the native kernel `recvmsg()`. Immediately after the client send, usrsctp reported `SCTP_ESTABLISHED` with zero unacknowledged and pending data. The packet capture shows the FreeBSD kernel sent an SCTP ABORT, followed by ICMP port-unreachable because the usrsctp UDP endpoint had stopped accepting the packet.
 - Added native `SCTP_STATUS` diagnostics immediately before the server waits for post-reset data and after the receive error. This will establish whether the FreeBSD kernel association remains established after reporting both stream-reset events, or whether it transitions before the data read.
 - The stream-reset test remains a failure on FreeBSD until this evidence identifies the abort trigger and a correct post-reset DATA exchange passes.
+
+
+### Commit 129 - isolate the two RFC 6525 reset directions
+
+- Run [52613979267](https://github.com/jasminsehic/usrsctp/actions/runs/52613979267) passed Linux. FreeBSD again passed the baseline and both full I-DATA scenarios but failed the combined stream-reset scenario. Enabling and reading back `SCTP_NODELAY` did not change the failure. The FreeBSD native association was still ESTABLISHED before the post-reset receive and then returned `ECONNRESET`; the client reported ESTABLISHED with no unacknowledged data after `usrsctp_sendv()`.
+- Split kernel-originated and usrsctp-originated stream reset into separate test modes and separate associations. The kernel-reset scenario validates the kernel's outgoing reset and SSN-zero probe without issuing a client reset. The client-reset scenario validates the client's outgoing reset and stream reuse without first issuing a kernel reset. Both retain stream-addition coverage and strict endpoint assertions.
+- This isolates whether FreeBSD's failure requires the two reset directions in one association or occurs for the client-originated reset independently. Neither direction is marked complete until its independent Linux and FreeBSD scenarios pass.
+- The plan's previous duplicate Commit 127 heading has been corrected to Commit 128; the progress log now reflects the actual status/ABORT diagnostics. CI verification is pending.

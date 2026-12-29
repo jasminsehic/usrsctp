@@ -427,7 +427,40 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
 }
 
 static int
-test_stream_reset(struct socket *s, int control_fd)
+test_kernel_stream_reset(struct socket *s)
+{
+    struct sctp_rcvinfo ri;
+    uint8_t message[SIZE];
+    int association_up = 1;
+    int interleaving_supported = 1;
+    int length;
+    uint32_t magic;
+    uint16_t value, sequence;
+
+    length = read_data_message(s, message, sizeof(message), &ri,
+                               &association_up, &interleaving_supported);
+    if (length != SIZE) return -1;
+    memcpy(&magic, message, 4);
+    memcpy(&value, message + 6, 2);
+    memcpy(&sequence, message + 8, 2);
+    if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
+        ntohs(value) != RESET_SERVER_STREAM || ntohs(sequence) != 700 ||
+        ri.rcv_sid != RESET_SERVER_STREAM || ri.rcv_ssn != 0 ||
+        ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
+        memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "kernel-originated reset probe validation failed\\n");
+        return -1;
+    }
+    if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_INCOMING_SSN,
+                                    RESET_SERVER_STREAM) < 0) {
+        return -1;
+    }
+    puts("PASS kernel-originated stream reset: incoming SSN reset to zero");
+    return 0;
+}
+
+static int
+test_client_stream_reset(struct socket *s, int control_fd)
 {
     uint8_t reset_storage[offsetof(struct sctp_reset_streams, srs_stream_list) +
                           sizeof(uint16_t)];
@@ -439,51 +472,26 @@ test_stream_reset(struct socket *s, int control_fd)
     int association_up = 1;
     int interleaving_supported = 1;
     int length;
-    uint16_t server_stream_ssn = 0;
+    uint16_t server_stream_ssn;
     uint32_t magic;
-    uint16_t value;
+    uint16_t value, sequence;
 
-    {
-        int seen_server_reset_probe = 0;
-        int seen_client_reset_probe = 0;
-        int probe_index;
-
-        for (probe_index = 0; probe_index < 2; probe_index++) {
-            uint16_t sequence;
-            length = read_data_message(s, message, sizeof(message), &ri,
-                                       &association_up, &interleaving_supported);
-            if (length != SIZE) return -1;
-            memcpy(&magic, message, 4);
-            memcpy(&value, message + 6, 2);
-            memcpy(&sequence, message + 8, 2);
-            if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
-                ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
-                memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "invalid post-reset kernel probe message\\n");
-                return -1;
-            }
-            if (ri.rcv_sid == RESET_SERVER_STREAM &&
-                ntohs(value) == RESET_SERVER_STREAM && ntohs(sequence) == 700 &&
-                ri.rcv_ssn == 0) {
-                seen_server_reset_probe = 1;
-            } else if (ri.rcv_sid == RESET_CLIENT_STREAM &&
-                       ntohs(value) == RESET_CLIENT_STREAM && ntohs(sequence) == 702) {
-                server_stream_ssn = ri.rcv_ssn;
-                seen_client_reset_probe = 1;
-            } else {
-                fprintf(stderr, "unexpected post-reset probe (sid=%u ssn=%u sequence=%u)\\n",
-                        ri.rcv_sid, ri.rcv_ssn, ntohs(sequence));
-                return -1;
-            }
-        }
-        if (!seen_server_reset_probe || !seen_client_reset_probe) return -1;
-        fprintf(stderr, "verified kernel post-reset probes on streams %u (SSN=0) and %u (SSN=%u)\\n",
-                RESET_SERVER_STREAM, RESET_CLIENT_STREAM, server_stream_ssn);
-    }
-    if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_INCOMING_SSN,
-                                    RESET_SERVER_STREAM) < 0) {
+    length = read_data_message(s, message, sizeof(message), &ri,
+                               &association_up, &interleaving_supported);
+    if (length != SIZE) return -1;
+    memcpy(&magic, message, 4);
+    memcpy(&value, message + 6, 2);
+    memcpy(&sequence, message + 8, 2);
+    if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
+        ntohs(value) != RESET_CLIENT_STREAM || ntohs(sequence) != 702 ||
+        ri.rcv_sid != RESET_CLIENT_STREAM || ri.rcv_ppid != htonl(MAGIC) ||
+        ri.rcv_context != CLIENT_CONTEXT ||
+        memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "pre-reset kernel probe validation failed\\n");
         return -1;
     }
+    server_stream_ssn = ri.rcv_ssn;
+
     memset(reset_storage, 0, sizeof(reset_storage));
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
@@ -505,8 +513,8 @@ test_stream_reset(struct socket *s, int control_fd)
         ssize_t ready_length = recv(control_fd, ready, sizeof(ready), 0);
 
         if (ready_length != SIZE) {
-            if (ready_length < 0) perror("recv stream-reset readiness");
-            else fprintf(stderr, "stream-reset readiness has wrong length\\n");
+            if (ready_length < 0) perror("recv client-reset readiness");
+            else fprintf(stderr, "client-reset readiness has wrong length\\n");
             return -1;
         }
         memcpy(&ready_magic, ready, 4);
@@ -514,28 +522,24 @@ test_stream_reset(struct socket *s, int control_fd)
         memcpy(&ready_sequence, ready + 8, 2);
         memcpy(&ready_flags, ready + 10, 2);
         if (ntohl(ready_magic) != MAGIC || ready[4] != 1 || ready[5] != 8 ||
-            ntohs(ready_stream) != RESET_CLIENT_STREAM || ntohs(ready_sequence) != 703 ||
-            ntohs(ready_flags) != 0 || memcmp(ready + HEADER, "SCTPTEST", 8) != 0) {
-            fprintf(stderr, "invalid stream-reset readiness message\\n");
+            ntohs(ready_stream) != RESET_CLIENT_STREAM ||
+            ntohs(ready_sequence) != 703 || ntohs(ready_flags) != 0 ||
+            memcmp(ready + HEADER, "SCTPTEST", 8) != 0) {
+            fprintf(stderr, "invalid client-reset readiness message\\n");
             return -1;
         }
-        fprintf(stderr, "received kernel readiness after both reset notifications\\n");
     }
-
     {
         int no_delay = 1;
         socklen_t option_length = sizeof(no_delay);
         int actual_no_delay = 0;
 
         if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_NODELAY,
-                               &no_delay, sizeof(no_delay)) < 0) {
-            perror("SCTP_NODELAY before post-reset send");
-            return -1;
-        }
-        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_NODELAY,
+                               &no_delay, sizeof(no_delay)) < 0 ||
+            usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_NODELAY,
                                &actual_no_delay, &option_length) < 0 ||
             actual_no_delay != 1) {
-            fprintf(stderr, "SCTP_NODELAY did not remain enabled for post-reset send\n");
+            fprintf(stderr, "SCTP_NODELAY could not be enabled before reset-stream reuse\\n");
             return -1;
         }
     }
@@ -549,19 +553,16 @@ test_stream_reset(struct socket *s, int control_fd)
         perror("usrsctp_sendv post-reset stream message");
         return -1;
     }
-    fprintf(stderr, "queued post-reset message on stream=%u; awaiting kernel echo\n",
-            (unsigned int)RESET_CLIENT_STREAM);
     {
         struct sctp_status status;
         socklen_t status_length = sizeof(status);
-
         memset(&status, 0, sizeof(status));
         if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
                                &status, &status_length) < 0) {
             perror("SCTP_STATUS after post-reset send");
             return -1;
         }
-        fprintf(stderr, "post-reset send status: state=%u unackdata=%u penddata=%u streams=%u/%u\n",
+        fprintf(stderr, "post-reset client send status: state=%u unackdata=%u penddata=%u streams=%u/%u\\n",
                 status.sstat_state, status.sstat_unackdata, status.sstat_penddata,
                 status.sstat_instrms, status.sstat_outstrms);
     }
@@ -570,18 +571,21 @@ test_stream_reset(struct socket *s, int control_fd)
     if (length != SIZE) return -1;
     memcpy(&magic, message, 4);
     memcpy(&value, message + 6, 2);
+    memcpy(&sequence, message + 8, 2);
     if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
-        ntohs(value) != RESET_CLIENT_STREAM || ri.rcv_sid != RESET_CLIENT_STREAM ||
-        ri.rcv_ssn != (uint16_t)(server_stream_ssn + 1U) || ri.rcv_ppid != htonl(MAGIC) ||
-        ri.rcv_context != CLIENT_CONTEXT ||
+        ntohs(value) != RESET_CLIENT_STREAM || ntohs(sequence) != 701 ||
+        ri.rcv_sid != RESET_CLIENT_STREAM ||
+        ri.rcv_ssn != (uint16_t)(server_stream_ssn + 1U) ||
+        ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
         memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
-        fprintf(stderr, "post-reset stream echo SSN validation failed (expected=0 sid=%u ssn=%u)\n",
+        fprintf(stderr, "post-reset echo validation failed (sid=%u ssn=%u)\\n",
                 ri.rcv_sid, ri.rcv_ssn);
         return -1;
     }
-    puts("PASS stream reset: incoming and outgoing SSNs reset and stream reused");
+    puts("PASS client-originated stream reset: outgoing SSN reset and stream reused");
     return 0;
 }
+
 
 static int
 test_added_stream(struct socket *s)
@@ -1200,7 +1204,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
     if (test_reconfig && test_added_stream(s) < 0) goto out;
-    if (test_reconfig && test_stream_reset(s, control_fd) < 0) goto out;
+    if (test_kernel_reset && test_kernel_stream_reset(s) < 0) goto out;
+    if (test_client_reset && test_client_stream_reset(s, control_fd) < 0) goto out;
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("usrsctp_shutdown");
         goto out;
@@ -1271,10 +1276,12 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
+    int test_idata = 0, test_reconfig = 0, test_kernel_reset = 0, test_client_reset = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--kernel-reset-only|--client-reset-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
-    else if (strcmp(argv[5], "--reconfig-only") == 0) test_reconfig = 1;
+    else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; test_client_reset = 1; }
+    else if (strcmp(argv[5], "--kernel-reset-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; }
+    else if (strcmp(argv[5], "--client-reset-only") == 0) { test_reconfig = 1; test_client_reset = 1; }
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
     else if (strcmp(argv[5], "--pr-sctp-rtx-only") == 0) { test_pr_sctp = 1; test_pr_sctp_rtx = 1; }
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
@@ -1283,5 +1290,5 @@ main(int argc, char **argv)
         skip_idata = 1;
     }
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
-    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_pr_sctp, test_pr_sctp_rtx);
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_kernel_reset, test_client_reset, test_pr_sctp, test_pr_sctp_rtx);
 }

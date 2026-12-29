@@ -588,21 +588,22 @@ feature_wait_for_stream_reset_event(int fd, uint16_t expected_flags,
 }
 
 static int
-feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
+feature_kernel_stream_reset(int fd)
 {
     uint8_t reset_storage[offsetof(struct sctp_reset_streams, srs_stream_list) +
                           sizeof(uint16_t)];
     struct sctp_reset_streams *reset =
         (struct sctp_reset_streams *)reset_storage;
-    uint8_t data[512];
-    char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+    uint8_t data[FEATURE_SIZE];
+    char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
     struct iovec iov;
     struct msghdr msg;
     struct cmsghdr *cm;
-    struct sctp_rcvinfo *ri = NULL;
-    uint32_t magic;
-    uint16_t value;
-    ssize_t length;
+    struct sctp_sndinfo *snd;
+    uint32_t magic = htonl(FEATURE_MAGIC);
+    uint16_t stream = htons(FEATURE_RESET_SERVER_STREAM);
+    uint16_t sequence = htons(700);
+    uint16_t flags = 0;
 
     memset(reset_storage, 0, sizeof(reset_storage));
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
@@ -618,138 +619,125 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
                                             FEATURE_RESET_SERVER_STREAM) < 0) {
         return -1;
     }
-
     memset(data, 0, sizeof(data));
-    {
-        uint32_t magic = htonl(FEATURE_MAGIC);
-        uint16_t stream = htons(FEATURE_RESET_SERVER_STREAM);
-        uint16_t sequence = htons(700);
-        uint16_t flags = 0;
-        char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
-        struct iovec siov;
-        struct msghdr smsg;
-        struct cmsghdr *scm;
-        struct sctp_sndinfo *snd;
-
-        memcpy(data, &magic, 4);
-        data[4] = 1;
-        data[5] = 2;
-        memcpy(data + 6, &stream, 2);
-        memcpy(data + 8, &sequence, 2);
-        memcpy(data + 10, &flags, 2);
-        memcpy(data + 12, "SCTPTEST", 8);
-        memset(&smsg, 0, sizeof(smsg));
-        memset(send_control, 0, sizeof(send_control));
-        siov.iov_base = data;
-        siov.iov_len = FEATURE_SIZE;
-        smsg.msg_iov = &siov;
-        smsg.msg_iovlen = 1;
-        smsg.msg_control = send_control;
-        smsg.msg_controllen = sizeof(send_control);
-        scm = CMSG_FIRSTHDR(&smsg);
-        scm->cmsg_level = IPPROTO_SCTP;
-        scm->cmsg_type = SCTP_SNDINFO;
-        scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
-        snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
-        memset(snd, 0, sizeof(*snd));
-        snd->snd_sid = FEATURE_RESET_SERVER_STREAM;
-        snd->snd_ppid = htonl(FEATURE_MAGIC);
-        if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
-            perror("kernel sendmsg post-reset stream probe");
-            return -1;
-        }
+    memcpy(data, &magic, 4);
+    data[4] = 1;
+    data[5] = 2;
+    memcpy(data + 6, &stream, 2);
+    memcpy(data + 8, &sequence, 2);
+    memcpy(data + 10, &flags, 2);
+    memcpy(data + 12, "SCTPTEST", 8);
+    memset(&msg, 0, sizeof(msg));
+    memset(send_control, 0, sizeof(send_control));
+    iov.iov_base = data;
+    iov.iov_len = sizeof(data);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = send_control;
+    msg.msg_controllen = sizeof(send_control);
+    cm = CMSG_FIRSTHDR(&msg);
+    cm->cmsg_level = IPPROTO_SCTP;
+    cm->cmsg_type = SCTP_SNDINFO;
+    cm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+    snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
+    memset(snd, 0, sizeof(*snd));
+    snd->snd_sid = FEATURE_RESET_SERVER_STREAM;
+    snd->snd_ppid = htonl(FEATURE_MAGIC);
+    if (sendmsg(fd, &msg, 0) != FEATURE_SIZE) {
+        perror("kernel sendmsg post-reset probe");
+        return -1;
     }
-    {
-        uint8_t probe[FEATURE_SIZE];
-        uint32_t magic = htonl(FEATURE_MAGIC);
-        uint16_t stream = htons(FEATURE_RESET_CLIENT_STREAM);
-        uint16_t sequence = htons(702);
-        uint16_t flags = 0;
-        char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
-        struct iovec siov;
-        struct msghdr smsg;
-        struct cmsghdr *scm;
-        struct sctp_sndinfo *snd;
+    puts("PASS kernel stream reset: outgoing SSN reset and stream reused");
+    return 0;
+}
 
-        memset(probe, 0, sizeof(probe));
-        memcpy(probe, &magic, 4);
-        probe[4] = 1;
-        probe[5] = 2;
-        memcpy(probe + 6, &stream, 2);
-        memcpy(probe + 8, &sequence, 2);
-        memcpy(probe + 10, &flags, 2);
-        memcpy(probe + 12, "SCTPTEST", 8);
-        memset(&smsg, 0, sizeof(smsg));
-        memset(send_control, 0, sizeof(send_control));
-        siov.iov_base = probe;
-        siov.iov_len = sizeof(probe);
-        smsg.msg_iov = &siov;
-        smsg.msg_iovlen = 1;
-        smsg.msg_control = send_control;
-        smsg.msg_controllen = sizeof(send_control);
-        scm = CMSG_FIRSTHDR(&smsg);
-        scm->cmsg_level = IPPROTO_SCTP;
-        scm->cmsg_type = SCTP_SNDINFO;
-        scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
-        snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+static int
+feature_client_stream_reset(int fd, int control_fd, int family, uint16_t remote_udp)
+{
+    uint8_t probe[FEATURE_SIZE], data[FEATURE_SIZE], ready[FEATURE_SIZE];
+    char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+    char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+    struct iovec iov;
+    struct msghdr msg;
+    struct cmsghdr *cm;
+    struct sctp_rcvinfo *ri = NULL;
+    uint32_t magic = htonl(FEATURE_MAGIC);
+    uint16_t stream = htons(FEATURE_RESET_CLIENT_STREAM);
+    uint16_t sequence = htons(702);
+    uint16_t flags = 0;
+    ssize_t length;
+    struct sockaddr_storage destination;
+    socklen_t destination_length;
+
+    memset(probe, 0, sizeof(probe));
+    memcpy(probe, &magic, 4);
+    probe[4] = 1;
+    probe[5] = 2;
+    memcpy(probe + 6, &stream, 2);
+    memcpy(probe + 8, &sequence, 2);
+    memcpy(probe + 10, &flags, 2);
+    memcpy(probe + 12, "SCTPTEST", 8);
+    memset(&msg, 0, sizeof(msg));
+    memset(send_control, 0, sizeof(send_control));
+    iov.iov_base = probe;
+    iov.iov_len = sizeof(probe);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = send_control;
+    msg.msg_controllen = sizeof(send_control);
+    cm = CMSG_FIRSTHDR(&msg);
+    cm->cmsg_level = IPPROTO_SCTP;
+    cm->cmsg_type = SCTP_SNDINFO;
+    cm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+    {
+        struct sctp_sndinfo *snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
         memset(snd, 0, sizeof(*snd));
         snd->snd_sid = FEATURE_RESET_CLIENT_STREAM;
         snd->snd_ppid = htonl(FEATURE_MAGIC);
-        if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
-            perror("kernel sendmsg second post-reset stream probe");
-            return -1;
-        }
+    }
+    if (sendmsg(fd, &msg, 0) != FEATURE_SIZE) {
+        perror("kernel sendmsg pre-reset probe");
+        return -1;
     }
     if (feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_INCOMING_SSN,
                                             FEATURE_RESET_CLIENT_STREAM) < 0) {
         return -1;
     }
-    {
-        uint8_t ready[FEATURE_SIZE];
-        struct sockaddr_storage destination;
-        socklen_t destination_length;
-        uint32_t magic = htonl(FEATURE_MAGIC);
-        uint16_t stream = htons(FEATURE_RESET_CLIENT_STREAM);
-        uint16_t sequence = htons(703);
-        uint16_t flags = 0;
-        ssize_t sent;
 
-        memset(ready, 0, sizeof(ready));
-        memcpy(ready, &magic, 4);
-        ready[4] = 1;
-        ready[5] = 8;
-        memcpy(ready + 6, &stream, 2);
-        memcpy(ready + 8, &sequence, 2);
-        memcpy(ready + 10, &flags, 2);
-        memcpy(ready + 12, "SCTPTEST", 8);
-        memset(&destination, 0, sizeof(destination));
-        if (family == AF_INET) {
-            struct sockaddr_in *address = (struct sockaddr_in *)&destination;
+    memset(ready, 0, sizeof(ready));
+    memcpy(ready, &magic, 4);
+    ready[4] = 1;
+    ready[5] = 8;
+    memcpy(ready + 6, &stream, 2);
+    {
+        uint16_t ready_sequence = htons(703);
+        memcpy(ready + 8, &ready_sequence, 2);
+    }
+    memcpy(ready + 12, "SCTPTEST", 8);
+    memset(&destination, 0, sizeof(destination));
+    if (family == AF_INET) {
+        struct sockaddr_in *address = (struct sockaddr_in *)&destination;
 #if defined(__FreeBSD__)
-            address->sin_len = sizeof(*address);
+        address->sin_len = sizeof(*address);
 #endif
-            address->sin_family = AF_INET;
-            address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-            address->sin_port = htons((uint16_t)(remote_udp + 1000U));
-            destination_length = sizeof(*address);
-        } else {
-            struct sockaddr_in6 *address = (struct sockaddr_in6 *)&destination;
+        address->sin_family = AF_INET;
+        address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address->sin_port = htons((uint16_t)(remote_udp + 1000U));
+        destination_length = sizeof(*address);
+    } else {
+        struct sockaddr_in6 *address = (struct sockaddr_in6 *)&destination;
 #if defined(__FreeBSD__)
-            address->sin6_len = sizeof(*address);
+        address->sin6_len = sizeof(*address);
 #endif
-            address->sin6_family = AF_INET6;
-            address->sin6_addr = in6addr_loopback;
-            address->sin6_port = htons((uint16_t)(remote_udp + 1000U));
-            destination_length = sizeof(*address);
-        }
-        sent = sendto(control_fd, ready, sizeof(ready), 0,
-                      (struct sockaddr *)&destination, destination_length);
-        if (sent != FEATURE_SIZE) {
-            perror("kernel sendto stream-reset readiness");
-            return -1;
-        }
-        feature_log_sctp_status(fd, "before post-reset receive");
-        fprintf(stderr, "sent test-control readiness after both stream-reset notifications\\n");
+        address->sin6_family = AF_INET6;
+        address->sin6_addr = in6addr_loopback;
+        address->sin6_port = htons((uint16_t)(remote_udp + 1000U));
+        destination_length = sizeof(*address);
+    }
+    if (sendto(control_fd, ready, sizeof(ready), 0,
+               (struct sockaddr *)&destination, destination_length) != FEATURE_SIZE) {
+        perror("kernel sendto client-reset readiness");
+        return -1;
     }
 
     memset(&msg, 0, sizeof(msg));
@@ -763,19 +751,9 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
     length = recvmsg(fd, &msg, 0);
     if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) ||
         (msg.msg_flags & MSG_NOTIFICATION)) {
-        if ((msg.msg_flags & MSG_NOTIFICATION) &&
-            length >= (ssize_t)(sizeof(uint16_t) * 2U + sizeof(uint32_t))) {
-            const union sctp_notification *notification =
-                (const union sctp_notification *)data;
-            fprintf(stderr, "kernel post-reset receive got notification type=%u length=%ld flags=0x%x\n",
-                    (unsigned int)notification->sn_header.sn_type,
-                    (long)length, msg.msg_flags);
-        } else {
-            if (length < 0) perror("kernel recvmsg post-reset stream data");
-            if (length < 0) feature_log_sctp_status(fd, "after post-reset receive error");
-            fprintf(stderr, "kernel post-reset receive incomplete: length=%ld expected=%u flags=0x%x\n",
-                    (long)length, (unsigned int)FEATURE_SIZE, msg.msg_flags);
-        }
+        if (length < 0) perror("kernel recvmsg after client stream reset");
+        fprintf(stderr, "kernel client-reset receive incomplete: length=%ld flags=0x%x\\n",
+                (long)length, msg.msg_flags);
         return -1;
     }
     for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
@@ -785,57 +763,52 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
             break;
         }
     }
-    memcpy(&magic, data, 4);
-    memcpy(&value, data + 6, 2);
-    if (ri == NULL || ri->rcv_sid != FEATURE_RESET_CLIENT_STREAM || ri->rcv_ssn != 0 ||
-        ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
-        ri->rcv_context != SERVER_CONTEXT ||
-        ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-        ntohs(value) != FEATURE_RESET_CLIENT_STREAM ||
-        memcmp(data + 12, "SCTPTEST", 8) != 0) {
-        fprintf(stderr, "kernel post-reset stream message/SSN validation failed\n");
-        return -1;
-    }
-    memcpy(&value, data + 8, 2);
-    if (ntohs(value) != 701) {
-        fprintf(stderr, "kernel post-reset stream sequence mismatch\n");
-        return -1;
-    }
-    data[5] = 2;
     {
-        char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
-        struct iovec siov;
-        struct msghdr smsg;
-        struct cmsghdr *scm;
-        struct sctp_sndinfo *snd;
-
-        memset(&smsg, 0, sizeof(smsg));
-        memset(send_control, 0, sizeof(send_control));
-        siov.iov_base = data;
-        siov.iov_len = FEATURE_SIZE;
-        smsg.msg_iov = &siov;
-        smsg.msg_iovlen = 1;
-        smsg.msg_control = send_control;
-        smsg.msg_controllen = sizeof(send_control);
-        scm = CMSG_FIRSTHDR(&smsg);
-        scm->cmsg_level = IPPROTO_SCTP;
-        scm->cmsg_type = SCTP_SNDINFO;
-        scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
-        snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
-        memset(snd, 0, sizeof(*snd));
-        snd->snd_sid = FEATURE_RESET_CLIENT_STREAM;
-        snd->snd_ppid = htonl(FEATURE_MAGIC);
-        if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
-            perror("kernel sendmsg post-reset stream response");
+        uint32_t received_magic;
+        uint16_t received_stream, received_sequence;
+        memcpy(&received_magic, data, 4);
+        memcpy(&received_stream, data + 6, 2);
+        memcpy(&received_sequence, data + 8, 2);
+        if (ri == NULL || ri->rcv_sid != FEATURE_RESET_CLIENT_STREAM ||
+            ri->rcv_ssn != 0 || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+            ri->rcv_context != SERVER_CONTEXT || ntohl(received_magic) != FEATURE_MAGIC ||
+            data[4] != 1 || data[5] != 1 ||
+            ntohs(received_stream) != FEATURE_RESET_CLIENT_STREAM ||
+            ntohs(received_sequence) != 701 || memcmp(data + 12, "SCTPTEST", 8) != 0) {
+            fprintf(stderr, "kernel validation of client-reset DATA/SSN failed\\n");
             return -1;
         }
     }
-    puts("PASS kernel stream reset: incoming and outgoing SSNs reset and stream reused");
+    data[5] = 2;
+    memset(&msg, 0, sizeof(msg));
+    memset(send_control, 0, sizeof(send_control));
+    iov.iov_base = data;
+    iov.iov_len = sizeof(data);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = send_control;
+    msg.msg_controllen = sizeof(send_control);
+    cm = CMSG_FIRSTHDR(&msg);
+    cm->cmsg_level = IPPROTO_SCTP;
+    cm->cmsg_type = SCTP_SNDINFO;
+    cm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+    {
+        struct sctp_sndinfo *snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
+        memset(snd, 0, sizeof(*snd));
+        snd->snd_sid = FEATURE_RESET_CLIENT_STREAM;
+        snd->snd_ppid = htonl(FEATURE_MAGIC);
+    }
+    if (sendmsg(fd, &msg, 0) != FEATURE_SIZE) {
+        perror("kernel sendmsg client-reset echo");
+        return -1;
+    }
+    puts("PASS kernel accepted client-originated stream reset and stream reuse");
     return 0;
 }
 
+
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_pr_sctp)
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_kernel_reset, int test_client_reset, int test_pr_sctp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -1215,7 +1188,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
     }
     if (test_reconfig && feature_wait_for_added_stream(conn) < 0) goto out;
-    if (test_reconfig && feature_reset_streams(conn, control_fd, family, remote_udp) < 0) goto out;
+    if (test_kernel_reset && feature_kernel_stream_reset(conn) < 0) goto out;
+    if (test_client_reset && feature_client_stream_reset(conn, control_fd, family, remote_udp) < 0) goto out;
     if (test_pr_sctp && feature_receive_pr_sctp(conn) < 0) goto out;
     for (;;) {
         char discard[128];
