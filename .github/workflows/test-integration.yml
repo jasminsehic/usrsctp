@@ -13,6 +13,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux:
+    name: Ubuntu 24.04 - native kernel SCTP interoperability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install SCTP and packet capture tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libsctp-dev tcpdump
+      - name: Build usrsctp clients
+        run: |
+          cmake -S . -B build-linux-kernel -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
+            -Dsctp_build_programs=ON
+          cmake --build build-linux-kernel --parallel 2 --target st_client http_client http_client_upcall
+      - name: Test against Linux kernel SCTP
+        run: sudo python3 .github/scripts/kernel-sctp-interoperability.py --build-dir build-linux-kernel
+
   freebsd:
     name: FreeBSD 15 - native kernel SCTP interoperability
     runs-on: ubuntu-latest
@@ -29,5 +48,4 @@ jobs:
             set -eux
             cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
             cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall
-            python3 .github/scripts/freebsd-kernel-sctp-interoperability.py --build-dir build-freebsd-kernel
-
+            python3 .github/scripts/kernel-sctp-interoperability.py --build-dir build-freebsd-kernel

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the existing usrsctp clients against native FreeBSD kernel SCTP."""
+"""Run existing usrsctp clients against native kernel SCTP on Linux or FreeBSD."""
 
 import argparse
 import select
@@ -34,24 +34,33 @@ def run(command, *, check=True, timeout=30):
 
 
 def configure_kernel():
-    if not sys.platform.startswith("freebsd"):
-        raise RuntimeError("This interoperability test must run inside FreeBSD.")
+    if sys.platform.startswith("freebsd"):
+        module = run(["kldstat", "-m", "sctp"], check=False)
+        if module.returncode != 0:
+            loaded = run(["kldload", "sctp"], check=False)
+            if loaded.returncode != 0:
+                print("SCTP may be built into the kernel; validating its sysctls.",
+                      flush=True)
 
-    module = run(["kldstat", "-m", "sctp"], check=False)
-    if module.returncode != 0:
-        loaded = run(["kldload", "sctp"], check=False)
-        if loaded.returncode != 0:
-            print("SCTP may be built into the kernel; validating its sysctls.",
-                  flush=True)
-
-    run(["sysctl", "net.inet.sctp.udp_tunneling_port={}".format(
-        KERNEL_UDP_PORT)])
-    value = run(["sysctl", "-n", "net.inet.sctp.udp_tunneling_port"])
-    if value.stdout.strip() != str(KERNEL_UDP_PORT):
-        raise RuntimeError("FreeBSD kernel did not retain UDP encapsulation port 9899.")
+        run(["sysctl", "net.inet.sctp.udp_tunneling_port={}".format(
+            KERNEL_UDP_PORT)])
+        value = run(["sysctl", "-n", "net.inet.sctp.udp_tunneling_port"])
+        if value.stdout.strip() != str(KERNEL_UDP_PORT):
+            raise RuntimeError("FreeBSD kernel did not retain UDP encapsulation port 9899.")
+        interface = "lo0"
+    elif sys.platform.startswith("linux"):
+        run(["modprobe", "sctp"], check=False)
+        run(["sysctl", "-w", "net.sctp.udp_port={}".format(KERNEL_UDP_PORT)])
+        value = run(["sysctl", "-n", "net.sctp.udp_port"])
+        if value.stdout.strip() != str(KERNEL_UDP_PORT):
+            raise RuntimeError("Linux kernel did not retain UDP encapsulation port 9899.")
+        interface = "lo"
+    else:
+        raise RuntimeError("This test supports Linux and FreeBSD kernels.")
 
     if shutil.which("tcpdump") is None:
         raise RuntimeError("tcpdump is required to verify UDP encapsulation packets.")
+    return interface
 
 
 def wait_for_server(server, timeout=10):
@@ -73,7 +82,7 @@ def wait_for_server(server, timeout=10):
 
 def stop_capture(capture):
     if capture.poll() is None:
-        # Let tcpdump drain packets already queued by the loopback BPF device.
+        # Let the capture backend deliver packets already queued by loopback.
         time.sleep(1.5)
         capture.send_signal(signal.SIGINT)
     try:
@@ -111,10 +120,11 @@ def verify_capture(pcap_path, local_udp_port, description):
 
 
 def run_scenario(server_binary, client_binary, description, family,
-                 sctp_port, local_udp_port, client_arguments, capture_directory):
+                 sctp_port, local_udp_port, client_arguments, capture_directory,
+                 interface):
     pcap_path = Path(capture_directory) / (description.replace(" ", "_") + ".pcap")
     capture = subprocess.Popen(
-        ["tcpdump", "-U", "-n", "-i", "lo0", "-w", str(pcap_path),
+        ["tcpdump", "-U", "-n", "-i", interface, "-w", str(pcap_path),
          "udp", "port", str(KERNEL_UDP_PORT)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -192,7 +202,7 @@ def main():
         if not path.is_file():
             raise RuntimeError("Expected built client is missing: {}".format(path))
 
-    configure_kernel()
+    interface = configure_kernel()
     server_binary = build_dir / "test_kernel_sctp_server"
     run([
         shutil.which("cc") or "cc",
@@ -242,10 +252,10 @@ def main():
 
         for description, client, family, sctp_port, local_udp_port, argv in scenarios:
             run_scenario(server_binary, client, description, family,
-                         sctp_port, local_udp_port, argv, captures)
+                         sctp_port, local_udp_port, argv, captures, interface)
 
-    print("All three usrsctp clients passed native FreeBSD kernel SCTP "
-          "interoperability tests.", flush=True)
+    print("All three usrsctp clients passed native kernel SCTP interoperability "
+          "tests on {}.".format(sys.platform), flush=True)
 
 
 if __name__ == "__main__":

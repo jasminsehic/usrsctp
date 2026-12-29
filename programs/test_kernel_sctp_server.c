@@ -1,5 +1,5 @@
 /*
- * Native FreeBSD kernel SCTP peer for the userspace interoperability tests.
+ * Native kernel SCTP peer for the userspace interoperability tests.
  *
  * Usage: test_kernel_sctp_server --ip4|--ip6 sctp-port remote-udp-port
  */
@@ -58,14 +58,18 @@ set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port,
         struct sockaddr_in *address;
 
         address = (struct sockaddr_in *)&encapsulation.sue_address;
+#if defined(__FreeBSD__)
         address->sin_len = sizeof(*address);
+#endif
         address->sin_family = AF_INET;
         address->sin_addr.s_addr = htonl(wildcard ? INADDR_ANY : INADDR_LOOPBACK);
     } else {
         struct sockaddr_in6 *address;
 
         address = (struct sockaddr_in6 *)&encapsulation.sue_address;
+#if defined(__FreeBSD__)
         address->sin6_len = sizeof(*address);
+#endif
         address->sin6_family = AF_INET6;
         address->sin6_addr = wildcard ? in6addr_any : in6addr_loopback;
     }
@@ -123,7 +127,6 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         perror("listener receive timeout");
         goto out;
     }
-
     if (set_remote_encapsulation(listener, family, remote_udp_port, 1) < 0) {
         perror("listener SCTP_REMOTE_UDP_ENCAPS_PORT");
         goto out;
@@ -133,7 +136,9 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         struct sockaddr_in local;
 
         memset(&local, 0, sizeof(local));
+#if defined(__FreeBSD__)
         local.sin_len = sizeof(local);
+#endif
         local.sin_family = AF_INET;
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         local.sin_port = htons(sctp_port);
@@ -146,7 +151,9 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         int v6only = 1;
 
         memset(&local, 0, sizeof(local));
+#if defined(__FreeBSD__)
         local.sin6_len = sizeof(local);
+#endif
         local.sin6_family = AF_INET6;
         local.sin6_addr = in6addr_loopback;
         local.sin6_port = htons(sctp_port);
@@ -234,10 +241,6 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         goto out;
     }
 
-    /*
-     * Send an orderly SCTP shutdown after the response. The three clients
-     * treat peer EOF as completion of their request/response exchange.
-     */
     if (shutdown(connection, SHUT_WR) < 0) {
         perror("SCTP shutdown");
         goto out;
@@ -258,7 +261,7 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         }
     }
 
-    puts("Native FreeBSD kernel SCTP exchange completed.");
+    puts("Native kernel SCTP exchange completed.");
     result = 0;
 
 out:
