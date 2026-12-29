@@ -153,6 +153,14 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         perror("SCTP_CONTEXT");
         goto out;
     }
+    {
+        int on = 1;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_RECVRCVINFO,
+                               &on, sizeof(on)) < 0) {
+            perror("SCTP_RECVRCVINFO");
+            goto out;
+        }
+    }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;

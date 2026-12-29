@@ -207,3 +207,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The next CI run confirmed that the client reached the feature test but `SCTP_CONTEXT` failed with `EINVAL`. Inspection of the usrsctp implementation showed that this option takes `struct sctp_assoc_value`, not a bare `uint32_t`.
 - Updated the usrsctp endpoint to set the context for `SCTP_FUTURE_ASSOC` and the accepted native-kernel endpoint to set it for `SCTP_CURRENT_ASSOC`, using the API-defined structure.
 - The preceding run did not reach message exchange after this option failure. A fresh cross-platform run is required.
+
+
+### Commit 16 - enable receive-info metadata on the usrsctp client
+
+- Linux now reports the association notification correctly (`COMM_UP`, four outbound and four inbound streams). The next receive failed because the feature client had not enabled `SCTP_RECVRCVINFO`, so `usrsctp_recvv()` did not return the requested receive metadata.
+- Enabled `SCTP_RECVRCVINFO` on the usrsctp socket before connecting, matching the established usage in the existing `st_client`.
+- The native server's receive-info option is already enabled. The next run will verify PPID, local receive context, stream IDs, and message boundaries end to end.
