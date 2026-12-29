@@ -169,3 +169,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected the Linux target list to include `sctp_interop_client` exactly once and added the same target to the FreeBSD build command.
 - This follow-up corrects an editing mistake in the previous workflow commit, which had duplicated the Linux target and omitted FreeBSD.
 - Both jobs now explicitly build the executable used by the runner. Runtime and cross-platform compilation remain unverified pending CI.
+
+
+### Commit 11 - correct the usrsctp shutdown API
+
+- Inspected both failing jobs in run `52529582248`. Linux GCC and FreeBSD Clang both stopped compiling `sctp_interop_client.c` at the same call: POSIX `shutdown()` was passed a usrsctp `struct socket *`.
+- Replaced it with the library API `usrsctp_shutdown()`, whose declaration is present in `usrsctp.h`.
+- Neither job reached the runtime tests. This commit addresses the exact shared compiler failure; further compile/runtime issues may still be exposed by the next run.

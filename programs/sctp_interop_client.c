@@ -123,7 +123,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             fprintf(stderr, "reply payload or stream metadata mismatch\n"); goto out;
         }
     }
-    if (shutdown(s, SHUT_WR) < 0) { perror("shutdown"); goto out; }
+    if (usrsctp_shutdown(s, SHUT_WR) < 0) { perror("shutdown"); goto out; }
     {
         uint8_t discard[64];
         if (usrsctp_recvv(s, discard, sizeof(discard), NULL, NULL, NULL, NULL, NULL, NULL) != 0) {
