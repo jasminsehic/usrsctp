@@ -261,7 +261,11 @@ run_scenario()
             ;;
     esac
     packet_count=$(grep -c 'UDP' "$packet_log" || true)
-    echo "PASS: $description (captured $packet_count UDP packets in both directions)"
+    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$(uname -s)" = "Linux" ]; then
+        echo "PARTIAL: $description (multistream passed; RFC 8260 I-DATA data exchange skipped)"
+    else
+        echo "PASS: $description (captured $packet_count UDP packets in both directions)"
+    fi
 }
 
 run_scenario "st_client AF_CONN IPv4" "$ST_CLIENT" --ip4 \
@@ -288,4 +292,8 @@ run_scenario "sctp_interop_client multistream IPv4" "$FEATURE_CLIENT" --ip4 \
 run_scenario "sctp_interop_client multistream IPv6" "$FEATURE_CLIENT" --ip6 \
     5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
 
-echo "All eight kernel SCTP interoperability scenarios passed on $(uname -s)."
+if [ "$(uname -s)" = "Linux" ]; then
+    echo "Six baseline and two multistream scenarios passed on Linux; RFC 8260 I-DATA data exchange remains unverified."
+else
+    echo "All eight kernel SCTP interoperability scenarios passed on FreeBSD."
+fi
