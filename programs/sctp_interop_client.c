@@ -325,9 +325,9 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             goto out;
         }
         option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_SS_VALUE,
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
                                &option, sizeof(option)) < 0) {
-            perror("SCTP_SS_VALUE round-robin-packet");
+            perror("SCTP_PLUGGABLE_SS round-robin-packet");
             goto out;
         }
     }

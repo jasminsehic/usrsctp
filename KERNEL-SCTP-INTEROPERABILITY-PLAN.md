@@ -302,3 +302,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Linux rejected `SCTP_INTERLEAVING_SUPPORTED` with `EPERM`. Kernel source confirms the option requires both `net.sctp.intl_enable=1` and a non-zero `SCTP_FRAGMENT_INTERLEAVE` setting.
 - The runner already enables the sysctl, but both endpoints were enabling I-DATA before setting fragment interleave. Reordered client setup and configured fragment interleave on the native listening socket before enabling I-DATA negotiation.
 - The accepted kernel socket retains the explicit fragment-interleave setting as well. A fresh run will verify the option ordering and actual I-DATA exchange.
+
+
+### Commit 28 - use the usrsctp pluggable-scheduler option
+
+- The next Linux run showed the userland client's scheduler selection failed with `EINVAL`. The usrsctp API uses `SCTP_PLUGGABLE_SS` with `struct sctp_assoc_value` to select a scheduler; `SCTP_SS_VALUE` is for per-stream scheduler values and has a different structure.
+- Corrected the usrsctp client to select round-robin-per-packet with `SCTP_PLUGGABLE_SS`. The native server now uses the same option only when the platform header exposes it; Linux continues with its kernel default scheduler.
+- The test still requires actual I-DATA chunk capture and interleaved delivery, so scheduler selection is not treated as proof of interleaving.

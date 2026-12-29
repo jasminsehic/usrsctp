@@ -207,14 +207,14 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
                    &interleaving_option, sizeof(interleaving_option)) < 0) {
         perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
     }
-#if defined(SCTP_SS_VALUE)
+#if defined(SCTP_PLUGGABLE_SS)
     {
         struct sctp_assoc_value scheduler_option;
         scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
         scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
-        if (setsockopt(listener, IPPROTO_SCTP, SCTP_SS_VALUE,
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
                        &scheduler_option, sizeof(scheduler_option)) < 0) {
-            perror("SCTP_SS_VALUE round-robin-packet"); goto out;
+            perror("SCTP_PLUGGABLE_SS round-robin-packet"); goto out;
         }
     }
 #endif
