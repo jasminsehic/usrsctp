@@ -75,6 +75,12 @@ case "$(uname -s)" in
             echo "Linux kernel did not enable RFC 8260 I-DATA." >&2
             exit 1
         }
+        sysctl -w net.sctp.reconf_enable=1
+        reconfig_enabled=$(sysctl -n net.sctp.reconf_enable)
+        [ "$reconfig_enabled" = "1" ] || {
+            echo "Linux kernel did not enable RFC 6525 stream reconfiguration." >&2
+            exit 1
+        }
         [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
             echo "Linux kernel did not retain UDP encapsulation port $KERNEL_UDP_PORT." >&2
             exit 1
@@ -89,6 +95,12 @@ case "$(uname -s)" in
         configured_port=$(sysctl -n net.inet.sctp.udp_tunneling_port)
         [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
             echo "FreeBSD kernel did not retain UDP tunnelling port $KERNEL_UDP_PORT." >&2
+            exit 1
+        }
+        sysctl net.inet.sctp.reconfig_enable=1
+        reconfig_enabled=$(sysctl -n net.inet.sctp.reconfig_enable)
+        [ "$reconfig_enabled" = "1" ] || {
+            echo "FreeBSD kernel did not enable RFC 6525 stream reconfiguration." >&2
             exit 1
         }
         CAPTURE_INTERFACE=lo0
