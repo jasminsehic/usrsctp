@@ -215,6 +215,10 @@ run_scenario()
                 echo "$description: feature client did not verify multistream responses." >&2
                 return 1
             }
+            grep -q "PASS fragmentation:" "$client_log" || {
+                echo "$description: feature client did not verify partial-delivery reassembly." >&2
+                return 1
+            }
             ;;
         st_client*)
             grep -q 'Msg of length ' "$client_log" || {

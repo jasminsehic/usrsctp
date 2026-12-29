@@ -18,6 +18,10 @@
 #define HEADER 12
 #define SIZE 20
 #define CLIENT_CONTEXT 0x13579bdfU
+#define LARGE_SIZE (128U * 1024U)
+#define LARGE_STREAM 2
+#define LARGE_SEQUENCE 12
+#define PARTIAL_DELIVERY_POINT 4096
 
 static void
 make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
@@ -45,6 +49,109 @@ port_value(const char *s, uint16_t *p)
     }
     *p = (uint16_t)v;
     return 0;
+}
+
+
+static uint8_t
+large_body_byte(size_t offset)
+{
+    return (uint8_t)((offset * 31U + 7U) & 0xffU);
+}
+
+static void
+make_large_message(uint8_t *data, uint8_t type)
+{
+    size_t i;
+
+    make_message(data, type, LARGE_STREAM, LARGE_SEQUENCE, 0);
+    for (i = SIZE; i < LARGE_SIZE; i++) {
+        data[i] = large_body_byte(i);
+    }
+}
+
+static int
+validate_large_message(const uint8_t *data, uint8_t type)
+{
+    uint32_t magic;
+    uint16_t value;
+    size_t i;
+
+    memcpy(&magic, data, 4);
+    if (ntohl(magic) != MAGIC || data[4] != 1 || data[5] != type ||
+        memcmp(data + HEADER, "SCTPTEST", 8) != 0) {
+        return -1;
+    }
+    memcpy(&value, data + 6, 2);
+    if (ntohs(value) != LARGE_STREAM) {
+        return -1;
+    }
+    memcpy(&value, data + 8, 2);
+    if (ntohs(value) != LARGE_SEQUENCE) {
+        return -1;
+    }
+    memcpy(&value, data + 10, 2);
+    if (ntohs(value) != 0) {
+        return -1;
+    }
+    for (i = SIZE; i < LARGE_SIZE; i++) {
+        if (data[i] != large_body_byte(i)) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int
+read_large_message(struct socket *s, uint8_t *data,
+                   const struct sctp_rcvinfo *expected, int association_up)
+{
+    size_t offset = 0;
+    unsigned int fragments = 0;
+    int complete = 0;
+
+    while (!complete) {
+        uint8_t chunk[PARTIAL_DELIVERY_POINT];
+        struct sctp_rcvinfo ri;
+        socklen_t info_length = sizeof(ri);
+        unsigned int info_type = SCTP_RECVV_RCVINFO;
+        int message_flags = 0;
+        ssize_t length;
+
+        memset(&ri, 0, sizeof(ri));
+        length = usrsctp_recvv(s, chunk, sizeof(chunk), NULL, NULL, &ri,
+                               &info_length, &info_type, &message_flags);
+        if (length <= 0) {
+            if (length < 0) perror("usrsctp_recvv large message");
+            else fprintf(stderr, "EOF during large SCTP message\n");
+            return -1;
+        }
+        if ((message_flags & MSG_NOTIFICATION) ||
+            !association_up || info_type != SCTP_RECVV_RCVINFO ||
+            ri.rcv_sid != LARGE_STREAM || ri.rcv_ppid != htonl(MAGIC) ||
+            ri.rcv_context != CLIENT_CONTEXT ||
+            (ri.rcv_flags & SCTP_UNORDERED)) {
+            fprintf(stderr, "large-message receive metadata mismatch\n");
+            return -1;
+        }
+        if (offset + (size_t)length > LARGE_SIZE) {
+            fprintf(stderr, "large SCTP message exceeded expected length\n");
+            return -1;
+        }
+        memcpy(data + offset, chunk, (size_t)length);
+        offset += (size_t)length;
+        fragments++;
+        complete = (message_flags & MSG_EOR) != 0;
+        if (!complete && offset == LARGE_SIZE) {
+            fprintf(stderr, "large SCTP message reached expected length without MSG_EOR\n");
+            return -1;
+        }
+    }
+    if (offset != LARGE_SIZE || fragments < 2 ||
+        validate_large_message(data, 2) != 0) {
+        fprintf(stderr, "large SCTP message reassembly or payload validation failed\n");
+        return -1;
+    }
+    return (int)fragments;
 }
 
 static int
@@ -113,6 +220,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     uint16_t seen = 0;
     unsigned int i;
     int association_up = 0;
+    uint8_t *large_out = NULL;
+    uint8_t *large_in = NULL;
     int rc = 1;
 
     memset(&peer, 0, sizeof(peer));
@@ -161,6 +270,14 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             goto out;
         }
     }
+    {
+        int partial_point = PARTIAL_DELIVERY_POINT;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
+                               &partial_point, sizeof(partial_point)) < 0) {
+            perror("SCTP_PARTIAL_DELIVERY_POINT");
+            goto out;
+        }
+    }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;
@@ -198,6 +315,26 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         if (usrsctp_sendv(s, msg, sizeof(msg), NULL, 0, &si, sizeof(si),
                           SCTP_SENDV_SNDINFO, 0) != SIZE) {
             perror("usrsctp_sendv");
+            goto out;
+        }
+    }
+
+    large_out = (uint8_t *)malloc(LARGE_SIZE);
+    large_in = (uint8_t *)malloc(LARGE_SIZE);
+    if (large_out == NULL || large_in == NULL) {
+        perror("malloc large SCTP message");
+        goto out;
+    }
+    make_large_message(large_out, 1);
+    {
+        struct sctp_sndinfo si;
+        memset(&si, 0, sizeof(si));
+        si.snd_sid = LARGE_STREAM;
+        si.snd_ppid = htonl(MAGIC);
+        si.snd_context = 0xabcdef01U;
+        if (usrsctp_sendv(s, large_out, LARGE_SIZE, NULL, 0, &si, sizeof(si),
+                          SCTP_SENDV_SNDINFO, 0) != (ssize_t)LARGE_SIZE) {
+            perror("usrsctp_sendv large message");
             goto out;
         }
     }
@@ -241,6 +378,16 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     if (seen != (uint16_t)((1U << COUNT) - 1)) {
         fprintf(stderr, "not all SCTP responses were received\n");
         goto out;
+    }
+
+    {
+        int fragments = read_large_message(s, large_in, NULL, association_up);
+        if (fragments < 2) {
+            fprintf(stderr, "large SCTP message was not partially delivered\n");
+            goto out;
+        }
+        printf("PASS fragmentation: %u-byte message reassembled from %d partial-delivery reads\\n",
+               (unsigned int)LARGE_SIZE, fragments);
     }
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("usrsctp_shutdown");
@@ -297,6 +444,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     puts("PASS multistream: four streams, ordered sequence, unordered messages, PPID/context and association notification verified");
     rc = 0;
 out:
+    free(large_out);
+    free(large_in);
     if (s != NULL) {
         usrsctp_close(s);
     }

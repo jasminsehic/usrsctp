@@ -240,3 +240,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The native kernel server independently verified the same request-side metadata and ordering, echoed all messages, and completed graceful shutdown.
 - Phase 1's negotiation, metadata, ordering and unordered-delivery tasks are complete. Cross-stream head-of-line independence and explicit concurrent/bundled-progress assertions remain open.
 - Phase 2 and later phases remain unimplemented. No new workflow was added.
+
+
+### Commit 20 - add large-message fragmentation and partial-delivery checks
+
+- Extended the existing feature client and native server with a 128 KiB SCTP user message on stream 2, using a deterministic payload pattern and independent PPID/receive-context validation.
+- Set a 4 KiB partial-delivery point and receive in 4 KiB buffers. Both endpoints require multiple partial reads, exact total length, stable receive metadata, final `MSG_EOR`, and byte-for-byte payload validation before echoing the message.
+- Kept the feature in the existing client/server executables and existing runner scenarios; no new workflow or executable was added.
+- Implementation is committed but Linux and FreeBSD runtime verification is pending. I-DATA interleaving remains a separate task because partial delivery alone does not demonstrate RFC 8260 interleaving.
