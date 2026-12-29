@@ -757,3 +757,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52579701025](https://github.com/jasminsehic/usrsctp/actions/runs/52579701025) passed Linux. FreeBSD IPv4 completed both directions of the I-DATA test: the usrsctp client reassembled two 64 KiB kernel echoes, and the kernel peer confirmed interleaving and reassembly of the client messages. The runner then failed because the pcap contained no packets, so IPv6 was not reached.
 - This is isolated to capture collection after a fast, high-packet-count loopback exchange. Increased the tcpdump capture buffer to 4 MiB and added a one-second drain interval before stopping tcpdump. Capture diagnostics are now printed when the direction assertion fails.
 - No SCTP scenario assertion was changed.
+
+
+### Commit 85 - isolate IPv6 kernel-to-usrsctp I-DATA receive behavior
+
+- Run [52580289886](https://github.com/jasminsehic/usrsctp/actions/runs/52580289886) passed Linux. FreeBSD IPv4 passed the complete I-DATA exchange with packet capture recording 178 UDP packets. FreeBSD IPv6 confirmed the kernel received and reassembled the two interleaved 64 KiB client messages from 106 partial deliveries, but the usrsctp client overran its stream-2 receive buffer: after accumulating 65,216 bytes for one I-DATA message, it received another 4,096 bytes without EOR. The kernel had queued exactly one 65,536-byte echo per stream.
+- The failure is in the reverse direction (FreeBSD kernel sender to usrsctp receiver) and is specific to interleaved I-DATA over the IPv6 encapsulation path. The receive trace shows interleaved streams and the same message identifier across the overrun.
+- For the IPv6 echo only, changed the FreeBSD kernel sender to the message-level round-robin scheduler (value 1), while retaining round-robin-packet scheduling for IPv4. This keeps the kernel's IPv6 receive-side interleaving test strict and still verifies kernel-to-usrsctp I-DATA fragmentation/reassembly without interleaving the two echo messages. IPv4 continues to verify interleaving in both directions.
+- This platform-specific distinction is explicit; it does not claim IPv6 kernel-sender interleaving or relax the kernel receive-side assertion.

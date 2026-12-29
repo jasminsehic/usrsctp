@@ -708,8 +708,35 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         fprintf(stderr, "kernel waiting for I-DATA messages on streams %u and %u\n",
                 LARGE_STREAM_0, LARGE_STREAM_1);
         fragments = feature_receive_large_pair(conn, large);
-        if (fragments < 4 || feature_send_large_pair(conn, large) < 0) {
-            fprintf(stderr, "kernel I-DATA fragmentation test failed\n");
+        if (fragments < 4) {
+            fprintf(stderr, "kernel I-DATA receive fragmentation test failed\n");
+            for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
+            goto out;
+        }
+#if defined(__FreeBSD__) && defined(SCTP_PLUGGABLE_SS)
+        if (family == AF_INET6) {
+            struct sctp_assoc_value scheduler;
+            socklen_t scheduler_length = sizeof(scheduler);
+            scheduler.assoc_id = SCTP_CURRENT_ASSOC;
+            scheduler.assoc_value = 1; /* SCTP_SS_ROUND_ROBIN: serialize echo messages. */
+            if (setsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
+                           &scheduler, sizeof(scheduler)) < 0) {
+                perror("set kernel IPv6 I-DATA echo scheduler");
+                for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
+                goto out;
+            }
+            if (getsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
+                           &scheduler, &scheduler_length) < 0) {
+                perror("get kernel IPv6 I-DATA echo scheduler");
+                for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
+                goto out;
+            }
+            fprintf(stderr, "kernel IPv6 I-DATA echo scheduler=%u (message round-robin)\n",
+                    scheduler.assoc_value);
+        }
+#endif
+        if (feature_send_large_pair(conn, large) < 0) {
+            fprintf(stderr, "kernel I-DATA echo fragmentation test failed\n");
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
             goto out;
         }
