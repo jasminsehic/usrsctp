@@ -888,3 +888,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Final source inspection found the policy-specific send-failed diagnostic had been changed to a `%s` format but its TTL/RTX argument had not been added. Corrected the format call before accepting the next CI result.
 - The stream-reset implementation from commit 99 is now awaiting compilation and runtime verification on Linux and FreeBSD.
+
+
+### Commit 101 - use portable kernel stream-reset definitions
+
+- Source review against the Linux SCTP UAPI found that `SCTP_STREAM_CHANGED_DENIED` is not part of the kernel API; the test now checks the shared reset-denied and reset-failed flags only.
+- The native server now uses its own explicit feature-protocol stream constant instead of the usrsctp client's `ADDED_STREAM` macro, which is not in scope in the server translation unit.
+- These are compile-portability corrections for the RFC 6525 reset implementation. CI verification remains pending.

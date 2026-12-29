@@ -13,11 +13,12 @@
 #define PARTIAL_DELIVERY_POINT 4096
 #define FEATURE_PROGRESS_STREAM 1
 #define FEATURE_PROGRESS_SEQUENCE 14
-#define FEATURE_ADDED_STREAM_SEQUENCE 15
+#define FEATURE_FEATURE_ADDED_STREAM_SEQUENCE 15
 #define FEATURE_PR_TTL_PPID 0x50525431U
 #define FEATURE_PR_FOLLOWUP_PPID 0x50524631U
 #define FEATURE_PR_STREAM 1
 #define FEATURE_PR_FOLLOWUP_SEQUENCE 101
+#define FEATURE_FEATURE_ADDED_STREAM 4
 
 
 static uint16_t
@@ -400,7 +401,7 @@ feature_wait_for_added_stream(int fd)
             memcpy(&sequence, data + 8, 2);
             memcpy(&flags, data + 10, 2);
             if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-                ntohs(stream) != 4 || ntohs(sequence) != FEATURE_ADDED_STREAM_SEQUENCE ||
+                ntohs(stream) != 4 || ntohs(sequence) != FEATURE_FEATURE_ADDED_STREAM_SEQUENCE ||
                 ntohs(flags) != 0) {
                 fprintf(stderr, "kernel new-stream message payload invalid\n");
                 return -1;
@@ -568,8 +569,7 @@ feature_wait_for_stream_reset_event(int fd, uint16_t expected_flags,
         reset = (struct sctp_stream_reset_event *)data;
         if (reset->strreset_type != SCTP_STREAM_RESET_EVENT ||
             (reset->strreset_flags & (SCTP_STREAM_RESET_DENIED |
-                                      SCTP_STREAM_RESET_FAILED |
-                                      SCTP_STREAM_CHANGED_DENIED)) != 0 ||
+                                      SCTP_STREAM_RESET_FAILED)) != 0 ||
             (reset->strreset_flags & expected_flags) == 0) {
             fprintf(stderr, "unexpected kernel stream-reset notification (type=%u flags=0x%x)\n",
                     reset->strreset_type, reset->strreset_flags);
@@ -611,16 +611,16 @@ feature_reset_streams(int fd)
     reset->srs_assoc_id = 0;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
     reset->srs_number_streams = 1;
-    reset->srs_stream_list[0] = ADDED_STREAM;
+    reset->srs_stream_list[0] = FEATURE_ADDED_STREAM;
     if (setsockopt(fd, IPPROTO_SCTP, SCTP_RESET_STREAMS,
                    reset, sizeof(reset_storage)) < 0) {
         perror("kernel SCTP_RESET_STREAMS outgoing");
         return -1;
     }
     if (feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_OUTGOING_SSN,
-                                            ADDED_STREAM) < 0 ||
+                                            FEATURE_ADDED_STREAM) < 0 ||
         feature_wait_for_stream_reset_event(fd, SCTP_STREAM_RESET_INCOMING_SSN,
-                                            ADDED_STREAM) < 0) {
+                                            FEATURE_ADDED_STREAM) < 0) {
         return -1;
     }
 
@@ -647,11 +647,11 @@ feature_reset_streams(int fd)
     }
     memcpy(&magic, data, 4);
     memcpy(&value, data + 6, 2);
-    if (ri == NULL || ri->rcv_sid != ADDED_STREAM || ri->rcv_ssn != 0 ||
+    if (ri == NULL || ri->rcv_sid != FEATURE_ADDED_STREAM || ri->rcv_ssn != 0 ||
         ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
         ri->rcv_context != SERVER_CONTEXT ||
         ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-        ntohs(value) != ADDED_STREAM ||
+        ntohs(value) != FEATURE_ADDED_STREAM ||
         memcmp(data + 12, "SCTPTEST", 8) != 0) {
         fprintf(stderr, "kernel post-reset stream message/SSN validation failed\n");
         return -1;
@@ -683,7 +683,7 @@ feature_reset_streams(int fd)
         scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
         snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
         memset(snd, 0, sizeof(*snd));
-        snd->snd_sid = ADDED_STREAM;
+        snd->snd_sid = FEATURE_ADDED_STREAM;
         snd->snd_ppid = htonl(FEATURE_MAGIC);
         if (sendmsg(fd, &smsg, 0) != FEATURE_SIZE) {
             perror("kernel sendmsg post-reset stream response");

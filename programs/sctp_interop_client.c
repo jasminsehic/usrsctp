@@ -379,8 +379,7 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
         }
         reset = &notification->sn_strreset_event;
         if ((reset->strreset_flags & (SCTP_STREAM_RESET_DENIED |
-                                      SCTP_STREAM_RESET_FAILED |
-                                      SCTP_STREAM_CHANGED_DENIED)) != 0 ||
+                                      SCTP_STREAM_RESET_FAILED)) != 0 ||
             (reset->strreset_flags & expected_flags) == 0) {
             fprintf(stderr, "stream reset failed or wrong direction: flags=0x%x expected=0x%x\n",
                     reset->strreset_flags, expected_flags);
