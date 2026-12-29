@@ -314,7 +314,7 @@ main(int argc, char *argv[])
         int test_idata_data = strcmp(argv[1], "--feature-idata") == 0;
         int test_auth = strcmp(argv[1], "--feature-auth") == 0;
         int test_stream_add = strcmp(argv[1], "--feature-stream-add") == 0;
-        int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0 || test_stream_add ||
+        int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0 || test_stream_add || test_auth ||
                             strcmp(argv[1], "--feature-kernel-reset") == 0 ||
                             strcmp(argv[1], "--feature-client-reset") == 0;
         int test_kernel_reset = strcmp(argv[1], "--feature-kernel-reset") == 0 || strcmp(argv[1], "--feature-reconfig") == 0 || test_auth;

@@ -1386,7 +1386,7 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
+    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
     if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_stream_add = 1; test_kernel_reset = 1; test_client_reset = 1; }

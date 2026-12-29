@@ -1157,3 +1157,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added an AUTH-observing mode to the existing UDP relay. It forwards packets unchanged and requires AUTH chunks in both client-to-kernel and kernel-to-client directions; the test does not infer authentication solely from successful `setsockopt()` calls.
 - Added Linux and FreeBSD AUTH sysctl enablement and separate IPv4/IPv6 scenarios using the existing feature client and native server. No additional client executable or workflow was introduced.
 - Build/runtime verification is pending. RFC 4895 remains incomplete until both kernels pass the authenticated reset scenarios and the relay confirms AUTH chunks in both directions.
+
+
+### Commit 137 - wire the AUTH observer through the runner
+
+- Static review found that the initial AUTH implementation had the new client flag missing from `main()`, the server auth mode was not included in `test_reconfig` setup, and the runner started/stopped the UDP proxy only for PR-SCTP. The AUTH mode would therefore have bypassed the observer and could not have verified bidirectional AUTH chunks.
+- Added the missing client flag declaration, enabled stream-reset event setup for the AUTH server mode, and made the runner start the proxy in transparent AUTH-observer mode, route both endpoints through it, stop it cleanly, and require AUTH observations in both directions. Packet-capture checks now treat AUTH like PR-SCTP for the proxy path.
+- No runtime result is claimed; the next CI run will validate the build, option compatibility and actual AUTH chunks.

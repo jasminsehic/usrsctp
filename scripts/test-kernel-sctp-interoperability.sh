@@ -187,16 +187,23 @@ run_scenario()
         attempt=$((attempt + 1))
     done
 
-    if [ "$feature_mode" = "pr" ]; then
+    if [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
         proxy_address=$1
         proxy_log="$TMP_DIR/$safe_name.proxy.log"
         proxy_ppid=$PR_TTL_PPID
-        case "$description" in
-            *"RTX"*) proxy_ppid=$PR_RTX_PPID ;;
-        esac
-        "$PROXY" "$family" "$proxy_address" "$PROXY_UDP_PORT" \
-            "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$proxy_ppid" \
-            >"$proxy_log" 2>&1 &
+        if [ "$feature_mode" = "auth" ]; then
+            proxy_ppid=0
+            "$PROXY" "$family" "$proxy_address" "$PROXY_UDP_PORT" \
+                "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$proxy_ppid" --auth \
+                >"$proxy_log" 2>&1 &
+        else
+            case "$description" in
+                *"RTX"*) proxy_ppid=$PR_RTX_PPID ;;
+            esac
+            "$PROXY" "$family" "$proxy_address" "$PROXY_UDP_PORT" \
+                "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$proxy_ppid" \
+                >"$proxy_log" 2>&1 &
+        fi
         PROXY_PID=$!
         attempt=0
         while ! grep -q '^READY impairment proxy' "$proxy_log"; do
@@ -318,10 +325,15 @@ run_scenario()
             echo "$description: proxy did not drop the selected PR-SCTP DATA chunk." >&2
             return 1
         }
-        grep -q "FORWARD_TSN forwarded" "$proxy_log" || {
-            echo "$description: proxy did not observe FORWARD-TSN." >&2
-            return 1
-        }
+        if [ "$feature_mode" = "pr" ]; then
+            grep -q "FORWARD_TSN forwarded" "$proxy_log" || {
+                echo "$description: proxy did not observe FORWARD-TSN." >&2
+                return 1
+            }
+        else
+            grep -q "AUTH chunk observed client-to-server" "$proxy_log" || { echo "$description: proxy did not observe client-to-server AUTH." >&2; return 1; }
+            grep -q "AUTH chunk observed server-to-client" "$proxy_log" || { echo "$description: proxy did not observe server-to-client AUTH." >&2; return 1; }
+        fi
     fi
 
     # Let tcpdump drain the loopback capture buffer before stopping it.
@@ -340,7 +352,7 @@ run_scenario()
         echo "$description: could not read packet capture." >&2
         return 1
     }
-    if [ "$feature_mode" = "pr" ]; then
+    if [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
         if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
             grep -F ".$PROXY_UDP_PORT:" >/dev/null ||
            ! grep 'UDP' "$packet_log" | grep -F ".$PROXY_UDP_PORT >" |
