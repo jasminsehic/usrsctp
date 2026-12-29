@@ -975,3 +975,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - This independently tests kernel-to-usrsctp and usrsctp-to-kernel stream reuse after each endpoint's reset has completed. It avoids initiating the second direction until the first direction has demonstrated post-reset delivery.
 - Marked FreeBSD I-DATA interleaving complete after two consecutive runs passed both IPv4 and IPv6 with the test-control sequencing channel. Linux I-DATA data transfer remains explicitly unsupported/skipped in the common matrix.
 - RFC 6525 stream reset remains incomplete until the sequential-direction test passes on FreeBSD. CI verification is pending.
+
+
+### Commit 114 - correct the reset probe flags field
+
+- Corrected the native kernel's first post-reset probe header to set its flags field to zero. The stream ID remains in the stream field; the probe sequence remains 700.
+- This is a feature-protocol header correction before CI runtime verification.

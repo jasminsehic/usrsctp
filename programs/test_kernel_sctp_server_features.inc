@@ -606,6 +606,7 @@ feature_reset_streams(int fd)
         uint32_t magic = htonl(FEATURE_MAGIC);
         uint16_t stream = htons(FEATURE_ADDED_STREAM);
         uint16_t sequence = htons(700);
+        uint16_t flags = 0;
         char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
         struct iovec siov;
         struct msghdr smsg;
@@ -617,7 +618,7 @@ feature_reset_streams(int fd)
         data[5] = 2;
         memcpy(data + 6, &stream, 2);
         memcpy(data + 8, &sequence, 2);
-        memcpy(data + 10, &stream, 2);
+        memcpy(data + 10, &flags, 2);
         memcpy(data + 12, "SCTPTEST", 8);
         memset(&smsg, 0, sizeof(smsg));
         memset(send_control, 0, sizeof(send_control));
