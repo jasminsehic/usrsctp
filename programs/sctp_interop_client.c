@@ -390,6 +390,35 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             goto out;
         }
     }
+    if (local_udp == 0) {
+        if (peer.ss_family == AF_INET) {
+            struct sockaddr_in local;
+            memset(&local, 0, sizeof(local));
+#ifdef HAVE_SIN_LEN
+            local.sin_len = sizeof(local);
+#endif
+            local.sin_family = AF_INET;
+            local.sin_port = 0;
+            local.sin_addr.s_addr = htonl(INADDR_ANY);
+            if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
+                perror("usrsctp_bind raw IPv4");
+                goto out;
+            }
+        } else {
+            struct sockaddr_in6 local;
+            memset(&local, 0, sizeof(local));
+#ifdef HAVE_SIN6_LEN
+            local.sin6_len = sizeof(local);
+#endif
+            local.sin6_family = AF_INET6;
+            local.sin6_port = 0;
+            local.sin6_addr = in6addr_any;
+            if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
+                perror("usrsctp_bind raw IPv6");
+                goto out;
+            }
+        }
+    }
     if (usrsctp_connect(s, (struct sockaddr *)&peer, peerlen) < 0) {
         perror("usrsctp_connect");
         goto out;

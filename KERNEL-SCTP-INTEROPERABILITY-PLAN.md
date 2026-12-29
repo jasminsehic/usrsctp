@@ -352,3 +352,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Baseline `st_client`, `http_client`, and `http_client_upcall` scenarios remain UDP-encapsulated and continue to validate RFC 6951.
 - Raw I-DATA packet capture checks SCTP protocol packets and chunk type 64, while the UDP scenarios retain their independent UDP-port assertions.
 - CI verification is pending.
+
+
+### Commit 34 - bind the usrsctp endpoint before raw SCTP connect
+
+- The first raw-SCTP run built successfully but `usrsctp_connect()` timed out without any raw SCTP packets being captured. The native server was listening but received no INIT.
+- Inspection of the existing usrsctp clients and manual shows that direct/raw SCTP mode needs an explicitly bound local SCTP address; UDP mode had been relying on implicit binding.
+- Added an IPv4/IPv6 wildcard `usrsctp_bind()` with an ephemeral SCTP port when the feature client is run with UDP ports `0 0`. UDP-encapsulated baseline clients are unchanged.
+- A fresh Linux and FreeBSD run will verify raw SCTP transport and I-DATA behavior.
