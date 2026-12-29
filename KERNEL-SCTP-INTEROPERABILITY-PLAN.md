@@ -959,3 +959,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Linux CI caught that the native kernel header does not define the usrsctp-internal `struct sctp_tlv` type. The new diagnostic only needs to verify the fixed eight-byte SCTP notification header before reading its type.
 - Replaced the incomplete-type `sizeof` with the portable size expression for two 16-bit fields and one 32-bit length field. The previous Linux job did not reach runtime; FreeBSD is also being rebuilt.
+
+
+### Commit 112 - keep PR-SCTP response size independent of reset diagnostics
+
+- The latest Linux runtime log showed the PR-SCTP reliable successor was received correctly, but the native server returned a 512-byte response instead of the 20-byte feature message. The expanded diagnostic buffer had matched the PR-SCTP helper rather than the stream-reset helper.
+- Restored the PR-SCTP receive/echo buffer to `FEATURE_SIZE`. Expanded only the stream-reset receive buffer to hold notifications, while explicitly limiting its echoed application message to `FEATURE_SIZE`.
+- Linux stream reset passed in both address families in run [52597128955](https://github.com/jasminsehic/usrsctp/actions/runs/52597128955); the PR-SCTP failure was caused by this test-helper buffer-size regression, not by PR-SCTP behavior. The corrected run is pending.

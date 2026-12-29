@@ -431,7 +431,7 @@ set_feature_receive_timeout(int fd)
 static int
 feature_receive_pr_sctp(int fd)
 {
-    uint8_t data[512];
+    uint8_t data[FEATURE_SIZE];
     char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
     struct iovec iov;
     struct msghdr msg;
@@ -576,7 +576,7 @@ feature_reset_streams(int fd)
                           sizeof(uint16_t)];
     struct sctp_reset_streams *reset =
         (struct sctp_reset_streams *)reset_storage;
-    uint8_t data[FEATURE_SIZE];
+    uint8_t data[512];
     char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
     struct iovec iov;
     struct msghdr msg;
@@ -661,7 +661,7 @@ feature_reset_streams(int fd)
         memset(&smsg, 0, sizeof(smsg));
         memset(send_control, 0, sizeof(send_control));
         siov.iov_base = data;
-        siov.iov_len = sizeof(data);
+        siov.iov_len = FEATURE_SIZE;
         smsg.msg_iov = &siov;
         smsg.msg_iovlen = 1;
         smsg.msg_control = send_control;
