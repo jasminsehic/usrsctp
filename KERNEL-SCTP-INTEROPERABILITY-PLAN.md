@@ -496,3 +496,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The existing runner now explicitly enables and reads back Linux `net.sctp.reconf_enable` and FreeBSD `net.inet.sctp.reconfig_enable`.
 - A missing sysctl or a kernel that refuses the setting fails preflight rather than silently skipping stream reconfiguration.
 - The complete add-stream exchange is now wired on both endpoints. Cross-platform build/runtime verification is pending.
+
+
+### Commit 52 - make client stream-change notification parsing length-safe
+
+- Split notification type/length validation from field validation. The client no longer reads `sctp_stream_change_event` fields before confirming the notification type and complete structure length.
+- This prevents diagnostics on an unexpected or truncated notification from reading uninitialized/out-of-bounds event fields.
