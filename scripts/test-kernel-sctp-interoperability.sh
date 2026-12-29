@@ -1,0 +1,244 @@
+#!/bin/sh
+# Run usrsctp clients against the native Linux or FreeBSD kernel SCTP stack.
+set -eu
+
+KERNEL_UDP_PORT=9899
+HTTP_CLIENT_UDP_PORT=9900
+ST_CLIENT_UDP_PORT=9901
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+BUILD_DIR=
+TMP_DIR=
+SERVER_PID=
+CAPTURE_PID=
+CLIENT_PID=
+
+usage()
+{
+    echo "Usage: $0 --build-dir directory" >&2
+    exit 2
+}
+
+cleanup()
+{
+    if [ -n "$CLIENT_PID" ]; then kill "$CLIENT_PID" 2>/dev/null || true; fi
+    if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
+    if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
+    if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
+}
+trap cleanup 0
+trap 'exit 1' HUP INT TERM
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --build-dir)
+            [ "$#" -ge 2 ] || usage
+            BUILD_DIR=$2
+            shift 2
+            ;;
+        *) usage ;;
+    esac
+done
+[ -n "$BUILD_DIR" ] || usage
+case "$BUILD_DIR" in
+    /*) ;;
+    *) BUILD_DIR="$ROOT_DIR/$BUILD_DIR" ;;
+esac
+
+CLIENT_DIR="$BUILD_DIR/programs"
+ST_CLIENT="$CLIENT_DIR/st_client"
+HTTP_CLIENT="$CLIENT_DIR/http_client"
+HTTP_UPCALL="$CLIENT_DIR/http_client_upcall"
+for client in "$ST_CLIENT" "$HTTP_CLIENT" "$HTTP_UPCALL"; do
+    [ -x "$client" ] || {
+        echo "Expected built client is missing or not executable: $client" >&2
+        exit 1
+    }
+done
+command -v tcpdump >/dev/null 2>&1 || {
+    echo "tcpdump is required to verify UDP encapsulation packets." >&2
+    exit 1
+}
+command -v cc >/dev/null 2>&1 || {
+    echo "A C compiler is required to build the native SCTP server." >&2
+    exit 1
+}
+
+case "$(uname -s)" in
+    Linux)
+        modprobe sctp 2>/dev/null || true
+        sysctl -w "net.sctp.udp_port=$KERNEL_UDP_PORT"
+        configured_port=$(sysctl -n net.sctp.udp_port)
+        [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
+            echo "Linux kernel did not retain UDP encapsulation port $KERNEL_UDP_PORT." >&2
+            exit 1
+        }
+        CAPTURE_INTERFACE=lo
+        ;;
+    FreeBSD)
+        if ! kldstat -m sctp >/dev/null 2>&1; then
+            kldload sctp 2>/dev/null || true
+        fi
+        sysctl "net.inet.sctp.udp_tunneling_port=$KERNEL_UDP_PORT"
+        configured_port=$(sysctl -n net.inet.sctp.udp_tunneling_port)
+        [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
+            echo "FreeBSD kernel did not retain UDP tunnelling port $KERNEL_UDP_PORT." >&2
+            exit 1
+        }
+        CAPTURE_INTERFACE=lo0
+        ;;
+    *)
+        echo "This test supports Linux and FreeBSD kernels only." >&2
+        exit 1
+        ;;
+esac
+
+TMP_DIR=$(mktemp -d /tmp/usrsctp-kernel-test.XXXXXX)
+SERVER="$TMP_DIR/test_kernel_sctp_server"
+cc -std=c99 -Wall -Wextra -Werror \
+    "$ROOT_DIR/programs/test_kernel_sctp_server.c" -o "$SERVER"
+
+run_scenario()
+{
+    description=$1
+    client=$2
+    family=$3
+    sctp_port=$4
+    local_udp_port=$5
+    shift 5
+
+    safe_name=$(printf '%s' "$description" | tr ' ' '_')
+    pcap="$TMP_DIR/$safe_name.pcap"
+    packet_log="$TMP_DIR/$safe_name.packets"
+    server_log="$TMP_DIR/$safe_name.server.log"
+    client_log="$TMP_DIR/$safe_name.client.log"
+    capture_log="$TMP_DIR/$safe_name.capture.log"
+
+    echo "=== $description ==="
+    tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" \
+        udp port "$KERNEL_UDP_PORT" >/dev/null 2>"$capture_log" &
+    CAPTURE_PID=$!
+    sleep 1
+    if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then
+        cat "$capture_log" >&2
+        echo "Could not start tcpdump." >&2
+        return 1
+    fi
+
+    "$SERVER" "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    SERVER_PID=$!
+    ready=0
+    attempt=0
+    while [ "$attempt" -lt 10 ]; do
+        if grep -q '^READY ' "$server_log"; then ready=1; break; fi
+        if ! kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+    if [ "$ready" -ne 1 ]; then
+        cat "$server_log" >&2
+        echo "$description: kernel SCTP server did not become ready." >&2
+        return 1
+    fi
+    cat "$server_log"
+
+    "$client" "$@" >"$client_log" 2>&1 &
+    CLIENT_PID=$!
+    attempt=0
+    while kill -0 "$CLIENT_PID" 2>/dev/null; do
+        if [ "$attempt" -ge 40 ]; then
+            kill "$CLIENT_PID" 2>/dev/null || true
+            break
+        fi
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+    if wait "$CLIENT_PID"; then client_status=0; else client_status=$?; fi
+    CLIENT_PID=
+    cat "$client_log"
+
+    attempt=0
+    while kill -0 "$SERVER_PID" 2>/dev/null; do
+        if [ "$attempt" -ge 15 ]; then
+            kill "$SERVER_PID" 2>/dev/null || true
+            break
+        fi
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+    if wait "$SERVER_PID"; then server_status=0; else server_status=$?; fi
+    SERVER_PID=
+    cat "$server_log"
+
+    kill -INT "$CAPTURE_PID" 2>/dev/null || true
+    if wait "$CAPTURE_PID"; then capture_status=0; else capture_status=$?; fi
+    CAPTURE_PID=
+    if [ "$capture_status" -ne 0 ]; then
+        cat "$capture_log" >&2
+        echo "$description: tcpdump did not stop cleanly." >&2
+        return 1
+    fi
+
+    tcpdump -nn -r "$pcap" >"$packet_log" 2>&1 || {
+        cat "$packet_log" >&2
+        echo "$description: could not read packet capture." >&2
+        return 1
+    }
+    if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
+        grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
+        echo "$description: capture is missing client-to-kernel UDP traffic." >&2
+        cat "$packet_log" >&2
+        return 1
+    fi
+    if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
+        grep -F ".$local_udp_port:" >/dev/null; then
+        echo "$description: capture is missing kernel-to-client UDP traffic." >&2
+        cat "$packet_log" >&2
+        return 1
+    fi
+
+    [ "$server_status" -eq 0 ] || {
+        echo "$description: kernel server exited with status $server_status." >&2
+        return 1
+    }
+    [ "$client_status" -eq 0 ] || {
+        echo "$description: client exited with status $client_status." >&2
+        return 1
+    }
+    case "$description" in
+        st_client*)
+            grep -q 'Msg of length ' "$client_log" || {
+                echo "$description: client did not report receiving SCTP data." >&2
+                return 1
+            }
+            ;;
+        *)
+            grep -q 'native kernel SCTP' "$client_log" || {
+                echo "$description: client did not receive the kernel response body." >&2
+                return 1
+            }
+            ;;
+    esac
+    packet_count=$(grep -c 'UDP' "$packet_log" || true)
+    echo "PASS: $description (captured $packet_count UDP packets in both directions)"
+}
+
+run_scenario "st_client AF_CONN IPv4" "$ST_CLIENT" --ip4 \
+    5101 "$ST_CLIENT_UDP_PORT" \
+    127.0.0.1 "$ST_CLIENT_UDP_PORT" 127.0.0.1 "$KERNEL_UDP_PORT" 5101
+run_scenario "st_client AF_CONN IPv6" "$ST_CLIENT" --ip6 \
+    5106 "$ST_CLIENT_UDP_PORT" \
+    ::1 "$ST_CLIENT_UDP_PORT" ::1 "$KERNEL_UDP_PORT" 5106
+run_scenario "http_client IPv4" "$HTTP_CLIENT" --ip4 \
+    5102 "$HTTP_CLIENT_UDP_PORT" \
+    127.0.0.1 5102 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
+run_scenario "http_client IPv6" "$HTTP_CLIENT" --ip6 \
+    5103 "$HTTP_CLIENT_UDP_PORT" \
+    ::1 5103 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
+run_scenario "http_client_upcall IPv4" "$HTTP_UPCALL" --ip4 \
+    5104 "$HTTP_CLIENT_UDP_PORT" \
+    127.0.0.1 5104 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
+run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
+    5105 "$HTTP_CLIENT_UDP_PORT" \
+    ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
+
+echo "All six kernel SCTP interoperability scenarios passed on $(uname -s)."
