@@ -4,53 +4,67 @@
 #define FEATURE_MAGIC 0x53544350U
 #define FEATURE_SIZE 20
 #define SERVER_CONTEXT 0x2468ace0U
-#define LARGE_SIZE (128U * 1024U)
-#define LARGE_STREAM 2
-#define LARGE_SEQUENCE 12
+#define LARGE_SIZE (64U * 1024U)
+#define LARGE_COUNT 2
+#define LARGE_STREAM_0 2
+#define LARGE_STREAM_1 3
+#define LARGE_SEQUENCE_0 12
+#define LARGE_SEQUENCE_1 13
 #define PARTIAL_DELIVERY_POINT 4096
 
 
-static uint8_t
-feature_large_body_byte(size_t offset)
+static uint16_t
+feature_large_stream(unsigned int index)
 {
-    return (uint8_t)((offset * 31U + 7U) & 0xffU);
+    return index == 0 ? LARGE_STREAM_0 : LARGE_STREAM_1;
+}
+
+static uint16_t
+feature_large_sequence(unsigned int index)
+{
+    return index == 0 ? LARGE_SEQUENCE_0 : LARGE_SEQUENCE_1;
+}
+
+static uint8_t
+feature_large_body_byte(size_t offset, uint16_t sequence)
+{
+    return (uint8_t)((offset * 31U + 7U + sequence * 13U) & 0xffU);
 }
 
 static int
-feature_validate_large(const uint8_t *data, uint8_t type)
+feature_validate_large(const uint8_t *data, uint8_t type, unsigned int index)
 {
     uint32_t magic;
     uint16_t value;
+    uint16_t sequence = feature_large_sequence(index);
     size_t i;
 
     memcpy(&magic, data, 4);
     if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != type ||
-        memcmp(data + 12, "SCTPTEST", 8) != 0) {
-        return (-1);
-    }
+        memcmp(data + 12, "SCTPTEST", 8) != 0) return (-1);
     memcpy(&value, data + 6, 2);
-    if (ntohs(value) != LARGE_STREAM) return (-1);
+    if (ntohs(value) != feature_large_stream(index)) return (-1);
     memcpy(&value, data + 8, 2);
-    if (ntohs(value) != LARGE_SEQUENCE) return (-1);
+    if (ntohs(value) != sequence) return (-1);
     memcpy(&value, data + 10, 2);
     if (ntohs(value) != 0) return (-1);
     for (i = FEATURE_SIZE; i < LARGE_SIZE; i++) {
-        if (data[i] != feature_large_body_byte(i)) return (-1);
+        if (data[i] != feature_large_body_byte(i, sequence)) return (-1);
     }
     return (0);
 }
 
 static int
-feature_receive_large(int fd, uint8_t *data)
+feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
 {
-    size_t offset = 0;
-    unsigned int fragments = 0;
-    int complete = 0;
-    struct sctp_rcvinfo first_info;
-    int have_info = 0;
+    size_t offsets[LARGE_COUNT] = {0, 0};
+    unsigned int fragments[LARGE_COUNT] = {0, 0};
+    int seen[LARGE_COUNT] = {0, 0};
+    int complete[LARGE_COUNT] = {0, 0};
+    int interleaved = 0;
+    unsigned int total_fragments = 0;
 
-    memset(&first_info, 0, sizeof(first_info));
-    while (!complete) {
+    while (!complete[0] || !complete[1]) {
         uint8_t chunk[PARTIAL_DELIVERY_POINT];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
         struct iovec iov;
@@ -58,6 +72,7 @@ feature_receive_large(int fd, uint8_t *data)
         struct cmsghdr *cm;
         struct sctp_rcvinfo *ri = NULL;
         ssize_t length;
+        int index;
 
         memset(&msg, 0, sizeof(msg));
         memset(control, 0, sizeof(control));
@@ -70,11 +85,11 @@ feature_receive_large(int fd, uint8_t *data)
         length = recvmsg(fd, &msg, 0);
         if (length < 0) {
             if (errno == EINTR) continue;
-            perror("feature recvmsg large message");
+            perror("feature recvmsg I-DATA");
             return (-1);
         }
-        if (length == 0 || offset + (size_t)length > LARGE_SIZE) {
-            fprintf(stderr, "large SCTP message ended early or exceeded expected size\n");
+        if (length == 0) {
+            fprintf(stderr, "EOF during I-DATA message pair\n");
             return (-1);
         }
         for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
@@ -84,67 +99,82 @@ feature_receive_large(int fd, uint8_t *data)
                 break;
             }
         }
-        if (offset == 0) {
-            if (ri == NULL || ri->rcv_sid != LARGE_STREAM ||
-                ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
-                ri->rcv_context != SERVER_CONTEXT ||
-                (ri->rcv_flags & SCTP_UNORDERED)) {
-                fprintf(stderr, "large SCTP message receive metadata mismatch\n");
+        if (ri == NULL || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+            ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
+            fprintf(stderr, "I-DATA kernel receive metadata mismatch\n");
+            return (-1);
+        }
+        if (ri->rcv_sid == LARGE_STREAM_0) index = 0;
+        else if (ri->rcv_sid == LARGE_STREAM_1) index = 1;
+        else {
+            fprintf(stderr, "unexpected I-DATA stream %u\n", ri->rcv_sid);
+            return (-1);
+        }
+        if (complete[index] || offsets[index] + (size_t)length > LARGE_SIZE) {
+            fprintf(stderr, "duplicate or oversized I-DATA fragment\n");
+            return (-1);
+        }
+        memcpy(data[index] + offsets[index], chunk, (size_t)length);
+        offsets[index] += (size_t)length;
+        fragments[index]++;
+        total_fragments++;
+        seen[index] = 1;
+        if (seen[0] && seen[1] && !complete[0] && !complete[1]) interleaved = 1;
+        if (msg.msg_flags & MSG_EOR) {
+            complete[index] = 1;
+            if (offsets[index] != LARGE_SIZE) {
+                fprintf(stderr, "I-DATA message ended at the wrong length\n");
                 return (-1);
             }
-            first_info = *ri;
-            have_info = 1;
-        } else if (ri != NULL &&
-                   (ri->rcv_sid != first_info.rcv_sid ||
-                    ri->rcv_ppid != first_info.rcv_ppid ||
-                    ri->rcv_context != first_info.rcv_context)) {
-            fprintf(stderr, "large SCTP message metadata changed between partial deliveries\n");
-            return (-1);
-        }
-        memcpy(data + offset, chunk, (size_t)length);
-        offset += (size_t)length;
-        fragments++;
-        complete = (msg.msg_flags & MSG_EOR) != 0;
-        if (!complete && offset == LARGE_SIZE) {
-            fprintf(stderr, "large SCTP message reached expected length without MSG_EOR\n");
+        } else if (offsets[index] == LARGE_SIZE) {
+            fprintf(stderr, "I-DATA message reached expected length without MSG_EOR\n");
             return (-1);
         }
     }
-    if (!have_info || offset != LARGE_SIZE || fragments < 2 ||
-        feature_validate_large(data, 1) != 0) {
-        fprintf(stderr, "large SCTP message reassembly or payload validation failed\n");
+    if (!interleaved ||
+        feature_validate_large(data[0], 1, 0) != 0 ||
+        feature_validate_large(data[1], 1, 1) != 0) {
+        fprintf(stderr, "kernel I-DATA interleaving or reassembly validation failed\n");
         return (-1);
     }
-    return ((int)fragments);
+    return ((int)total_fragments);
 }
 
 static int
-feature_send_large(int fd, uint8_t *data)
+feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
 {
-    char control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
-    struct iovec iov;
-    struct msghdr msg;
-    struct cmsghdr *cm;
-    struct sctp_sndinfo *snd;
+    unsigned int i;
 
-    data[5] = 2;
-    memset(&msg, 0, sizeof(msg));
-    memset(control, 0, sizeof(control));
-    iov.iov_base = data;
-    iov.iov_len = LARGE_SIZE;
-    msg.msg_iov = &iov;
-    msg.msg_iovlen = 1;
-    msg.msg_control = control;
-    msg.msg_controllen = sizeof(control);
-    cm = CMSG_FIRSTHDR(&msg);
-    cm->cmsg_level = IPPROTO_SCTP;
-    cm->cmsg_type = SCTP_SNDINFO;
-    cm->cmsg_len = CMSG_LEN(sizeof(*snd));
-    snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
-    memset(snd, 0, sizeof(*snd));
-    snd->snd_sid = LARGE_STREAM;
-    snd->snd_ppid = htonl(FEATURE_MAGIC);
-    return (sendmsg(fd, &msg, 0) == (ssize_t)LARGE_SIZE ? 0 : -1);
+    for (i = 0; i < LARGE_COUNT; i++) {
+        char control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+        struct iovec iov;
+        struct msghdr msg;
+        struct cmsghdr *cm;
+        struct sctp_sndinfo *snd;
+
+        data[i][5] = 2;
+        memset(&msg, 0, sizeof(msg));
+        memset(control, 0, sizeof(control));
+        iov.iov_base = data[i];
+        iov.iov_len = LARGE_SIZE;
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control;
+        msg.msg_controllen = sizeof(control);
+        cm = CMSG_FIRSTHDR(&msg);
+        cm->cmsg_level = IPPROTO_SCTP;
+        cm->cmsg_type = SCTP_SNDINFO;
+        cm->cmsg_len = CMSG_LEN(sizeof(*snd));
+        snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
+        memset(snd, 0, sizeof(*snd));
+        snd->snd_sid = feature_large_stream(i);
+        snd->snd_ppid = htonl(FEATURE_MAGIC);
+        if (sendmsg(fd, &msg, 0) != (ssize_t)LARGE_SIZE) {
+            perror("feature sendmsg I-DATA");
+            return (-1);
+        }
+    }
+    return (0);
 }
 
 static int
@@ -154,6 +184,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     unsigned int i;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
     struct sctp_assoc_value receive_context;
+    struct sctp_assoc_value interleaving_option;
+    struct sctp_assoc_value scheduler_option;
 
     (void)remote_udp;
 
@@ -162,6 +194,18 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
         set_receive_timeout(listener) < 0) {
         perror("feature listener options"); goto out;
+    }
+    interleaving_option.assoc_id = SCTP_FUTURE_ASSOC;
+    interleaving_option.assoc_value = 1;
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
+                   &interleaving_option, sizeof(interleaving_option)) < 0) {
+        perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
+    }
+    scheduler_option.assoc_id = SCTP_FUTURE_ASSOC;
+    scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_SS_VALUE,
+                   &scheduler_option, sizeof(scheduler_option)) < 0) {
+        perror("SCTP_SS_VALUE round-robin-packet"); goto out;
     }
 #if defined(__FreeBSD__)
     if (set_remote_encapsulation(listener, family, remote_udp, 1) < 0) {
@@ -196,7 +240,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
         }
     }
     if (listen(listener, 1) < 0) { perror("feature listen"); goto out; }
-    printf("READY feature=multistream family=%s sctp_port=%u\n",
+    printf("READY feature=multistream-idata family=%s sctp_port=%u\n",
            family == AF_INET ? "IPv4" : "IPv6", (unsigned int)port);
     fflush(stdout);
     conn = accept(listener, NULL, NULL);
@@ -224,6 +268,13 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
         if (setsockopt(conn, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
                        &partial_point, sizeof(partial_point)) < 0) {
             perror("SCTP_PARTIAL_DELIVERY_POINT"); goto out;
+        }
+    }
+    {
+        int interleave = 2;
+        if (setsockopt(conn, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE,
+                       &interleave, sizeof(interleave)) < 0) {
+            perror("SCTP_FRAGMENT_INTERLEAVE"); goto out;
         }
     }
     for (i = 0; i < FEATURE_COUNT; i++) {
@@ -319,19 +370,27 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
         }
     }
     {
-        uint8_t *large = (uint8_t *)malloc(LARGE_SIZE);
+        uint8_t *large[LARGE_COUNT] = {NULL, NULL};
         int fragments;
+        unsigned int j;
 
-        if (large == NULL) { perror("malloc large kernel message"); goto out; }
-        fragments = feature_receive_large(conn, large);
-        if (fragments < 2 || feature_send_large(conn, large) < 0) {
-            fprintf(stderr, "kernel large-message fragmentation test failed\\n");
-            free(large);
+        for (j = 0; j < LARGE_COUNT; j++) {
+            large[j] = (uint8_t *)malloc(LARGE_SIZE);
+            if (large[j] == NULL) {
+                perror("malloc kernel I-DATA message");
+                while (j > 0) free(large[--j]);
+                goto out;
+            }
+        }
+        fragments = feature_receive_large_pair(conn, large);
+        if (fragments < 4 || feature_send_large_pair(conn, large) < 0) {
+            fprintf(stderr, "kernel I-DATA fragmentation test failed\\n");
+            for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
             goto out;
         }
-        printf("PASS kernel fragmentation: %u-byte message received in %d partial deliveries\\n",
+        printf("PASS kernel I-DATA: two %u-byte messages interleaved and reassembled from %d partial deliveries\\n",
                (unsigned int)LARGE_SIZE, fragments);
-        free(large);
+        for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
     }
     for (;;) {
         char discard[128];

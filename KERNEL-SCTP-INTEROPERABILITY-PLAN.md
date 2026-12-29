@@ -279,3 +279,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Linux observed 33 client-side and 107 kernel-side partial reads in the IPv6 case; FreeBSD observed 33 client-side and 43 kernel-side partial reads. Counts vary with kernel delivery behavior and are diagnostic, not fixed assertions.
 - The runner now captures all UDP traffic on the isolated loopback interface, then asserts the exact client and kernel UDP ports in both directions. This avoids a FreeBSD `DLT_NULL` BPF-filter issue without relaxing the encapsulation check.
 - Phase 2 fragmentation and partial-delivery behavior is verified. RFC 8260 I-DATA negotiation/actual interleaving and scheduler coverage remain open.
+
+
+### Commit 25 - add RFC 8260 I-DATA negotiation and interleaving checks
+
+- Enabled `SCTP_INTERLEAVING_SUPPORTED` on the usrsctp client and native kernel listener, enabled fragment interleave level 2 on both receive endpoints, and selected the round-robin-per-packet stream scheduler.
+- Added Linux `net.sctp.intl_enable=1` configuration and verification. FreeBSD enables I-DATA through the socket option.
+- Replaced the single large message with two 64 KiB messages on separate streams. Both endpoints now receive partial fragments into per-stream buffers, require fragments from both messages before either message completes, validate exact reassembly and metadata, and echo the pair.
+- Added a packet-capture assertion for SCTP I-DATA chunk type 64 inside the UDP-encapsulated SCTP packets. This distinguishes actual I-DATA use from merely accepting the socket option.
+- This implementation is awaiting cross-platform verification. It intentionally fails if either stack does not negotiate I-DATA, if the scheduler does not interleave the two messages, or if the capture does not contain I-DATA chunks.

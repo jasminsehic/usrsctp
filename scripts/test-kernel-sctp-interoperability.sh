@@ -69,6 +69,12 @@ case "$(uname -s)" in
         modprobe sctp 2>/dev/null || true
         sysctl -w "net.sctp.udp_port=$KERNEL_UDP_PORT"
         configured_port=$(sysctl -n net.sctp.udp_port)
+        sysctl -w net.sctp.intl_enable=1
+        interleave_enabled=$(sysctl -n net.sctp.intl_enable)
+        [ "$interleave_enabled" = "1" ] || {
+            echo "Linux kernel did not enable RFC 8260 I-DATA." >&2
+            exit 1
+        }
         [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
             echo "Linux kernel did not retain UDP encapsulation port $KERNEL_UDP_PORT." >&2
             exit 1
@@ -215,10 +221,16 @@ run_scenario()
                 echo "$description: feature client did not verify multistream responses." >&2
                 return 1
             }
-            grep -q "PASS fragmentation:" "$client_log" || {
-                echo "$description: feature client did not verify partial-delivery reassembly." >&2
+            grep -q "PASS fragmentation/I-DATA:" "$client_log" || {
+                echo "$description: feature client did not verify I-DATA interleaving and partial-delivery reassembly." >&2
                 return 1
             }
+            if ! tcpdump -nn -r "$pcap" 'udp[20] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 ||
+               ! grep -q 'UDP' "$TMP_DIR/idata-chunks.log"; then
+                echo "$description: packet capture contains no SCTP I-DATA chunks (type 64)." >&2
+                cat "$TMP_DIR/idata-chunks.log" >&2
+                return 1
+            fi
             ;;
         st_client*)
             grep -q 'Msg of length ' "$client_log" || {
