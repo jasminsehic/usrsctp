@@ -702,3 +702,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - CI run [52576459795](https://github.com/jasminsehic/usrsctp/actions/runs/52576459795) caught a compile error in the new scheduler diagnostic: it referenced the scenario-local `test_idata` flag from the shared receive helper, where that variable is not in scope.
 - The diagnostic is now gated by the association's actual `SCTP_ASSOC_SUPPORTS_INTERLEAVING` indication, which is the correct receive-helper condition and also prevents querying the scheduler on reconfiguration-only associations.
 - The FreeBSD job from that run is still being inspected; this compile correction does not change protocol behavior or feature assertions.
+
+
+### Commit 78 - bound sender bursts to expose I-DATA scheduling
+
+- CI run [52576645691](https://github.com/jasminsehic/usrsctp/actions/runs/52576645691) compiled and passed the full Linux job. The FreeBSD job reproduced the I-DATA failure. The new client readback confirmed the active usrsctp association was using scheduler value 2 (round-robin-packet), matching the intended setting, yet the kernel still received each large message serially.
+- The sender was enqueueing each 64 KiB user message in a separate call. The first call could emit a full burst before the second stream had queued data, so a correctly selected per-packet scheduler had no competing stream to rotate to.
+- Set the usrsctp association's `SCTP_MAX_BURST` to one packet for I-DATA scenarios, before association establishment. This constrains each output burst and gives the second stream's queued message an opportunity to participate in the round-robin-packet scheduler. Added current-association readback so CI confirms both scheduler and burst settings.
+- This is a targeted scheduling experiment. Actual fragment interleaving remains unverified until FreeBSD CI passes the strict receiver assertion.

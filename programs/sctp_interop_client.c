@@ -437,16 +437,24 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                 return -1;
             }
             if (*interleaving_supported) {
-                struct sctp_assoc_value scheduler;
-                socklen_t scheduler_length = sizeof(scheduler);
-                scheduler.assoc_id = SCTP_CURRENT_ASSOC;
+                struct sctp_assoc_value option;
+                socklen_t option_length = sizeof(option);
+                option.assoc_id = SCTP_CURRENT_ASSOC;
                 if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
-                                       &scheduler, &scheduler_length) < 0) {
+                                       &option, &option_length) < 0) {
                     perror("getsockopt SCTP_PLUGGABLE_SS current association");
                     return -1;
                 }
                 fprintf(stderr, "usrsctp association scheduler=%u\n",
-                        scheduler.assoc_value);
+                        option.assoc_value);
+                option.assoc_id = SCTP_CURRENT_ASSOC;
+                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
+                                       &option, &option_length) < 0) {
+                    perror("getsockopt SCTP_MAX_BURST current association");
+                    return -1;
+                }
+                fprintf(stderr, "usrsctp association max-burst=%u\n",
+                        option.assoc_value);
             }
             *association_up = 1;
             continue;
@@ -546,6 +554,15 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 2;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS round-robin-packet"); goto out; }
+            if (test_idata) {
+                option.assoc_id = SCTP_FUTURE_ASSOC;
+                option.assoc_value = 1;
+                if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
+                                       &option, sizeof(option)) < 0) {
+                    perror("SCTP_MAX_BURST one-packet burst");
+                    goto out;
+                }
+            }
     }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
