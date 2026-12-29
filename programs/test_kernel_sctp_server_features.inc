@@ -400,7 +400,12 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
                 ri->rcv_context != SERVER_CONTEXT ||
                 (((ri->rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
                 memcmp(data + 12, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "kernel receive metadata or payload mismatch\n");
+                fprintf(stderr,
+                        "kernel metadata mismatch: n=%ld msg_flags=0x%x magic=0x%08x type=%u sid=%u seq=%u flags=0x%x rcv_sid=%u ppid=0x%08x context=0x%08x rcv_flags=0x%x payload_ok=%d\\n",
+                        (long)n, msg.msg_flags, ntohl(magic), data[5], sid, seq,
+                        flags, ri->rcv_sid, ntohl(ri->rcv_ppid), ri->rcv_context,
+                        ri->rcv_flags,
+                        memcmp(data + 12, "SCTPTEST", 8) == 0);
                 goto out;
             }
             if (seq < FEATURE_ORDERED_COUNT &&

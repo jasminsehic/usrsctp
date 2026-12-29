@@ -403,3 +403,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD continues to run the full I-DATA data test: two 64 KiB messages, partial delivery, cross-stream interleaving at the native kernel receiver, exact reassembly, and echoed response validation.
 - Removed the brittle first-chunk-only tcpdump assertion. The FreeBSD behavioral checks establish I-DATA use through negotiated support plus interleaved fragment delivery; packet capture continues to verify UDP encapsulation in both directions.
 - This is an explicit platform limitation, not a claim that Linux I-DATA is unsupported by the kernel generally. Further work may isolate whether the issue is specific to Linux SCTP UDP encapsulation or this userland/kernel pairing.
+
+
+### Commit 41 - expose FreeBSD IPv6 metadata mismatch details
+
+- Linux's IPv4 and IPv6 scenarios now pass with the documented I-DATA data-transfer skip; Linux verifies four-stream ordered/unordered traffic and RFC 8260 negotiation.
+- FreeBSD IPv4 passes the complete I-DATA transfer/interleaving test. FreeBSD IPv6 fails during the small-message metadata checks, before the large-message test, and the client's subsequent I-DATA send fails because the server has already closed the association.
+- Expanded the native server's failure log to print message sequence, stream, PPID, receive context, unordered flags, SCTP message flags, and payload validation. The next run will identify which IPv6 receive field differs.
