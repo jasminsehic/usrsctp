@@ -143,12 +143,21 @@ run_scenario()
     echo "=== $description ==="
     tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" >/dev/null 2>"$capture_log" &
     CAPTURE_PID=$!
-    sleep 1
-    if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then
-        cat "$capture_log" >&2
-        echo "Could not start tcpdump." >&2
-        return 1
-    fi
+    attempt=0
+    while ! grep -q "listening on" "$capture_log"; do
+        if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then
+            cat "$capture_log" >&2
+            echo "Could not start tcpdump." >&2
+            return 1
+        fi
+        if [ "$attempt" -ge 10 ]; then
+            cat "$capture_log" >&2
+            echo "Timed out waiting for tcpdump to become ready." >&2
+            return 1
+        fi
+        sleep 1
+        attempt=$((attempt + 1))
+    done
 
     if [ "$feature_mode" = "idata" ]; then
         if [ "$(uname -s)" = "Linux" ]; then

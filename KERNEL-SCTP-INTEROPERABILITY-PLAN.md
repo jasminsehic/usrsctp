@@ -671,3 +671,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected both Linux and FreeBSD CMake build commands to include the proxy target on the `cmake --build --target` line.
 - Guarded the POSIX-only proxy target with `if(UNIX)` so adding the relay does not introduce a Windows program-build regression.
 - No PR-SCTP scenario is enabled yet; this commit only makes the proxy buildable on the supported test platforms.
+
+
+### Commit 74 - wait for packet capture readiness instead of sleeping
+
+- The proxy target now builds on both Linux and FreeBSD. Linux passed the full ten-scenario matrix.
+- FreeBSD built the proxy and passed the six baseline scenarios and the native I-DATA client/server exchange, but the runner failed its packet-capture assertion because the pcap contained no packets. The application logs show the SCTP data exchange itself completed successfully.
+- The runner previously slept for a fixed second after starting tcpdump. On a loaded FreeBSD VM, the capture process can still be initializing when the short scenario begins. Replaced the fixed delay with an explicit wait for tcpdump's `listening on` readiness message, with a bounded startup timeout.
+- This corrects the capture-start race without weakening packet-direction assertions.
