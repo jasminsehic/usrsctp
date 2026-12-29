@@ -207,6 +207,14 @@ run_scenario()
         return 1
     fi
 
+    case "$description" in
+        sctp_interop_client*)
+            tcpdump -nn -r "$pcap" 'udp[20] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
+            idata_count=$(grep -c 'UDP' "$TMP_DIR/idata-chunks.log" || true)
+            echo "$description: captured $idata_count UDP packets with I-DATA as the first SCTP chunk."
+            ;;
+    esac
+
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2
         return 1
@@ -225,9 +233,6 @@ run_scenario()
                 echo "$description: feature client did not verify I-DATA interleaving and partial-delivery reassembly." >&2
                 return 1
             }
-            tcpdump -nn -r "$pcap" 'udp[20] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
-            idata_count=$(grep -c 'UDP' "$TMP_DIR/idata-chunks.log" || true)
-            echo "$description: captured $idata_count UDP packets with I-DATA as the first SCTP chunk."
             [ "$idata_count" -gt 0 ] || {
                 echo "$description: packet capture contains no SCTP I-DATA chunks (type 64)." >&2
                 cat "$TMP_DIR/idata-chunks.log" >&2

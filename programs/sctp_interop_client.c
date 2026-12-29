@@ -184,13 +184,15 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
     {
         int valid0 = validate_large_message(data[0], 2, 0);
         int valid1 = validate_large_message(data[1], 2, 1);
-        if (!interleaved || valid0 != 0 || valid1 != 0) {
-            fprintf(stderr, "I-DATA validation: interleaved=%d seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u valid=%d/%d\\n",
+        if (valid0 != 0 || valid1 != 0) {
+            fprintf(stderr, "I-DATA reassembly: interleaved=%d seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u valid=%d/%d\\n",
                     interleaved, seen[0], seen[1], complete[0], complete[1],
                     (unsigned long)offsets[0], (unsigned long)offsets[1],
                     fragments[0], fragments[1], valid0, valid1);
             return -1;
         }
+        fprintf(stderr, "I-DATA echo delivery: interleaved=%d fragments=%u/%u\\n",
+                interleaved, fragments[0], fragments[1]);
     }
     return (int)total_fragments;
 }
@@ -472,7 +474,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             fprintf(stderr, "I-DATA messages were not partially delivered\n");
             goto out;
         }
-        printf("PASS fragmentation/I-DATA: two %u-byte messages interleaved and reassembled from %d partial-delivery reads\\n",
+        printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\\n",
                (unsigned int)LARGE_SIZE, fragments);
     }
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {

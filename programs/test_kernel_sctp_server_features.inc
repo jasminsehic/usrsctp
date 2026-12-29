@@ -270,22 +270,34 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
 #if defined(SCTP_STREAM_SCHEDULER)
     {
         struct sctp_assoc_value scheduler_option;
+        socklen_t scheduler_length = sizeof(scheduler_option);
         scheduler_option.assoc_id = SCTP_CURRENT_ASSOC;
         scheduler_option.assoc_value = 2; /* Linux SCTP_SS_RR */
         if (setsockopt(conn, IPPROTO_SCTP, SCTP_STREAM_SCHEDULER,
                        &scheduler_option, sizeof(scheduler_option)) < 0) {
             perror("SCTP_STREAM_SCHEDULER current association"); goto out;
         }
+        if (getsockopt(conn, IPPROTO_SCTP, SCTP_STREAM_SCHEDULER,
+                       &scheduler_option, &scheduler_length) < 0) {
+            perror("getsockopt SCTP_STREAM_SCHEDULER"); goto out;
+        }
+        fprintf(stderr, "kernel stream scheduler=%u\\n", scheduler_option.assoc_value);
     }
 #elif defined(SCTP_PLUGGABLE_SS)
     {
         struct sctp_assoc_value scheduler_option;
+        socklen_t scheduler_length = sizeof(scheduler_option);
         scheduler_option.assoc_id = SCTP_CURRENT_ASSOC;
         scheduler_option.assoc_value = 2; /* SCTP_SS_ROUND_ROBIN_PACKET */
         if (setsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
                        &scheduler_option, sizeof(scheduler_option)) < 0) {
             perror("SCTP_PLUGGABLE_SS current association"); goto out;
         }
+        if (getsockopt(conn, IPPROTO_SCTP, SCTP_PLUGGABLE_SS,
+                       &scheduler_option, &scheduler_length) < 0) {
+            perror("getsockopt SCTP_PLUGGABLE_SS"); goto out;
+        }
+        fprintf(stderr, "kernel stream scheduler=%u\\n", scheduler_option.assoc_value);
     }
 #endif
 #if defined(__FreeBSD__)

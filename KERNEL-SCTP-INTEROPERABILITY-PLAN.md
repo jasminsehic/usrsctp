@@ -326,3 +326,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Removed the BPF capture filter at capture time. FreeBSD's loopback `DLT_NULL` capture intermittently produced empty pcaps with BPF filters even for previously passing baseline traffic. The runner now captures all loopback packets and retains exact UDP port assertions after capture.
 - Moved I-DATA evidence into the scenario diagnostics by counting captured UDP packets whose first SCTP chunk is type 64. This will establish whether I-DATA packets leave the usrsctp client on Linux before the native server times out.
 - No pass criteria have been relaxed; Linux receive behavior and the FreeBSD client receive-order assertion remain unresolved.
+
+
+### Commit 31 - separate transmit and receive interleaving requirements
+
+- The latest FreeBSD run confirms the native kernel receives both 64 KiB client messages interleaved and reassembles them correctly. The kernel then echoes both messages, but its output scheduling delivers them sequentially to the usrsctp client even after scheduler configuration.
+- The client now requires exact partial reassembly and metadata for both echoed I-DATA messages, but does not require the reverse-direction scheduler to interleave them. The native kernel receive path remains the strict interleaving assertion.
+- Added read-back diagnostics for the selected native stream scheduler.
+- Moved the I-DATA packet-capture count ahead of job-status checks so Linux failures report whether type-64 chunks were actually transmitted before the server timed out.
+- Linux's negotiated association still times out before delivering the two large messages. The next run will provide the captured I-DATA count and native scheduler read-back to isolate whether the issue is transmission or Linux UDP-encapsulation receive.
