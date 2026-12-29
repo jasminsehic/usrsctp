@@ -846,3 +846,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52585259546](https://github.com/jasminsehic/usrsctp/actions/runs/52585259546) passed the baseline and stream-reconfiguration scenarios on Linux. The PR-SCTP relay successfully dropped the TTL-limited DATA message and forwarded FORWARD-TSN; the usrsctp client also verified the matching `SCTP_SEND_FAILED_EVENT` with `SCTP_DATA_SENT`.
 - The kernel peer received the reliable successor, but rejected its application header because the client marked it as message type 1 while the server's protocol validator requires type 5. The subsequent association-change notification was the server closing after that validation failure.
 - Corrected the follow-up message type to 5. The proxy and PR-SCTP protocol behavior are now demonstrated on Linux; a fresh run must verify the complete client/server exchange and IPv6/FreeBSD cases.
+
+
+### Commit 96 - verify PR-SCTP TTL on Linux and FreeBSD
+
+- Run [52585694891](https://github.com/jasminsehic/usrsctp/actions/runs/52585694891) passed both Linux 24.04 and FreeBSD 15, all twelve scenarios on each platform.
+- PR-SCTP TTL passed over IPv4 and IPv6 on both kernels. Each scenario dropped exactly the selected PR DATA packet, observed and forwarded FORWARD-TSN, verified the usrsctp `SCTP_SEND_FAILED_EVENT` with `SCTP_DATA_SENT`, delivered the reliable successor to the kernel peer, and confirmed the abandoned message was not delivered.
+- The relay reported `pr_seen=1`, `forward_tsn_seen=1`, and `dropped_data=0` for all four cases. Packet capture recorded 41 UDP packets per PR-SCTP scenario and verified all four relay legs.
+- Linux I-DATA data transfer remains negotiation-only. FreeBSD I-DATA receive-side interleaving/reassembly and kernel-to-usrsctp serial echo reassembly pass both families.
+- PR-SCTP RTX policy coverage is the remaining task in this feature group.
