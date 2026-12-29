@@ -183,6 +183,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
     unsigned int next_ordered[4] = {0, 0, 0, 0};
+    uint16_t seen_sequences = 0;
     struct sctp_assoc_value receive_context;
     struct sctp_assoc_value interleaving_option;
 
@@ -408,6 +409,11 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
                         memcmp(data + 12, "SCTPTEST", 8) == 0);
                 goto out;
             }
+            if ((seen_sequences & (uint16_t)(1U << seq)) != 0) {
+                fprintf(stderr, "duplicate feature sequence %u\n", seq);
+                goto out;
+            }
+            seen_sequences |= (uint16_t)(1U << seq);
             if (seq < FEATURE_ORDERED_COUNT &&
                 seq / 4 != next_ordered[sid]++) {
                 fprintf(stderr, "ordered stream %u delivered out of order\n", sid);
@@ -442,6 +448,11 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
                 perror("feature sendmsg"); goto out;
             }
         }
+    }
+    if (seen_sequences != (uint16_t)((1U << FEATURE_COUNT) - 1U)) {
+        fprintf(stderr, "feature sequence coverage incomplete: mask=0x%x\n",
+                seen_sequences);
+        goto out;
     }
     if (test_idata) {
     {
