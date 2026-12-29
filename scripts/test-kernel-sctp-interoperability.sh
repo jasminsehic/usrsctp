@@ -131,7 +131,9 @@ run_scenario()
         return 1
     fi
 
-    if [ "$client" = "$FEATURE_CLIENT" ]; then
+    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$local_udp_port" -eq 0 ]; then
+        "$SERVER" --feature-raw "$family" "$sctp_port" >"$server_log" 2>&1 &
+    elif [ "$client" = "$FEATURE_CLIENT" ]; then
         "$SERVER" --feature "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     else
         "$SERVER" "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
@@ -194,24 +196,37 @@ run_scenario()
         echo "$description: could not read packet capture." >&2
         return 1
     }
-    if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
-        grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
-        echo "$description: capture is missing client-to-kernel UDP traffic." >&2
-        cat "$packet_log" >&2
-        return 1
-    fi
-    if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
-        grep -F ".$local_udp_port:" >/dev/null; then
-        echo "$description: capture is missing kernel-to-client UDP traffic." >&2
-        cat "$packet_log" >&2
-        return 1
+    if [ "$local_udp_port" -eq 0 ]; then
+        if ! grep -F ".$sctp_port:" "$packet_log" >/dev/null ||
+           ! grep -F ".$sctp_port >" "$packet_log" >/dev/null; then
+            echo "$description: capture is missing raw SCTP traffic in both directions." >&2
+            cat "$packet_log" >&2
+            return 1
+        fi
+    else
+        if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
+            grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
+            echo "$description: capture is missing client-to-kernel UDP traffic." >&2
+            cat "$packet_log" >&2
+            return 1
+        fi
+        if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
+            grep -F ".$local_udp_port:" >/dev/null; then
+            echo "$description: capture is missing kernel-to-client UDP traffic." >&2
+            cat "$packet_log" >&2
+            return 1
+        fi
     fi
 
     case "$description" in
         sctp_interop_client*)
-            tcpdump -nn -r "$pcap" 'udp[20] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
+            if [ "$local_udp_port" -eq 0 ]; then
+                tcpdump -nn -r "$pcap" 'sctp[12] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
+            else
+                tcpdump -nn -r "$pcap" 'udp[20] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
+            fi
             idata_count=$(grep -c 'UDP' "$TMP_DIR/idata-chunks.log" || true)
-            echo "$description: captured $idata_count UDP packets with I-DATA as the first SCTP chunk."
+            echo "$description: captured $idata_count I-DATA packets."
             ;;
     esac
 

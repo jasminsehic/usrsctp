@@ -54,6 +54,16 @@ port_value(const char *s, uint16_t *p)
     return 0;
 }
 
+static int
+optional_port_value(const char *s, uint16_t *p)
+{
+    if (strcmp(s, "0") == 0) {
+        *p = 0;
+        return 0;
+    }
+    return port_value(s, p);
+}
+
 
 static uint16_t
 large_stream(unsigned int index)
@@ -370,13 +380,15 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         perror("SCTP_EVENT association change");
         goto out;
     }
-    memset(&enc, 0, sizeof(enc));
-    enc.sue_address.ss_family = peer.ss_family;
-    enc.sue_port = htons(remote_udp);
-    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
-                           &enc, sizeof(enc)) < 0) {
-        perror("SCTP_REMOTE_UDP_ENCAPS_PORT");
-        goto out;
+    if (remote_udp != 0) {
+        memset(&enc, 0, sizeof(enc));
+        enc.sue_address.ss_family = peer.ss_family;
+        enc.sue_port = htons(remote_udp);
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
+                               &enc, sizeof(enc)) < 0) {
+            perror("SCTP_REMOTE_UDP_ENCAPS_PORT");
+            goto out;
+        }
     }
     if (usrsctp_connect(s, (struct sockaddr *)&peer, peerlen) < 0) {
         perror("usrsctp_connect");
@@ -548,8 +560,8 @@ main(int argc, char **argv)
     uint16_t port, local_udp, remote_udp;
 
     if (argc != 5 || port_value(argv[2], &port) ||
-        port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) {
-        fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port\n", argv[0]);
+        optional_port_value(argv[3], &local_udp) || optional_port_value(argv[4], &remote_udp)) {
+        fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port (use 0 0 for raw SCTP)\n", argv[0]);
         return 2;
     }
     return run(argv[1], port, local_udp, remote_udp);

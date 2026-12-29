@@ -335,3 +335,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added read-back diagnostics for the selected native stream scheduler.
 - Moved the I-DATA packet-capture count ahead of job-status checks so Linux failures report whether type-64 chunks were actually transmitted before the server timed out.
 - Linux's negotiated association still times out before delivering the two large messages. The next run will provide the captured I-DATA count and native scheduler read-back to isolate whether the issue is transmission or Linux UDP-encapsulation receive.
+
+
+### Commit 32 - run I-DATA interoperability over raw SCTP
+
+- The latest Linux run confirms that I-DATA is negotiated on both endpoints and that 95 captured UDP packets contain I-DATA as their first SCTP chunk, but the Linux kernel's UDP-encapsulation receive path never delivers those messages to the socket. The server times out after receiving the preceding ordinary DATA messages.
+- FreeBSD receives and interleaves the client-to-kernel I-DATA messages correctly, reassembles the kernel echoes, and completes shutdown. The reverse-direction scheduler delivers the two echoes sequentially, which is now diagnostic rather than a failure; actual interleaving is still required on the usrsctp-to-kernel direction.
+- Switched only the RFC 8260 feature scenarios to raw SCTP by initializing usrsctp with UDP port 0 and omitting the remote UDP encapsulation option. The six baseline scenarios continue to exercise RFC 6951 UDP encapsulation.
+- Added a native server raw-SCTP mode and raw SCTP packet-capture assertions. This isolates I-DATA from the Linux UDP-encapsulation receive path while retaining direct kernel-to-usrsctp interoperability on both IPv4 and IPv6.
+- Cross-platform raw I-DATA verification is pending. The UDP-encapsulated Linux I-DATA receive limitation remains documented rather than silently treated as supported.
