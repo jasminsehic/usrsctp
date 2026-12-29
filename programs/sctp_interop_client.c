@@ -446,7 +446,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     }
     memset(&init, 0, sizeof(init));
     init.sinit_num_ostreams = 4;
-    init.sinit_max_instreams = 4;
+    init.sinit_max_instreams = 16;
     init.sinit_max_attempts = 5;
     init.sinit_max_init_timeo = 4000;
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INITMSG, &init, sizeof(init)) < 0) {
