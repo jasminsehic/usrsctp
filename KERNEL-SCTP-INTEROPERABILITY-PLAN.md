@@ -1171,3 +1171,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Header review found that the usrsctp public `struct sctp_authchunks` intentionally omits the Linux/FreeBSD `gauth_number_of_chunks` field. The client-side AUTH verification therefore must derive the returned chunk count from the `getsockopt()` length rather than reading a field not present in the usrsctp API.
 - Updated the client to validate the returned buffer length and iterate the chunk bytes using `offsetof()`. The native server continues to use the count field exposed by both kernel headers. Also made the proxy summary report whether AUTH was observed in each direction.
 - Build/runtime verification remains pending.
+
+
+### Commit 139 - correct AUTH scenario UDP endpoint arguments
+
+- Run [52619761295](https://github.com/jasminsehic/usrsctp/actions/runs/52619761295) built on both platforms and passed all scenarios preceding AUTH. The AUTH IPv4 client then timed out during `usrsctp_connect()` and the capture showed no client-to-proxy traffic. The AUTH scenario call had passed the proxy port as the client local UDP port and the kernel UDP port as the remote port, instead of local UDP 9902 and remote proxy UDP 9903.
+- Corrected the IPv4/IPv6 AUTH client arguments so the client binds its normal local UDP port and sends to the proxy. The server still targets the proxy, which forwards to the kernel UDP port. Also corrected the proxy failure message to distinguish AUTH observation from PR-SCTP abandonment.
+- AUTH runtime verification is pending; no AUTH pass is claimed.

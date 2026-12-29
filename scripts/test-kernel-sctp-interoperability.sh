@@ -318,7 +318,11 @@ run_scenario()
         PROXY_PID=
         cat "$proxy_log"
         [ "$proxy_status" -eq 0 ] || {
-            echo "$description: UDP impairment proxy did not observe PR-SCTP abandonment and FORWARD-TSN." >&2
+            if [ "$feature_mode" = "auth" ]; then
+                echo "$description: UDP proxy did not observe authenticated SCTP chunks in both directions." >&2
+            else
+                echo "$description: UDP impairment proxy did not observe PR-SCTP abandonment and FORWARD-TSN." >&2
+            fi
             return 1
         }
         grep -q "DROP PR-SCTP DATA" "$proxy_log" || {
@@ -485,9 +489,9 @@ run_scenario "sctp_interop_client client stream reset IPv4" "$FEATURE_CLIENT" --
 run_scenario "sctp_interop_client client stream reset IPv6" "$FEATURE_CLIENT" --ip6 \
     5119 9902 ::1 5119 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv4" "$FEATURE_CLIENT" --ip4 \
-    5122 9902 127.0.0.1 5122 "$PROXY_UDP_PORT" "$KERNEL_UDP_PORT"
+    5122 9902 127.0.0.1 5122 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv6" "$FEATURE_CLIENT" --ip6 \
-    5123 9902 ::1 5123 "$PROXY_UDP_PORT" "$KERNEL_UDP_PORT"
+    5123 9902 ::1 5123 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv4" "$FEATURE_CLIENT" --ip4 \
     5114 9902 127.0.0.1 5114 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv6" "$FEATURE_CLIENT" --ip6 \
