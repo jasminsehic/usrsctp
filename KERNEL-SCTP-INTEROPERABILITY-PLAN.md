@@ -214,3 +214,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Linux now reports the association notification correctly (`COMM_UP`, four outbound and four inbound streams). The next receive failed because the feature client had not enabled `SCTP_RECVRCVINFO`, so `usrsctp_recvv()` did not return the requested receive metadata.
 - Enabled `SCTP_RECVRCVINFO` on the usrsctp socket before connecting, matching the established usage in the existing `st_client`.
 - The native server's receive-info option is already enabled. The next run will verify PPID, local receive context, stream IDs, and message boundaries end to end.
+
+
+### Commit 17 - fix shutdown receive metadata and avoid a null-argument crash
+
+- The Linux run now passed the association notification, received and validated all feature messages, and the kernel server completed the multistream exchange. The client then exited with SIGSEGV (139) during shutdown.
+- Inspection of `usrsctp_recvv()` showed that it dereferences the `infolen`, `infotype`, and `msg_flags` pointers. The final shutdown read had passed NULL for all three, causing the crash.
+- Replaced the final read with a bounded, fully populated `usrsctp_recvv()` loop that accepts orderly EOF and handles a shutdown notification explicitly.
+- The next run will verify the full scenario exit path on both kernels; this run already demonstrated that the server-side multistream, ordering, PPID, context, and boundary checks pass on Linux.

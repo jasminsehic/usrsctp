@@ -248,10 +248,33 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     }
     {
         uint8_t discard[128];
-        ssize_t n = usrsctp_recvv(s, discard, sizeof(discard), NULL, NULL,
-                                  NULL, NULL, NULL, NULL);
-        if (n != 0) {
-            fprintf(stderr, "expected orderly shutdown, received %ld\n", (long)n);
+        for (;;) {
+            struct sctp_rcvinfo ri;
+            socklen_t info_length = sizeof(ri);
+            unsigned int info_type = SCTP_RECVV_RCVINFO;
+            int message_flags = 0;
+            ssize_t n;
+
+            n = usrsctp_recvv(s, discard, sizeof(discard), NULL, NULL,
+                              &ri, &info_length, &info_type, &message_flags);
+            if (n < 0) {
+                perror("usrsctp_recvv during shutdown");
+                goto out;
+            }
+            if (n == 0) {
+                break;
+            }
+            if (message_flags & MSG_NOTIFICATION) {
+                union sctp_notification *notification =
+                    (union sctp_notification *)discard;
+                if ((size_t)n < sizeof(struct sctp_tlv) ||
+                    notification->sn_header.sn_type != SCTP_SHUTDOWN_EVENT) {
+                    fprintf(stderr, "unexpected notification during shutdown\\n");
+                    goto out;
+                }
+                continue;
+            }
+            fprintf(stderr, "unexpected application data during shutdown\\n");
             goto out;
         }
     }
