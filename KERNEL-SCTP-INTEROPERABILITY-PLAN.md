@@ -489,3 +489,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The native server now subscribes to future-association stream-change notifications and enables stream-reconfiguration requests before accepting the client.
 - Added a bounded post-data receive path that validates the kernel's stream-change notification (five inbound and outbound streams), then validates and echoes a message sent on newly added stream 4.
 - This completes the native-peer half of the stream-addition scenario. Kernel feature enablement in the runner and cross-platform verification remain outstanding.
+
+
+### Commit 51 - enable RFC 6525 in the two kernel test environments
+
+- The existing runner now explicitly enables and reads back Linux `net.sctp.reconf_enable` and FreeBSD `net.inet.sctp.reconfig_enable`.
+- A missing sysctl or a kernel that refuses the setting fails preflight rather than silently skipping stream reconfiguration.
+- The complete add-stream exchange is now wired on both endpoints. Cross-platform build/runtime verification is pending.
