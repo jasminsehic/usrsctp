@@ -1,0 +1,72 @@
+name: QNX local SDK backup
+
+on:
+  push:
+    branches:
+      - qnx/local-backup
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qnx-local-backup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: ${{ github.actor == 'jasminsehic' && vars.ACCEPT_QNX_LICENSE == 'true' }}
+    name: Install and back up QNX SDK
+    runs-on: [self-hosted, linux, x64, qnx-backup]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Install QNX SDP 8.0
+        id: setup
+        uses: big14way/setup-qnx@b0e7a08b64eb49509f5f0255f0de1f8833e2f43e
+        with:
+          myqnx-user: ${{ secrets.MYQNX_USER }}
+          myqnx-password: ${{ secrets.MYQNX_PASSWORD }}
+          accept-qnx-license: ${{ vars.ACCEPT_QNX_LICENSE }}
+          cache: 'false'
+          cleanup: 'false'
+
+      - name: Create encrypted local backup
+        if: ${{ steps.setup.outputs.skipped != 'true' }}
+        shell: bash
+        env:
+          QNX_BACKUP_PASSPHRASE: ${{ secrets.QNX_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          BACKUP_DIR="/mnt/c/Users/Andrea/QNX-Backups"
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          ARCHIVE="$BACKUP_DIR/qnx800-$STAMP.tar.zst.enc"
+          PARTIAL="$ARCHIVE.partial"
+
+          if [ -z "${QNX_BACKUP_PASSPHRASE:-}" ]; then
+            echo "::error::QNX_BACKUP_PASSPHRASE is not configured."
+            exit 1
+          fi
+
+          for path in "$HOME/qnx800" "$HOME/.qnx"; do
+            if [ ! -d "$path" ]; then
+              echo "::error::Expected QNX directory is missing: $path"
+              exit 1
+            fi
+          done
+
+          if [ ! -d "$BACKUP_DIR" ] || [ ! -w "$BACKUP_DIR" ]; then
+            echo "::error::Windows backup directory is unavailable or not writable: $BACKUP_DIR"
+            exit 1
+          fi
+
+          umask 077
+          tar -C "$HOME" -cf - qnx800 .qnx \
+            | zstd -T0 -3 \
+            | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+                -pass env:QNX_BACKUP_PASSPHRASE -out "$PARTIAL"
+
+          mv "$PARTIAL" "$ARCHIVE"
+          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+          echo "Encrypted QNX backup created:"
+          ls -lh "$ARCHIVE" "$ARCHIVE.sha256"
