@@ -981,3 +981,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Corrected the native kernel's first post-reset probe header to set its flags field to zero. The stream ID remains in the stream field; the probe sequence remains 700.
 - This is a feature-protocol header correction before CI runtime verification.
+
+
+### Commit 115 - account for the server probe when validating reset SSNs
+
+- The sequential reset test now verifies both directions independently. The kernel sends the first post-reset probe on its outgoing stream with SSN 0; that consumes the first post-reset sequence number in the kernel-to-usrsctp direction.
+- After the client resets its own outgoing stream, it sends the first usrsctp-to-kernel message with SSN 0. The kernel validates that value, then echoes it. The echo is the kernel's second post-reset message on that stream and must therefore carry SSN 1, not SSN 0.
+- Corrected the client-side echo assertion to expect SSN 1. The earlier assertion incorrectly expected the server's second post-reset message to reuse SSN 0.
+- This is a test expectation correction; CI verification is pending.
