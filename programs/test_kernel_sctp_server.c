@@ -57,12 +57,14 @@ set_remote_encapsulation(int fd, int family, uint16_t remote_udp_port)
         struct sockaddr_in *address;
 
         address = (struct sockaddr_in *)&encapsulation.sue_address;
+        address->sin_len = sizeof(*address);
         address->sin_family = AF_INET;
         address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     } else {
         struct sockaddr_in6 *address;
 
         address = (struct sockaddr_in6 *)&encapsulation.sue_address;
+        address->sin6_len = sizeof(*address);
         address->sin6_family = AF_INET6;
         address->sin6_addr = in6addr_loopback;
     }
@@ -122,24 +124,7 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         goto out;
     }
 
-    memset(&encapsulation, 0, sizeof(encapsulation));
-    encapsulation.sue_assoc_id = 0;
-    encapsulation.sue_port = htons(remote_udp_port);
-    if (family == AF_INET) {
-        struct sockaddr_in *remote;
-
-        remote = (struct sockaddr_in *)&encapsulation.sue_address;
-        remote->sin_family = AF_INET;
-        remote->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    } else {
-        struct sockaddr_in6 *remote;
-
-        remote = (struct sockaddr_in6 *)&encapsulation.sue_address;
-        remote->sin6_family = AF_INET6;
-        remote->sin6_addr = in6addr_loopback;
-    }
-    if (setsockopt(listener, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
-                   &encapsulation, sizeof(encapsulation)) < 0) {
+    if (set_remote_encapsulation(listener, family, remote_udp_port) < 0) {
         perror("listener SCTP_REMOTE_UDP_ENCAPS_PORT");
         goto out;
     }
@@ -148,6 +133,7 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         struct sockaddr_in local;
 
         memset(&local, 0, sizeof(local));
+        local.sin_len = sizeof(local);
         local.sin_family = AF_INET;
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         local.sin_port = htons(sctp_port);
@@ -160,6 +146,7 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         int v6only = 1;
 
         memset(&local, 0, sizeof(local));
+        local.sin6_len = sizeof(local);
         local.sin6_family = AF_INET6;
         local.sin6_addr = in6addr_loopback;
         local.sin6_port = htons(sctp_port);
