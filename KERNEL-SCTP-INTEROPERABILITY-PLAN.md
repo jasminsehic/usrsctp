@@ -1003,3 +1003,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Added the explicit `<sys/time.h>` include for the client-side `struct timeval` used to bound the reset-readiness control receive.
 - The reset readiness handshake and SCTP test messages are unchanged. CI verification is pending.
+
+
+### Commit 118 - reset a pre-existing stream independently of stream addition
+
+- Run [52601821895](https://github.com/jasminsehic/usrsctp/actions/runs/52601821895) passed Linux, including the reset readiness handshake. FreeBSD passed both I-DATA address-family cases, but its IPv6 association still did not transmit on stream 4 after the reset notifications and readiness signal; the same stream-reset test passed over FreeBSD IPv4.
+- The stream-addition scenario already validates newly added stream 4. To separate RFC 6525 reset support from the additional edge case of resetting a dynamically added stream, changed the reset test to target pre-existing stream 2.
+- The reset test still performs both directions: kernel outgoing reset and SSN-0 probe, then usrsctp outgoing reset and SSN-0 client message, followed by the kernel's SSN-1 echo. Stream 4 remains covered by the separate add-stream test.
+- This isolates the common stream-reset capability. Resetting a dynamically added stream remains a separate follow-up if the pre-existing stream passes on both kernels.

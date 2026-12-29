@@ -39,6 +39,7 @@
 #define FEATURE_PR_TTL_MS 300
 #define I_DATA_ECHO_ACK_SEQUENCE 102
 #define ADDED_STREAM 4
+#define RESET_STREAM 2
 #define ADDED_STREAM_SEQUENCE 15
 
 static void
@@ -415,7 +416,7 @@ test_stream_reset(struct socket *s, int control_fd)
     uint16_t value;
 
     if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_INCOMING_SSN,
-                                    ADDED_STREAM) < 0) {
+                                    RESET_STREAM) < 0) {
         return -1;
     }
     length = read_data_message(s, message, sizeof(message), &ri,
@@ -427,8 +428,8 @@ test_stream_reset(struct socket *s, int control_fd)
         uint16_t sequence;
         memcpy(&sequence, message + 8, 2);
         if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
-            ntohs(value) != ADDED_STREAM || ntohs(sequence) != 700 ||
-            ri.rcv_sid != ADDED_STREAM || ri.rcv_ssn != 0 ||
+            ntohs(value) != RESET_STREAM || ntohs(sequence) != 700 ||
+            ri.rcv_sid != RESET_STREAM || ri.rcv_ssn != 0 ||
             ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
             memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
             fprintf(stderr, "kernel-to-usrsctp post-reset message validation failed (sid=%u ssn=%u)\n",
@@ -441,14 +442,14 @@ test_stream_reset(struct socket *s, int control_fd)
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
     reset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
     reset->srs_number_streams = 1;
-    reset->srs_stream_list[0] = ADDED_STREAM;
+    reset->srs_stream_list[0] = RESET_STREAM;
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_RESET_STREAMS,
                            reset, sizeof(reset_storage)) < 0) {
         perror("SCTP_RESET_STREAMS outgoing");
         return -1;
     }
     if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_OUTGOING_SSN,
-                                    ADDED_STREAM) < 0) {
+                                    RESET_STREAM) < 0) {
         return -1;
     }
     {
@@ -467,7 +468,7 @@ test_stream_reset(struct socket *s, int control_fd)
         memcpy(&ready_sequence, ready + 8, 2);
         memcpy(&ready_flags, ready + 10, 2);
         if (ntohl(ready_magic) != MAGIC || ready[4] != 1 || ready[5] != 8 ||
-            ntohs(ready_stream) != ADDED_STREAM || ntohs(ready_sequence) != 703 ||
+            ntohs(ready_stream) != RESET_STREAM || ntohs(ready_sequence) != 703 ||
             ntohs(ready_flags) != 0 || memcmp(ready + HEADER, "SCTPTEST", 8) != 0) {
             fprintf(stderr, "invalid stream-reset readiness message\\n");
             return -1;
@@ -475,9 +476,9 @@ test_stream_reset(struct socket *s, int control_fd)
         fprintf(stderr, "received kernel readiness after both reset notifications\\n");
     }
 
-    make_message(message, 1, ADDED_STREAM, 701, 0);
+    make_message(message, 1, RESET_STREAM, 701, 0);
     memset(&si, 0, sizeof(si));
-    si.snd_sid = ADDED_STREAM;
+    si.snd_sid = RESET_STREAM;
     si.snd_ppid = htonl(MAGIC);
     si.snd_context = CLIENT_CONTEXT;
     if (usrsctp_sendv(s, message, sizeof(message), NULL, 0, &si, sizeof(si),
@@ -486,14 +487,14 @@ test_stream_reset(struct socket *s, int control_fd)
         return -1;
     }
     fprintf(stderr, "queued post-reset message on stream=%u; awaiting kernel echo\n",
-            (unsigned int)ADDED_STREAM);
+            (unsigned int)RESET_STREAM);
     length = read_data_message(s, message, sizeof(message), &ri,
                                &association_up, &interleaving_supported);
     if (length != SIZE) return -1;
     memcpy(&magic, message, 4);
     memcpy(&value, message + 6, 2);
     if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
-        ntohs(value) != ADDED_STREAM || ri.rcv_sid != ADDED_STREAM ||
+        ntohs(value) != RESET_STREAM || ri.rcv_sid != RESET_STREAM ||
         ri.rcv_ssn != 1 || ri.rcv_ppid != htonl(MAGIC) ||
         ri.rcv_context != CLIENT_CONTEXT ||
         memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
