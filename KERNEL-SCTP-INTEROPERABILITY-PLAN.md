@@ -134,3 +134,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Replaced the feature-server placeholder with native SCTP `recvmsg()`/`sendmsg()` handling.
 - The feature path validates complete message boundaries, the fixed test header, four stream IDs, ordered/unordered flags, and kernel-provided `SCTP_RCVINFO`; it echoes each message on the same stream with matching ordering flags.
 - This implementation unit is not yet included by the existing server and is not yet built or run. Server wiring, build registration, and runner scenarios remain outstanding.
+
+
+### Commit 6 - wire feature mode into the existing native server
+
+- The existing `test_kernel_sctp_server` now includes the feature implementation and accepts a `--feature` mode.
+- The original `--ip4|--ip6` baseline server path is retained unchanged.
+- This is still not build-integrated or verified; CMake and runner integration are the next steps.
