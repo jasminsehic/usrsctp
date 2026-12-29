@@ -7,6 +7,7 @@ HTTP_CLIENT_UDP_PORT=9900
 ST_CLIENT_UDP_PORT=9901
 PROXY_UDP_PORT=9903
 PR_TTL_PPID=0x50525431
+PR_RTX_PPID=0x50525231
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR=
 TMP_DIR=
@@ -180,8 +181,12 @@ run_scenario()
     if [ "$feature_mode" = "pr" ]; then
         proxy_address=$1
         proxy_log="$TMP_DIR/$safe_name.proxy.log"
+        proxy_ppid=$PR_TTL_PPID
+        case "$description" in
+            *"RTX"*) proxy_ppid=$PR_RTX_PPID ;;
+        esac
         "$PROXY" "$family" "$proxy_address" "$PROXY_UDP_PORT" \
-            "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$PR_TTL_PPID" \
+            "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$proxy_ppid" \
             >"$proxy_log" 2>&1 &
         PROXY_PID=$!
         attempt=0
@@ -240,7 +245,10 @@ run_scenario()
     elif [ "$feature_mode" = "reconfig" ]; then
         "$client" "$@" --reconfig-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
-        "$client" "$@" --pr-sctp-only >"$client_log" 2>&1 &
+        case "$description" in
+            *"RTX"*) "$client" "$@" --pr-sctp-rtx-only >"$client_log" 2>&1 & ;;
+            *) "$client" "$@" --pr-sctp-only >"$client_log" 2>&1 & ;;
+        esac
     else
         "$client" "$@" >"$client_log" 2>&1 &
     fi
@@ -369,7 +377,10 @@ run_scenario()
                 grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
             else
-                grep -q "PASS PR-SCTP TTL:" "$client_log" || { echo "$description: client did not verify PR-SCTP send-failed event and successor." >&2; return 1; }
+                case "$description" in
+                    *"RTX"*) grep -q "PASS PR-SCTP RTX:" "$client_log" || { echo "$description: client did not verify PR-SCTP RTX abandonment and successor." >&2; return 1; } ;;
+                    *) grep -q "PASS PR-SCTP TTL:" "$client_log" || { echo "$description: client did not verify PR-SCTP TTL abandonment and successor." >&2; return 1; } ;;
+                esac
                 grep -q "PASS kernel PR-SCTP:" "$server_log" || { echo "$description: kernel peer did not verify the reliable successor." >&2; return 1; }
             fi
             ;;
@@ -425,9 +436,13 @@ run_scenario "sctp_interop_client PR-SCTP TTL IPv4" "$FEATURE_CLIENT" --ip4 \
     5114 9902 127.0.0.1 5114 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv6" "$FEATURE_CLIENT" --ip6 \
     5115 9902 ::1 5115 9902 "$PROXY_UDP_PORT"
+run_scenario "sctp_interop_client PR-SCTP RTX IPv4" "$FEATURE_CLIENT" --ip4 \
+    5116 9902 127.0.0.1 5116 9902 "$PROXY_UDP_PORT"
+run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
+    5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two RFC 6525 stream-reconfiguration, two PR-SCTP and two I-DATA negotiation scenarios passed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two RFC 6525 stream-reconfiguration, four PR-SCTP and two I-DATA negotiation scenarios passed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All twelve kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, RFC 6525 and PR-SCTP tested on separate associations."
+    echo "All fourteen kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, RFC 6525 and PR-SCTP tested on separate associations."
 fi

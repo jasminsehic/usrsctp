@@ -855,3 +855,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The relay reported `pr_seen=1`, `forward_tsn_seen=1`, and `dropped_data=0` for all four cases. Packet capture recorded 41 UDP packets per PR-SCTP scenario and verified all four relay legs.
 - Linux I-DATA data transfer remains negotiation-only. FreeBSD I-DATA receive-side interleaving/reassembly and kernel-to-usrsctp serial echo reassembly pass both families.
 - PR-SCTP RTX policy coverage is the remaining task in this feature group.
+
+
+### Commit 97 - add PR-SCTP RTX abandonment scenarios
+
+- Added a second PR-SCTP policy using `SCTP_PR_SCTP_RTX` with a retransmission limit of zero. The deterministic relay drops the selected DATA packet; the sender must abandon it on the first retransmission timeout, emit FORWARD-TSN and report `SCTP_SEND_FAILED_EVENT`.
+- Added separate IPv4 and IPv6 RTX scenarios on Linux and FreeBSD. The kernel peer still requires the reliable successor as the next delivered application message; the proxy PPID selector distinguishes TTL and RTX messages.
+- TTL and RTX use the same send-failed payload/metadata assertions and reliable-successor protocol, but distinct PR policies and PPIDs.
+- This commit adds the RTX path; CI verification is pending. The full matrix will contain fourteen scenarios per platform.

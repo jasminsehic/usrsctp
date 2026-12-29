@@ -29,6 +29,7 @@
 #define PROGRESS_STREAM 1
 #define PROGRESS_SEQUENCE 14
 #define FEATURE_PR_TTL_PPID 0x50525431U
+#define FEATURE_PR_RTX_PPID 0x50525231U
 #define FEATURE_PR_FOLLOWUP_PPID 0x50524631U
 #define FEATURE_PR_CONTEXT 0x31415926U
 #define FEATURE_PR_STREAM 1
@@ -504,7 +505,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_pr_sctp)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_pr_sctp, int test_pr_sctp_rtx)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
@@ -774,17 +775,20 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         memset(&spa, 0, sizeof(spa));
         spa.sendv_flags = SCTP_SEND_SNDINFO_VALID | SCTP_SEND_PRINFO_VALID;
         spa.sendv_sndinfo.snd_sid = FEATURE_PR_STREAM;
-        spa.sendv_sndinfo.snd_ppid = htonl(FEATURE_PR_TTL_PPID);
+        spa.sendv_sndinfo.snd_ppid = htonl(test_pr_sctp_rtx ? FEATURE_PR_RTX_PPID : FEATURE_PR_TTL_PPID);
         spa.sendv_sndinfo.snd_context = FEATURE_PR_CONTEXT;
-        spa.sendv_prinfo.pr_policy = SCTP_PR_SCTP_TTL;
-        spa.sendv_prinfo.pr_value = FEATURE_PR_TTL_MS;
+        spa.sendv_prinfo.pr_policy = test_pr_sctp_rtx ?
+            SCTP_PR_SCTP_RTX : SCTP_PR_SCTP_TTL;
+        spa.sendv_prinfo.pr_value = test_pr_sctp_rtx ? 0 : FEATURE_PR_TTL_MS;
         if (usrsctp_sendv(s, abandoned, sizeof(abandoned), NULL, 0,
                           &spa, sizeof(spa), SCTP_SENDV_SPA, 0) != SIZE) {
             perror("usrsctp_sendv PR-SCTP TTL message");
             goto out;
         }
-        fprintf(stderr, "queued PR-SCTP TTL message ppid=0x%08x ttl=%u ms\n",
-                FEATURE_PR_TTL_PPID, FEATURE_PR_TTL_MS);
+        fprintf(stderr, "queued PR-SCTP %s message ppid=0x%08x value=%u\n",
+                test_pr_sctp_rtx ? "RTX" : "TTL",
+                test_pr_sctp_rtx ? FEATURE_PR_RTX_PPID : FEATURE_PR_TTL_PPID,
+                test_pr_sctp_rtx ? 0U : FEATURE_PR_TTL_MS);
 
         /* Let the deliberately dropped message expire and emit FORWARD-TSN. */
         sleep(2);
@@ -835,7 +839,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                     if ((size_t)length < minimum_length ||
                         failed->ssfe_length < minimum_length ||
                         failed->ssfe_info.snd_sid != FEATURE_PR_STREAM ||
-                        failed->ssfe_info.snd_ppid != htonl(FEATURE_PR_TTL_PPID) ||
+                        failed->ssfe_info.snd_ppid != htonl(test_pr_sctp_rtx ? FEATURE_PR_RTX_PPID : FEATURE_PR_TTL_PPID) ||
                         failed->ssfe_info.snd_context != FEATURE_PR_CONTEXT ||
                         (failed->ssfe_flags & SCTP_DATA_SENT) == 0 ||
                         memcmp(failed->ssfe_data, abandoned, sizeof(abandoned)) != 0) {
@@ -874,7 +878,9 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                 followup_seen = 1;
             }
         }
-        puts("PASS PR-SCTP TTL: abandoned DATA reported by send-failed event; reliable successor delivered after FORWARD-TSN");
+        puts(test_pr_sctp_rtx ?
+             "PASS PR-SCTP RTX: abandoned DATA reported by send-failed event; reliable successor delivered after FORWARD-TSN" :
+             "PASS PR-SCTP TTL: abandoned DATA reported by send-failed event; reliable successor delivered after FORWARD-TSN");
     }
 
     if (test_idata && skip_idata) {
@@ -956,16 +962,17 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, test_pr_sctp = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--pr-sctp-only [--skip-idata]\n", argv[0]); return 2; }
+    int test_idata = 0, test_reconfig = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) test_reconfig = 1;
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
+    else if (strcmp(argv[5], "--pr-sctp-rtx-only") == 0) { test_pr_sctp = 1; test_pr_sctp_rtx = 1; }
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
     if (argc == 7) {
         if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\n", argv[6]); return 2; }
         skip_idata = 1;
     }
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
-    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_pr_sctp);
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_pr_sctp, test_pr_sctp_rtx);
 }
