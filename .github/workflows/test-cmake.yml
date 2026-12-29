@@ -172,7 +172,6 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh test gmake
 
   solaris:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: Solaris 11.4 - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -185,9 +184,7 @@ jobs:
           cache-after-prepare: true
           prepare: |
             pkg install --accept developer/build/cmake developer/build/gnu-make || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
-          run: |
-            set -eux
-            sh .github/scripts/cmake-feature-matrix.sh test gmake
+          run: sh .github/scripts/cmake-feature-matrix.sh test gmake
 
   gnu-hurd:
     name: GNU Hurd 2025 - CTest smoke and regression matrix

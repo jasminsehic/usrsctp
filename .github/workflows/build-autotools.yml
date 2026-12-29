@@ -182,7 +182,6 @@ jobs:
             gmake -j2
 
   solaris:
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/master' }}
     name: Solaris 11.4 - Autotools build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
