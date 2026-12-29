@@ -344,3 +344,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Switched only the RFC 8260 feature scenarios to raw SCTP by initializing usrsctp with UDP port 0 and omitting the remote UDP encapsulation option. The six baseline scenarios continue to exercise RFC 6951 UDP encapsulation.
 - Added a native server raw-SCTP mode and raw SCTP packet-capture assertions. This isolates I-DATA from the Linux UDP-encapsulation receive path while retaining direct kernel-to-usrsctp interoperability on both IPv4 and IPv6.
 - Cross-platform raw I-DATA verification is pending. The UDP-encapsulated Linux I-DATA receive limitation remains documented rather than silently treated as supported.
+
+
+### Commit 33 - switch the feature scenarios to the raw SCTP server mode
+
+- Updated the IPv4 and IPv6 feature invocations to pass zero local/remote UDP ports. The runner now starts the native server with `--feature-raw`, and the client initializes usrsctp with raw SCTP transport.
+- Baseline `st_client`, `http_client`, and `http_client_upcall` scenarios remain UDP-encapsulated and continue to validate RFC 6951.
+- Raw I-DATA packet capture checks SCTP protocol packets and chunk type 64, while the UDP scenarios retain their independent UDP-port assertions.
+- CI verification is pending.

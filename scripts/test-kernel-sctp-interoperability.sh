@@ -291,8 +291,8 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
     ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
 
 run_scenario "sctp_interop_client multistream IPv4" "$FEATURE_CLIENT" --ip4 \
-    5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
+    5110 0 127.0.0.1 5110 0 0
 run_scenario "sctp_interop_client multistream IPv6" "$FEATURE_CLIENT" --ip6 \
-    5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
+    5111 0 ::1 5111 0 0
 
 echo "All eight kernel SCTP interoperability scenarios passed on $(uname -s)."
