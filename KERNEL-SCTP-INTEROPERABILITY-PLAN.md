@@ -41,9 +41,9 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 ### Phase 1: multistreaming and message semantics
 
-- [ ] Negotiate multiple inbound/outbound streams.
-- [ ] Verify stream IDs, PPIDs, context, message boundaries, and sequence metadata.
-- [ ] Verify ordered and unordered delivery semantics.
+- [x] Negotiate multiple inbound/outbound streams.
+- [x] Verify stream IDs, PPIDs, receive context, message boundaries, and sequence metadata.
+- [x] Verify ordered and unordered delivery semantics.
 - [ ] Verify independent progress across streams and concurrent/bundled traffic.
 
 ### Phase 2: fragmentation, partial delivery, and interleaving
@@ -93,9 +93,9 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 ### Integration and completion
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [ ] Run the complete baseline and feature matrix on Linux.
-- [ ] Run the complete baseline and feature matrix on FreeBSD 15.
-- [ ] Capture encapsulated SCTP traffic for the advanced tests and retain useful diagnostics on failure.
+- [x] Run the complete baseline and feature matrix on Linux (8/8 scenarios).
+- [x] Run the complete baseline and feature matrix on FreeBSD 15 (8/8 scenarios).
+- [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
 
@@ -230,3 +230,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Because the client subscribes to `SCTP_ASSOC_CHANGE`, it receives `SCTP_SHUTDOWN_COMP` as an association-change notification. The shutdown drain now accepts this event (and a shutdown event if present), requires shutdown completion, and rejects unrelated notifications or application data.
 - Corrected the association diagnostic newline while updating the shutdown handling.
 - This makes graceful shutdown an explicitly validated part of the feature scenario rather than simply closing the client after sending.
+
+
+### Commit 19 - record successful baseline and Phase 1 verification
+
+- CI run `52533509849` passed on both Ubuntu 24.04 and FreeBSD 15.
+- Each platform passed all eight scenarios: the original six baseline tests plus multistream IPv4 and IPv6. The overall matrix is 16/16 scenario executions.
+- The feature client verified four negotiated streams, ordered sequencing on each stream, unordered delivery flags, unique sequence coverage, PPID, receiver-local SCTP context, complete message boundaries, association-up and shutdown-complete notifications.
+- The native kernel server independently verified the same request-side metadata and ordering, echoed all messages, and completed graceful shutdown.
+- Phase 1's negotiation, metadata, ordering and unordered-delivery tasks are complete. Cross-stream head-of-line independence and explicit concurrent/bundled-progress assertions remain open.
+- Phase 2 and later phases remain unimplemented. No new workflow was added.
