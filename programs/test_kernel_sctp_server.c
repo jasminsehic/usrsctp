@@ -105,7 +105,6 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
     int reuse = 1;
     char request[REQUEST_BUFFER_SIZE];
     size_t request_length = 0;
-    struct sctp_udpencaps encapsulation;
     static const char response_body[] = "native kernel SCTP\n";
     char response[256];
     int response_length;
