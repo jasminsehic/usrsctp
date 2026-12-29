@@ -50,8 +50,9 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [ ] Reliably verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver. A prior run passed, but the latest diagnostic run received and reassembled both messages without interleaving; Linux negotiates but its UDP-encapsulated I-DATA exchange remains skipped.
-- [ ] Exercise supported stream schedulers without assuming identical scheduler controls across kernels.
+- [x] Reliably verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
+- [x] Verify the usrsctp round-robin-packet scheduler is active for I-DATA and constrain its output burst to one packet so multiple queued streams are scheduled together.
+- [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 
 ### Phase 3: PR-SCTP and retransmission
 
@@ -94,7 +95,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
 - [x] Run ten scenarios on Linux: six baseline, two RFC 6525 stream-reconfiguration, and two I-DATA-negotiation scenarios; I-DATA data transfer is explicitly skipped and remains unverified.
-- [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios.
+- [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Current-head verification: run [52577064130](https://github.com/jasminsehic/usrsctp/actions/runs/52577064130), both IPv4 and IPv6 I-DATA kernel receive paths confirmed interleaved fragments and complete reassembly.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -710,3 +711,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The sender was enqueueing each 64 KiB user message in a separate call. The first call could emit a full burst before the second stream had queued data, so a correctly selected per-packet scheduler had no competing stream to rotate to.
 - Set the usrsctp association's `SCTP_MAX_BURST` to one packet for I-DATA scenarios, before association establishment. This constrains each output burst and gives the second stream's queued message an opportunity to participate in the round-robin-packet scheduler. Added current-association readback so CI confirms both scheduler and burst settings.
 - This is a targeted scheduling experiment. Actual fragment interleaving remains unverified until FreeBSD CI passes the strict receiver assertion.
+
+
+### Commit 79 - verify I-DATA interleaving on FreeBSD
+
+- CI run [52577064130](https://github.com/jasminsehic/usrsctp/actions/runs/52577064130) passed both Linux and FreeBSD 15 jobs.
+- FreeBSD passed all six baseline scenarios, both full I-DATA scenarios, and both RFC 6525 stream-addition scenarios. The native kernel receiver confirmed interleaving and reassembled two 64 KiB messages from 48 partial deliveries over IPv4 and 62 partial deliveries over IPv6.
+- The usrsctp receiver successfully reassembled the kernel's echoed messages and verified cross-stream progress; its observed echo fragment order was not interleaved, so the plan claims interleaving specifically at the native kernel receive path, not both directions.
+- Linux passed all ten scenarios. I-DATA negotiation and active scheduler/burst settings were verified, but the Linux UDP-encapsulated I-DATA data exchange remains explicitly skipped and is not counted as data-transfer coverage.
+- The one-packet `SCTP_MAX_BURST` setting made both FreeBSD kernel receive paths reliably observe the intended round-robin-packet interleaving. The strict assertion remains enabled.
