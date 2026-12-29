@@ -534,15 +534,18 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
     }
     if (test_idata) {
-        {
-            int partial_point = PARTIAL_DELIVERY_POINT;
-            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
-                                   &partial_point, sizeof(partial_point)) < 0) {
-                perror("SCTP_PARTIAL_DELIVERY_POINT");
-                goto out;
-            }
+        int partial_point = PARTIAL_DELIVERY_POINT;
+        int explicit_eor = 1;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
+                               &partial_point, sizeof(partial_point)) < 0) {
+            perror("SCTP_PARTIAL_DELIVERY_POINT");
+            goto out;
         }
-    
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EXPLICIT_EOR,
+                               &explicit_eor, sizeof(explicit_eor)) < 0) {
+            perror("SCTP_EXPLICIT_EOR");
+            goto out;
+        }
     }
     {
         struct sctp_assoc_value option;
@@ -616,43 +619,62 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     }
 
     if (test_idata && !skip_idata) {
-    for (i = 0; i < LARGE_COUNT; i++) {
-        struct sctp_sndinfo si;
-
-        large_out[i] = (uint8_t *)malloc(LARGE_SIZE);
-        large_in[i] = (uint8_t *)malloc(LARGE_SIZE);
-        if (large_out[i] == NULL || large_in[i] == NULL) {
-            perror("malloc I-DATA message");
-            goto out;
+        size_t offset;
+        for (i = 0; i < LARGE_COUNT; i++) {
+            large_out[i] = (uint8_t *)malloc(LARGE_SIZE);
+            large_in[i] = (uint8_t *)malloc(LARGE_SIZE);
+            if (large_out[i] == NULL || large_in[i] == NULL) {
+                perror("malloc I-DATA message");
+                goto out;
+            }
+            make_large_message(large_out[i], 1, i);
         }
-        make_large_message(large_out[i], 1, i);
-        memset(&si, 0, sizeof(si));
-        si.snd_sid = large_stream(i);
-        si.snd_ppid = htonl(MAGIC);
-        si.snd_context = 0xabcdef01U + i;
-        if (usrsctp_sendv(s, large_out[i], LARGE_SIZE, NULL, 0, &si, sizeof(si),
-                          SCTP_SENDV_SNDINFO, 0) != (ssize_t)LARGE_SIZE) {
-            perror("usrsctp_sendv I-DATA message");
-            goto out;
+        /*
+         * Explicit EOR lets the application queue two incomplete user
+         * messages on different streams. Alternate their fragments so the
+         * packet scheduler always has competing streams to choose from.
+         */
+        for (offset = 0; offset < LARGE_SIZE; offset += PARTIAL_DELIVERY_POINT) {
+            for (i = 0; i < LARGE_COUNT; i++) {
+                struct sctp_sndinfo si;
+                size_t chunk_length = LARGE_SIZE - offset;
+                if (chunk_length > PARTIAL_DELIVERY_POINT) {
+                    chunk_length = PARTIAL_DELIVERY_POINT;
+                }
+                memset(&si, 0, sizeof(si));
+                si.snd_sid = large_stream(i);
+                si.snd_ppid = htonl(MAGIC);
+                si.snd_context = 0xabcdef01U + i;
+                if (offset + chunk_length == LARGE_SIZE) {
+                    si.snd_flags = SCTP_EOR;
+                }
+                if (usrsctp_sendv(s, large_out[i] + offset, chunk_length,
+                                  NULL, 0, &si, sizeof(si),
+                                  SCTP_SENDV_SNDINFO, 0) != (ssize_t)chunk_length) {
+                    perror("usrsctp_sendv I-DATA fragment");
+                    goto out;
+                }
+                fprintf(stderr, "queued I-DATA fragment stream=%u offset=%lu bytes=%lu eor=%d\n",
+                        si.snd_sid, (unsigned long)offset,
+                        (unsigned long)chunk_length,
+                        (si.snd_flags & SCTP_EOR) != 0);
+            }
+            if (offset == 0) {
+                uint8_t progress[SIZE];
+                struct sctp_sndinfo si;
+                make_message(progress, 1, PROGRESS_STREAM, PROGRESS_SEQUENCE, 0);
+                memset(&si, 0, sizeof(si));
+                si.snd_sid = PROGRESS_STREAM;
+                si.snd_flags = SCTP_EOR;
+                si.snd_ppid = htonl(MAGIC);
+                si.snd_context = 0xabcdef10U;
+                if (usrsctp_sendv(s, progress, sizeof(progress), NULL, 0,
+                                  &si, sizeof(si), SCTP_SENDV_SNDINFO, 0) != SIZE) {
+                    perror("usrsctp_sendv cross-stream progress");
+                    goto out;
+                }
+            }
         }
-        fprintf(stderr, "queued I-DATA message stream=%u sequence=%u bytes=%u\n",
-                si.snd_sid, large_sequence(i), (unsigned int)LARGE_SIZE);
-    }
-    {
-        uint8_t progress[SIZE];
-        struct sctp_sndinfo si;
-        make_message(progress, 1, PROGRESS_STREAM, PROGRESS_SEQUENCE, 0);
-        memset(&si, 0, sizeof(si));
-        si.snd_sid = PROGRESS_STREAM;
-        si.snd_ppid = htonl(MAGIC);
-        si.snd_context = 0xabcdef10U;
-        if (usrsctp_sendv(s, progress, sizeof(progress), NULL, 0, &si, sizeof(si),
-                          SCTP_SENDV_SNDINFO, 0) != SIZE) {
-            perror("usrsctp_sendv cross-stream progress");
-            goto out;
-        }
-    }
-
     }
 
     for (i = 0; i < COUNT; i++) {

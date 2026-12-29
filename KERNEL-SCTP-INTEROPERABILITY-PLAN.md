@@ -50,8 +50,8 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [x] Reliably verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
-- [x] Verify the usrsctp round-robin-packet scheduler is active for I-DATA and constrain its output burst to one packet so multiple queued streams are scheduled together.
+- [ ] Reliably verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The one-packet burst experiment passed once but failed on the following run; make sender-side fragment queuing deterministic before marking this complete. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
+- [ ] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The scheduler and one-packet burst settings read back correctly, but max-burst alone did not guarantee interleaving.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 
 ### Phase 3: PR-SCTP and retransmission
@@ -95,7 +95,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [ ] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
 - [x] Run ten scenarios on Linux: six baseline, two RFC 6525 stream-reconfiguration, and two I-DATA-negotiation scenarios; I-DATA data transfer is explicitly skipped and remains unverified.
-- [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Current-head verification: run [52577064130](https://github.com/jasminsehic/usrsctp/actions/runs/52577064130), both IPv4 and IPv6 I-DATA kernel receive paths confirmed interleaved fragments and complete reassembly.
+- [ ] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Run [52577064130](https://github.com/jasminsehic/usrsctp/actions/runs/52577064130) passed, but the following run [52577650669](https://github.com/jasminsehic/usrsctp/actions/runs/52577650669) reproduced a non-interleaved IPv4 I-DATA failure.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [ ] Confirm no new workflow was added and no unrelated files/branches were changed.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -720,3 +720,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The usrsctp receiver successfully reassembled the kernel's echoed messages and verified cross-stream progress; its observed echo fragment order was not interleaved, so the plan claims interleaving specifically at the native kernel receive path, not both directions.
 - Linux passed all ten scenarios. I-DATA negotiation and active scheduler/burst settings were verified, but the Linux UDP-encapsulated I-DATA data exchange remains explicitly skipped and is not counted as data-transfer coverage.
 - The one-packet `SCTP_MAX_BURST` setting made both FreeBSD kernel receive paths reliably observe the intended round-robin-packet interleaving. The strict assertion remains enabled.
+
+
+### Commit 80 - make I-DATA fragment scheduling deterministic
+
+- The plan-only follow-up run [52577650669](https://github.com/jasminsehic/usrsctp/actions/runs/52577650669) showed that `SCTP_MAX_BURST=1` alone was not sufficient: one FreeBSD run passed both address families, but the next run delivered each 64 KiB message serially again.
+- The active usrsctp scheduler and one-packet burst settings both read back correctly. The remaining nondeterminism was that each complete user message was submitted in one send call, allowing the first stream to be drained before the second message became eligible.
+- Enabled usrsctp `SCTP_EXPLICIT_EOR` for I-DATA scenarios and changed the sender to submit each large message in 4 KiB partial-message fragments, alternating streams. The final fragment of each message carries `SCTP_EOR`. The short cross-stream progress message is sent after the first fragment pair while both large messages remain incomplete.
+- This makes two incomplete messages simultaneously available to the round-robin-packet scheduler instead of relying on timing between two whole-message send calls. The strict native-kernel interleaving check remains unchanged.
+- I-DATA completion is marked pending again until repeated FreeBSD IPv4/IPv6 CI runs confirm the new method is stable.
