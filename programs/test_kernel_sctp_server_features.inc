@@ -572,6 +572,84 @@ feature_wait_for_stream_reset_event(int fd, uint16_t expected_flags,
     }
 }
 
+#define FEATURE_AUTH_RECONFIG_CHUNK 130
+#define FEATURE_AUTH_KEY_NUMBER 1
+static const uint8_t feature_auth_shared_key[] = "kernel-sctp-auth-test-key-v1";
+
+static int
+feature_configure_auth(int fd)
+{
+    struct sctp_authkey *key;
+    struct sctp_authkeyid active_key;
+    struct sctp_authchunk chunk;
+    size_t key_length = sizeof(feature_auth_shared_key) - 1U;
+    size_t option_length = sizeof(*key) + key_length;
+
+    key = (struct sctp_authkey *)calloc(1, option_length);
+    if (key == NULL) return -1;
+    key->sca_assoc_id = SCTP_FUTURE_ASSOC;
+    key->sca_keynumber = FEATURE_AUTH_KEY_NUMBER;
+    key->sca_keylength = (uint16_t)key_length;
+    memcpy(key->sca_key, feature_auth_shared_key, key_length);
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_KEY,
+                   key, (socklen_t)option_length) < 0) {
+        perror("kernel SCTP_AUTH_KEY");
+        free(key);
+        return -1;
+    }
+    free(key);
+
+    memset(&active_key, 0, sizeof(active_key));
+    active_key.scact_assoc_id = SCTP_FUTURE_ASSOC;
+    active_key.scact_keynumber = FEATURE_AUTH_KEY_NUMBER;
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_ACTIVE_KEY,
+                   &active_key, sizeof(active_key)) < 0) {
+        perror("kernel SCTP_AUTH_ACTIVE_KEY");
+        return -1;
+    }
+    chunk.sauth_chunk = FEATURE_AUTH_RECONFIG_CHUNK;
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                   &chunk, sizeof(chunk)) < 0) {
+        perror("kernel SCTP_AUTH_CHUNK RE-CONFIG");
+        return -1;
+    }
+    return 0;
+}
+
+static int
+feature_verify_auth(int fd)
+{
+    uint8_t storage[sizeof(struct sctp_authchunks) + 64];
+    struct sctp_authchunks *chunks = (struct sctp_authchunks *)storage;
+    socklen_t length;
+    unsigned int i;
+    int supported = 0;
+
+    length = sizeof(supported);
+    if (getsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_SUPPORTED,
+                   &supported, &length) < 0 || supported == 0) {
+        fprintf(stderr, "kernel did not negotiate SCTP-AUTH support\\n");
+        return -1;
+    }
+    memset(storage, 0, sizeof(storage));
+    chunks->gauth_assoc_id = SCTP_CURRENT_ASSOC;
+    length = sizeof(storage);
+    if (getsockopt(fd, IPPROTO_SCTP, SCTP_PEER_AUTH_CHUNKS,
+                   chunks, &length) < 0) {
+        perror("kernel SCTP_PEER_AUTH_CHUNKS");
+        return -1;
+    }
+    if (chunks->gauth_number_of_chunks > 64) return -1;
+    for (i = 0; i < chunks->gauth_number_of_chunks; i++) {
+        if (chunks->gauth_chunks[i] == FEATURE_AUTH_RECONFIG_CHUNK) {
+            puts("PASS kernel SCTP-AUTH: peer requires authenticated RE-CONFIG chunks");
+            return 0;
+        }
+    }
+    fprintf(stderr, "kernel peer AUTH chunk list does not include RE-CONFIG\\n");
+    return -1;
+}
+
 static int
 feature_wait_for_outstanding_data(int fd)
 {
@@ -822,7 +900,7 @@ feature_client_stream_reset(int fd, int control_fd, int family, uint16_t remote_
 
 
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_pr_sctp)
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -916,6 +994,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
             goto out;
         }
     }
+    if (test_auth && feature_configure_auth(listener) < 0) goto out;
     if (test_reconfig) {
         struct sctp_event event;
         struct sctp_assoc_value reset;
@@ -989,6 +1068,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
     conn = accept(listener, NULL, NULL);
     if (conn < 0) { perror("feature accept"); goto out; }
     if (set_feature_receive_timeout(conn) < 0) { perror("feature accepted timeout"); goto out; }
+    if (test_auth && feature_verify_auth(conn) < 0) goto out;
 #if defined(SCTP_STREAM_SCHEDULER)
     if (enable_idata) {
         struct sctp_assoc_value scheduler_option;

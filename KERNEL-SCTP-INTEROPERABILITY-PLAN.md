@@ -1149,3 +1149,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - PR-SCTP tests use the UDP impairment proxy to drop the selected DATA, verify the send-failed notification and FORWARD-TSN observation, then confirm the reliable successor is delivered and the abandoned message is not. TTL and RTX both pass on both kernels and address families.
 - RFC 6525 tests now pass in both directions on both kernels. The test waits for unacknowledged DATA to drain before requesting reset; the first post-reset message on the reset direction is validated at SSN 0.
 - Marked the completed Phase 3, Phase 4, and current Phase 7 tasks above. Remaining work is AUTH, multihoming/ADD-IP, path failover, one-to-many sockets, scheduler comparison, Linux I-DATA data transfer, and final diff review.
+
+
+### Commit 136 - add authenticated RFC 6525 control exchange
+
+- Added a shared test-only AUTH key on both endpoints, explicitly selected it as the active key, and marked RFC 6525 RE-CONFIG chunks as requiring authentication before association establishment. The endpoints verify that the peer advertises authentication and requires authenticated RE-CONFIG chunks.
+- Added an AUTH-observing mode to the existing UDP relay. It forwards packets unchanged and requires AUTH chunks in both client-to-kernel and kernel-to-client directions; the test does not infer authentication solely from successful `setsockopt()` calls.
+- Added Linux and FreeBSD AUTH sysctl enablement and separate IPv4/IPv6 scenarios using the existing feature client and native server. No additional client executable or workflow was introduced.
+- Build/runtime verification is pending. RFC 4895 remains incomplete until both kernels pass the authenticated reset scenarios and the relay confirms AUTH chunks in both directions.

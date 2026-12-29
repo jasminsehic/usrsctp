@@ -81,6 +81,9 @@ case "$(uname -s)" in
             echo "Linux kernel did not enable RFC 8260 I-DATA." >&2
             exit 1
         }
+        sysctl -w net.sctp.auth_enable=1
+        auth_enabled=$(sysctl -n net.sctp.auth_enable)
+        [ "$auth_enabled" = "1" ] || { echo "Linux kernel SCTP-AUTH could not be enabled." >&2; exit 1; }
         sysctl -w net.sctp.prsctp_enable=1
         prsctp_enabled=$(sysctl -n net.sctp.prsctp_enable)
         [ "$prsctp_enabled" = "1" ] || {
@@ -109,6 +112,9 @@ case "$(uname -s)" in
             echo "FreeBSD kernel did not retain UDP tunnelling port $KERNEL_UDP_PORT." >&2
             exit 1
         }
+        sysctl net.inet.sctp.auth_enable=1
+        auth_enabled=$(sysctl -n net.inet.sctp.auth_enable)
+        [ "$auth_enabled" = "1" ] || { echo "FreeBSD kernel SCTP-AUTH could not be enabled." >&2; exit 1; }
         sysctl net.inet.sctp.pr_enable=1
         prsctp_enabled=$(sysctl -n net.inet.sctp.pr_enable)
         [ "$prsctp_enabled" = "1" ] || {
@@ -157,6 +163,7 @@ run_scenario()
             *"stream addition"*) feature_mode=reconfig-add ;;
             *"kernel stream reset"*) feature_mode=reconfig-kernel ;;
             *"client stream reset"*) feature_mode=reconfig-client ;;
+            *"SCTP-AUTH"*) feature_mode=auth ;;
             *"PR-SCTP"*) feature_mode=pr ;;
             *) echo "Unknown feature scenario: $description" >&2; return 1 ;;
         esac
@@ -221,6 +228,8 @@ run_scenario()
         "$SERVER" --feature-kernel-reset "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-client" ]; then
         "$SERVER" --feature-client-reset "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    elif [ "$feature_mode" = "auth" ]; then
+        "$SERVER" --feature-auth "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
         "$SERVER" --feature-pr-sctp "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
     else
@@ -254,6 +263,8 @@ run_scenario()
         "$client" "$@" --kernel-reset-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-client" ]; then
         "$client" "$@" --client-reset-only >"$client_log" 2>&1 &
+    elif [ "$feature_mode" = "auth" ]; then
+        "$client" "$@" --auth-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
         case "$description" in
             *"RTX"*) "$client" "$@" --pr-sctp-rtx-only >"$client_log" 2>&1 & ;;
@@ -265,7 +276,7 @@ run_scenario()
 
     CLIENT_PID=$!
     client_timeout=40
-    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ]; then
+    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
         client_timeout=60
     fi
     attempt=0
@@ -353,7 +364,7 @@ run_scenario()
         cat "$packet_log" >&2
         return 1
     fi
-    if [ "$feature_mode" != "pr" ] && ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
+    if [ "$feature_mode" != "pr" ] && [ "$feature_mode" != "auth" ] && ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
         grep -F ".$local_udp_port:" >/dev/null; then
         echo "$description: capture is missing kernel-to-client UDP traffic." >&2
         cat "$packet_log" >&2
@@ -389,6 +400,11 @@ run_scenario()
             elif [ "$feature_mode" = "reconfig-kernel" ]; then
                 grep -q "PASS kernel-originated stream reset:" "$client_log" || { echo "$description: client did not verify the kernel-originated stream reset." >&2; return 1; }
                 grep -q "PASS kernel stream reset:" "$server_log" || { echo "$description: kernel did not verify its outgoing stream reset." >&2; return 1; }
+            elif [ "$feature_mode" = "auth" ]; then
+                grep -q "PASS SCTP-AUTH:" "$client_log" || { echo "$description: usrsctp client did not verify peer AUTH support." >&2; return 1; }
+                grep -q "PASS kernel SCTP-AUTH:" "$server_log" || { echo "$description: kernel peer did not verify peer AUTH support." >&2; return 1; }
+                grep -q "AUTH chunk observed client-to-server" "$proxy_log" || { echo "$description: no client-to-server SCTP-AUTH chunk observed." >&2; return 1; }
+                grep -q "AUTH chunk observed server-to-client" "$proxy_log" || { echo "$description: no server-to-client SCTP-AUTH chunk observed." >&2; return 1; }
             elif [ "$feature_mode" = "reconfig-client" ]; then
                 grep -q "PASS client-originated stream reset:" "$client_log" || { echo "$description: client did not verify its outgoing stream reset and reuse." >&2; return 1; }
                 grep -q "PASS kernel accepted client-originated stream reset" "$server_log" || { echo "$description: kernel peer did not verify client-originated reset and reuse." >&2; return 1; }
@@ -456,6 +472,10 @@ run_scenario "sctp_interop_client client stream reset IPv4" "$FEATURE_CLIENT" --
     5118 9902 127.0.0.1 5118 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client client stream reset IPv6" "$FEATURE_CLIENT" --ip6 \
     5119 9902 ::1 5119 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client SCTP-AUTH IPv4" "$FEATURE_CLIENT" --ip4 \
+    5122 9902 127.0.0.1 5122 "$PROXY_UDP_PORT" "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client SCTP-AUTH IPv6" "$FEATURE_CLIENT" --ip6 \
+    5123 9902 ::1 5123 "$PROXY_UDP_PORT" "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv4" "$FEATURE_CLIENT" --ip4 \
     5114 9902 127.0.0.1 5114 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv6" "$FEATURE_CLIENT" --ip6 \
@@ -466,7 +486,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, two SCTP-AUTH, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All eighteen kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
+    echo "All twenty kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
 fi

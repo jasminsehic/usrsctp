@@ -18,6 +18,7 @@
 #define SCTP_I_DATA_CHUNK 64
 #define SCTP_FORWARD_TSN_CHUNK 192
 #define SCTP_I_FORWARD_TSN_CHUNK 194
+#define SCTP_AUTH_CHUNK 15
 
 static volatile sig_atomic_t stopping;
 
@@ -74,13 +75,14 @@ sockaddr_port(const struct sockaddr *address)
 
 static int
 inspect_sctp_packet(const uint8_t *packet, size_t length, uint32_t pr_ppid,
-                    int *has_data, int *has_pr_data, int *has_forward_tsn)
+                    int *has_data, int *has_pr_data, int *has_forward_tsn, int *has_auth)
 {
 	size_t offset;
 
 	*has_data = 0;
 	*has_pr_data = 0;
 	*has_forward_tsn = 0;
+	*has_auth = 0;
 	if (length < SCTP_COMMON_HEADER_LENGTH) {
 		return (0);
 	}
@@ -104,6 +106,8 @@ inspect_sctp_packet(const uint8_t *packet, size_t length, uint32_t pr_ppid,
 					*has_pr_data = 1;
 				}
 			}
+		} else if (chunk_type == SCTP_AUTH_CHUNK) {
+			*has_auth = 1;
 		} else if (chunk_type == SCTP_FORWARD_TSN_CHUNK ||
 		           chunk_type == SCTP_I_FORWARD_TSN_CHUNK) {
 			*has_forward_tsn = 1;
@@ -137,10 +141,12 @@ main(int argc, char **argv)
 	uint16_t listen_port, server_port, client_port;
 	uint32_t pr_ppid;
 	int family, fd = -1, reuse = 1, client_known = 0;
-	int pr_seen = 0, forward_tsn_seen = 0;
+	int pr_seen = 0, forward_tsn_seen = 0, auth_mode = 0;
+	int auth_seen_client = 0, auth_seen_server = 0;
 	unsigned long dropped_pr = 0, dropped_data = 0, forwarded = 0;
 
-	if (argc != 8 ||
+	auth_mode = argc == 9 && strcmp(argv[8], "--auth") == 0;
+	if ((argc != 8 && !auth_mode) ||
 	    (strcmp(argv[1], "--ip4") != 0 && strcmp(argv[1], "--ip6") != 0) ||
 	    parse_port(argv[3], &listen_port) != 0 ||
 	    parse_port(argv[5], &server_port) != 0 ||
@@ -244,6 +250,14 @@ main(int argc, char **argv)
 		}
 		source_port = sockaddr_port((struct sockaddr *)&source);
 		if (source_port == server_port) {
+			if (auth_mode) {
+				int has_data, has_pr_data, has_forward_tsn, has_auth;
+				if (inspect_sctp_packet(packet, (size_t)received, pr_ppid, &has_data, &has_pr_data, &has_forward_tsn, &has_auth) == 0 && has_auth) {
+					auth_seen_server = 1;
+					printf("AUTH chunk observed server-to-client\\n");
+					fflush(stdout);
+				}
+			}
 			if (!client_known) {
 				fprintf(stderr, "server packet arrived before client address was learned\n");
 				continue;
@@ -265,24 +279,29 @@ main(int argc, char **argv)
 		client_address_length = source_length;
 		client_known = 1;
 		{
-			int has_data, has_pr_data, has_forward_tsn;
+			int has_data, has_pr_data, has_forward_tsn, has_auth;
 			if (inspect_sctp_packet(packet, (size_t)received, pr_ppid,
-			                        &has_data, &has_pr_data, &has_forward_tsn) < 0) {
+			                        &has_data, &has_pr_data, &has_forward_tsn, &has_auth) < 0) {
 				fprintf(stderr, "malformed SCTP chunk framing in UDP datagram\n");
 				continue;
 			}
-			if (!pr_seen && has_pr_data) {
+			if (auth_mode && has_auth) {
+				auth_seen_client = 1;
+				printf("AUTH chunk observed client-to-server\\n");
+				fflush(stdout);
+			}
+			if (!auth_mode && !pr_seen && has_pr_data) {
 				pr_seen = 1;
 				dropped_pr++;
 				printf("DROP PR-SCTP DATA ppid=0x%08x\n", (unsigned int)pr_ppid);
 				fflush(stdout);
 				continue;
 			}
-			if (pr_seen && !forward_tsn_seen && has_forward_tsn) {
+			if (!auth_mode && pr_seen && !forward_tsn_seen && has_forward_tsn) {
 				forward_tsn_seen = 1;
 				printf("FORWARD_TSN forwarded\n");
 				fflush(stdout);
-			} else if (pr_seen && !forward_tsn_seen && has_data) {
+			} else if (!auth_mode && pr_seen && !forward_tsn_seen && has_data) {
 				dropped_data++;
 				printf("DROP DATA pending FORWARD_TSN\n");
 				fflush(stdout);
@@ -299,5 +318,6 @@ main(int argc, char **argv)
 	printf("SUMMARY pr_seen=%d forward_tsn_seen=%d dropped_pr=%lu dropped_data=%lu forwarded=%lu\n",
 	       pr_seen, forward_tsn_seen, dropped_pr, dropped_data, forwarded);
 	close(fd);
-	return (pr_seen && forward_tsn_seen) ? 0 : 1;
+	return auth_mode ? (auth_seen_client && auth_seen_server ? 0 : 1) :
+	       (pr_seen && forward_tsn_seen ? 0 : 1);
 }

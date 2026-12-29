@@ -426,6 +426,84 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
     }
 }
 
+#define AUTH_RECONFIG_CHUNK 130
+#define AUTH_KEY_NUMBER 1
+static const uint8_t auth_shared_key[] = "kernel-sctp-auth-test-key-v1";
+
+static int
+configure_client_auth(struct socket *s)
+{
+    struct sctp_authkey *key;
+    struct sctp_authkeyid active_key;
+    struct sctp_authchunk chunk;
+    size_t key_length = sizeof(auth_shared_key) - 1U;
+    size_t option_length = sizeof(*key) + key_length;
+
+    key = (struct sctp_authkey *)calloc(1, option_length);
+    if (key == NULL) return -1;
+    key->sca_assoc_id = SCTP_FUTURE_ASSOC;
+    key->sca_keynumber = AUTH_KEY_NUMBER;
+    key->sca_keylength = (uint16_t)key_length;
+    memcpy(key->sca_key, auth_shared_key, key_length);
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_KEY,
+                           key, (socklen_t)option_length) < 0) {
+        perror("usrsctp SCTP_AUTH_KEY");
+        free(key);
+        return -1;
+    }
+    free(key);
+
+    memset(&active_key, 0, sizeof(active_key));
+    active_key.scact_assoc_id = SCTP_FUTURE_ASSOC;
+    active_key.scact_keynumber = AUTH_KEY_NUMBER;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_ACTIVE_KEY,
+                           &active_key, sizeof(active_key)) < 0) {
+        perror("usrsctp SCTP_AUTH_ACTIVE_KEY");
+        return -1;
+    }
+    chunk.sauth_chunk = AUTH_RECONFIG_CHUNK;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                           &chunk, sizeof(chunk)) < 0) {
+        perror("usrsctp SCTP_AUTH_CHUNK RE-CONFIG");
+        return -1;
+    }
+    return 0;
+}
+
+static int
+verify_client_auth(struct socket *s)
+{
+    uint8_t storage[sizeof(struct sctp_authchunks) + 64];
+    struct sctp_authchunks *chunks = (struct sctp_authchunks *)storage;
+    socklen_t length;
+    unsigned int i;
+    int supported = 0;
+
+    length = sizeof(supported);
+    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_AUTH_SUPPORTED,
+                           &supported, &length) < 0 || supported == 0) {
+        fprintf(stderr, "usrsctp peer did not negotiate SCTP-AUTH support\\n");
+        return -1;
+    }
+    memset(storage, 0, sizeof(storage));
+    chunks->gauth_assoc_id = SCTP_CURRENT_ASSOC;
+    length = sizeof(storage);
+    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_PEER_AUTH_CHUNKS,
+                           chunks, &length) < 0) {
+        perror("usrsctp SCTP_PEER_AUTH_CHUNKS");
+        return -1;
+    }
+    if (chunks->gauth_number_of_chunks > 64) return -1;
+    for (i = 0; i < chunks->gauth_number_of_chunks; i++) {
+        if (chunks->gauth_chunks[i] == AUTH_RECONFIG_CHUNK) {
+            puts("PASS SCTP-AUTH: peer requires authenticated RE-CONFIG chunks");
+            return 0;
+        }
+    }
+    fprintf(stderr, "peer AUTH chunk list does not include RE-CONFIG\\n");
+    return -1;
+}
+
 static int
 wait_for_client_outstanding_data(struct socket *s)
 {
@@ -789,7 +867,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_pr_sctp, int test_pr_sctp_rtx)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp, int test_pr_sctp_rtx)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
@@ -881,6 +959,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         perror("usrsctp_socket");
         goto out;
     }
+    if (test_auth && configure_client_auth(s) < 0) goto out;
     memset(&init, 0, sizeof(init));
     init.sinit_num_ostreams = 4;
     init.sinit_max_instreams = 16;
@@ -1233,6 +1312,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     } else {
         puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
+    if (test_auth && verify_client_auth(s) < 0) goto out;
     if (test_stream_add && test_added_stream(s) < 0) goto out;
     if (test_kernel_reset && test_kernel_stream_reset(s) < 0) goto out;
     if (test_client_reset && test_client_stream_reset(s, control_fd) < 0) goto out;
@@ -1307,12 +1387,13 @@ main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
     int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_stream_add = 1; test_kernel_reset = 1; test_client_reset = 1; }
     else if (strcmp(argv[5], "--stream-add-only") == 0) { test_reconfig = 1; test_stream_add = 1; }
     else if (strcmp(argv[5], "--kernel-reset-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; }
     else if (strcmp(argv[5], "--client-reset-only") == 0) { test_reconfig = 1; test_client_reset = 1; }
+    else if (strcmp(argv[5], "--auth-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; test_auth = 1; }
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
     else if (strcmp(argv[5], "--pr-sctp-rtx-only") == 0) { test_pr_sctp = 1; test_pr_sctp_rtx = 1; }
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
@@ -1321,5 +1402,5 @@ main(int argc, char **argv)
         skip_idata = 1;
     }
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
-    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_pr_sctp, test_pr_sctp_rtx);
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp, test_pr_sctp_rtx);
 }
