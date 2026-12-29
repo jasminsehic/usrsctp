@@ -50,7 +50,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [x] Negotiate RFC 8260 I-DATA and verify actual interleaved delivery at the native FreeBSD kernel receiver; Linux negotiates but its UDP-encapsulated I-DATA exchange remains skipped.
+- [ ] Reliably verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver. A prior run passed, but the latest diagnostic run received and reassembled both messages without interleaving; Linux negotiates but its UDP-encapsulated I-DATA exchange remains skipped.
 - [ ] Exercise supported stream schedulers without assuming identical scheduler controls across kernels.
 
 ### Phase 3: PR-SCTP and retransmission
@@ -687,3 +687,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The trace confirms I-DATA negotiation succeeded on both endpoints and the kernel selected the requested round-robin-packet scheduler. The kernel server rejected the receive phase; the usrsctp client then received an association-change notification instead of the expected large-message fragments.
 - Added detailed per-stream fragment counts, completion state, byte offsets, validation results, and progress/interleaving flags. The client now reports association-change state/error if the peer terminates during the receive phase.
 - Diagnostic instrumentation only; assertions remain unchanged.
+
+
+### Commit 76 - verify the active usrsctp stream scheduler
+
+- Diagnostic run [52575775680](https://github.com/jasminsehic/usrsctp/actions/runs/52575775680) passed all Linux scenarios, with the two I-DATA scenarios explicitly limited to negotiation. FreeBSD passed the six baseline scenarios, then failed the IPv4 I-DATA case.
+- The expanded diagnostics show the FreeBSD kernel received and reassembled both 64 KiB messages (30 and 22 partial deliveries) and received the short progress message before completion. However, all fragments from each large message arrived serially: `interleaved=0`. The server therefore rejected the scenario and the client observed association state 4 (`SCTP_COMM_LOST`) after server termination.
+- The FreeBSD server confirms its scheduler option reads back as 2. Added a corresponding `getsockopt(SCTP_PLUGGABLE_SS)` check on the usrsctp client after COMM_UP so the next run proves whether the active association, rather than only the future-association option, uses round-robin-packet scheduling.
+- Removed the I-DATA interleaving completion check from the verified list until the current implementation passes again. The earlier successful run remains historical evidence, not current-head verification.
