@@ -230,6 +230,116 @@ feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
 }
 
 static int
+feature_wait_for_added_stream(int fd)
+{
+    int notification_seen = 0;
+
+    for (;;) {
+        uint8_t data[128];
+        char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+        struct iovec iov;
+        struct msghdr msg;
+        struct cmsghdr *cm;
+        struct sctp_rcvinfo *ri = NULL;
+        ssize_t length;
+
+        memset(&msg, 0, sizeof(msg));
+        memset(control, 0, sizeof(control));
+        iov.iov_base = data;
+        iov.iov_len = sizeof(data);
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control;
+        msg.msg_controllen = sizeof(control);
+        length = recvmsg(fd, &msg, 0);
+        if (length < 0) {
+            if (errno == EINTR) continue;
+            perror("kernel recvmsg stream change");
+            return -1;
+        }
+        if (length == 0) {
+            fprintf(stderr, "EOF before stream addition completed\n");
+            return -1;
+        }
+        if (msg.msg_flags & MSG_NOTIFICATION) {
+            union sctp_notification *notification =
+                (union sctp_notification *)data;
+            struct sctp_stream_change_event *change =
+                &notification->sn_strchange_event;
+            if (notification->sn_header.sn_type != SCTP_STREAM_CHANGE_EVENT ||
+                (size_t)length < sizeof(*change) ||
+                (change->strchange_flags &
+                 (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0 ||
+                change->strchange_instrms != 5 ||
+                change->strchange_outstrms != 5) {
+                fprintf(stderr, "kernel stream addition notification invalid: type=%u length=%ld flags=0x%x in=%u out=%u\n",
+                        (unsigned int)notification->sn_header.sn_type,
+                        (long)length, change->strchange_flags,
+                        change->strchange_instrms, change->strchange_outstrms);
+                return -1;
+            }
+            notification_seen = 1;
+            continue;
+        }
+        for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
+            if (cm->cmsg_level == IPPROTO_SCTP && cm->cmsg_type == SCTP_RCVINFO &&
+                cm->cmsg_len >= CMSG_LEN(sizeof(struct sctp_rcvinfo))) {
+                ri = (struct sctp_rcvinfo *)CMSG_DATA(cm);
+                break;
+            }
+        }
+        {
+            uint32_t magic;
+            uint16_t value;
+            if (!notification_seen || length != FEATURE_SIZE ||
+                !(msg.msg_flags & MSG_EOR) || ri == NULL ||
+                ri->rcv_sid != 4 || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+                ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
+                fprintf(stderr, "kernel new-stream message metadata invalid\n");
+                return -1;
+            }
+            memcpy(&magic, data, 4);
+            memcpy(&value, data + 6, 2);
+            if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
+                ntohs(value) != 4) {
+                fprintf(stderr, "kernel new-stream message payload invalid\n");
+                return -1;
+            }
+        }
+        data[5] = 2;
+        {
+            char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+            struct iovec siov;
+            struct msghdr smsg;
+            struct cmsghdr *scm;
+            struct sctp_sndinfo *snd;
+            memset(&smsg, 0, sizeof(smsg));
+            memset(send_control, 0, sizeof(send_control));
+            siov.iov_base = data;
+            siov.iov_len = (size_t)length;
+            smsg.msg_iov = &siov;
+            smsg.msg_iovlen = 1;
+            smsg.msg_control = send_control;
+            smsg.msg_controllen = sizeof(send_control);
+            scm = CMSG_FIRSTHDR(&smsg);
+            scm->cmsg_level = IPPROTO_SCTP;
+            scm->cmsg_type = SCTP_SNDINFO;
+            scm->cmsg_len = CMSG_LEN(sizeof(*snd));
+            snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+            memset(snd, 0, sizeof(*snd));
+            snd->snd_sid = 4;
+            snd->snd_ppid = htonl(FEATURE_MAGIC);
+            if (sendmsg(fd, &smsg, 0) != length) {
+                perror("kernel echo on newly added stream");
+                return -1;
+            }
+        }
+        puts("PASS kernel stream reconfiguration: added stream 4 carried validated data");
+        return 0;
+    }
+}
+
+static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
 {
     int listener = -1, conn = -1, result = 1, reuse = 1;
@@ -259,6 +369,27 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
     if (setsockopt(listener, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED,
                    &interleaving_option, sizeof(interleaving_option)) < 0) {
         perror("SCTP_INTERLEAVING_SUPPORTED"); goto out;
+    }
+    {
+        struct sctp_event event;
+        struct sctp_assoc_value reset;
+        memset(&event, 0, sizeof(event));
+        event.se_assoc_id = SCTP_FUTURE_ASSOC;
+        event.se_type = SCTP_STREAM_CHANGE_EVENT;
+        event.se_on = 1;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT,
+                       &event, sizeof(event)) < 0) {
+            perror("SCTP_EVENT stream change");
+            goto out;
+        }
+        reset.assoc_id = SCTP_FUTURE_ASSOC;
+        reset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ |
+                            SCTP_ENABLE_CHANGE_ASSOC_REQ;
+        if (setsockopt(listener, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET,
+                       &reset, sizeof(reset)) < 0) {
+            perror("SCTP_ENABLE_STREAM_RESET");
+            goto out;
+        }
     }
 #if defined(SCTP_STREAM_SCHEDULER)
     {
@@ -535,6 +666,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
     } else {
         puts("SKIP kernel I-DATA data exchange; negotiation and multistream checks passed.");
     }
+    if (feature_wait_for_added_stream(conn) < 0) goto out;
     for (;;) {
         char discard[128];
         ssize_t n = recv(conn, discard, sizeof(discard), 0);
