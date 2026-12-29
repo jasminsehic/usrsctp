@@ -27,6 +27,8 @@ jobs:
         with:
           myqnx-user: ${{ secrets.MYQNX_USER }}
           myqnx-password: ${{ secrets.MYQNX_PASSWORD }}
+          # setup-qnx currently requires this even when its encrypted cache is disabled.
+          cache-passphrase: cache-disabled-not-used
           accept-qnx-license: ${{ vars.ACCEPT_QNX_LICENSE }}
           cache: 'false'
           cleanup: 'false'
