@@ -957,7 +957,7 @@ main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
     int test_idata = 0, test_reconfig = 0, test_pr_sctp = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only [--skip-idata]\n", argv[0]); return 2; }
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--pr-sctp-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) test_reconfig = 1;
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;

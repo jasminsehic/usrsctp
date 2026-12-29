@@ -832,3 +832,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52584521235](https://github.com/jasminsehic/usrsctp/actions/runs/52584521235) caught two compile errors in the new server-side I-DATA echo acknowledgement: the shared feature include uses `FEATURE_PROGRESS_STREAM`, not the client-only `PROGRESS_STREAM`, and the acknowledgement sequence constant was not declared on the server.
 - Corrected the stream constant and used the protocol sequence value 102 on the server. The client and proxy compiled successfully on Linux; the native server compile failed before any scenarios ran.
 - No test behavior changed. Fresh Linux and FreeBSD builds are required.
+
+
+### Commit 94 - fix PR-SCTP client invocation arguments
+
+- Run [52584795842](https://github.com/jasminsehic/usrsctp/actions/runs/52584795842) passed the existing six baseline and two stream-reconfiguration scenarios on Linux, and both endpoint builds succeeded. The first PR-SCTP scenario did not reach the client protocol: the runner omitted the client's local UDP port from the remaining argument list, so the client rejected the invocation and the proxy correctly reported that it saw no SCTP packets.
+- Added the missing local UDP port to both PR-SCTP IPv4/IPv6 scenario invocations and updated the client usage text to include `--pr-sctp-only`.
+- No PR-SCTP protocol assertion was reached in that run. Fresh CI is required.

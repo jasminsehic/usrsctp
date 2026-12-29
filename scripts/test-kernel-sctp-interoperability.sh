@@ -422,9 +422,9 @@ run_scenario "sctp_interop_client stream reconfiguration IPv4" "$FEATURE_CLIENT"
 run_scenario "sctp_interop_client stream reconfiguration IPv6" "$FEATURE_CLIENT" --ip6 \
     5113 9902 ::1 5113 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv4" "$FEATURE_CLIENT" --ip4 \
-    5114 9902 127.0.0.1 5114 "$PROXY_UDP_PORT"
+    5114 9902 127.0.0.1 5114 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client PR-SCTP TTL IPv6" "$FEATURE_CLIENT" --ip6 \
-    5115 9902 ::1 5115 "$PROXY_UDP_PORT"
+    5115 9902 ::1 5115 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
     echo "Six baseline, two RFC 6525 stream-reconfiguration, two PR-SCTP and two I-DATA negotiation scenarios passed on Linux; I-DATA data transfer remains unverified."
