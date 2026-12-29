@@ -953,3 +953,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52595579872](https://github.com/jasminsehic/usrsctp/actions/runs/52595579872) verified FreeBSD IPv4 and IPv6 I-DATA data transfer with the dedicated UDP sequencing channel. Both 64 KiB messages were interleaved and reassembled; the kernel received the test-control acknowledgement and sent the second echo.
 - The same run reached RFC 6525 reset testing on FreeBSD. Both endpoints observed the expected reset notifications, but the native server rejected the next receive as an incomplete post-reset message. The previous diagnostic did not distinguish a notification from a data message lacking EOR or having an unexpected length.
 - Expanded the native receive buffer and added explicit notification type/length/flags diagnostics. The client now logs when the post-reset message has been queued. This is diagnostic instrumentation; no FreeBSD stream-reset pass is claimed yet.
+
+
+### Commit 111 - use the native SCTP notification header size
+
+- Linux CI caught that the native kernel header does not define the usrsctp-internal `struct sctp_tlv` type. The new diagnostic only needs to verify the fixed eight-byte SCTP notification header before reading its type.
+- Replaced the incomplete-type `sizeof` with the portable size expression for two 16-bit fields and one 32-bit length field. The previous Linux job did not reach runtime; FreeBSD is also being rebuilt.

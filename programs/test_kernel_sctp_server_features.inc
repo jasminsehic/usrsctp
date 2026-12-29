@@ -615,7 +615,7 @@ feature_reset_streams(int fd)
     if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) ||
         (msg.msg_flags & MSG_NOTIFICATION)) {
         if ((msg.msg_flags & MSG_NOTIFICATION) &&
-            length >= (ssize_t)sizeof(struct sctp_tlv)) {
+            length >= (ssize_t)(sizeof(uint16_t) * 2U + sizeof(uint32_t))) {
             const union sctp_notification *notification =
                 (const union sctp_notification *)data;
             fprintf(stderr, "kernel post-reset receive got notification type=%u length=%ld flags=0x%x\n",
