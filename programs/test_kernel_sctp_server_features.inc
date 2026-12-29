@@ -421,6 +421,22 @@ feature_wait_for_added_stream(int fd)
     }
 }
 
+static void
+feature_log_sctp_status(int fd, const char *where)
+{
+    struct sctp_status status;
+    socklen_t length = sizeof(status);
+
+    memset(&status, 0, sizeof(status));
+    if (getsockopt(fd, IPPROTO_SCTP, SCTP_STATUS, &status, &length) < 0) {
+        perror("kernel SCTP_STATUS");
+        return;
+    }
+    fprintf(stderr, "kernel SCTP_STATUS %s: state=%u unackdata=%u penddata=%u streams=%u/%u\\n",
+            where, status.sstat_state, status.sstat_unackdata,
+            status.sstat_penddata, status.sstat_instrms, status.sstat_outstrms);
+}
+
 static int
 set_feature_receive_timeout(int fd)
 {
@@ -732,6 +748,7 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
             perror("kernel sendto stream-reset readiness");
             return -1;
         }
+        feature_log_sctp_status(fd, "before post-reset receive");
         fprintf(stderr, "sent test-control readiness after both stream-reset notifications\\n");
     }
 
@@ -755,6 +772,7 @@ feature_reset_streams(int fd, int control_fd, int family, uint16_t remote_udp)
                     (long)length, msg.msg_flags);
         } else {
             if (length < 0) perror("kernel recvmsg post-reset stream data");
+            if (length < 0) feature_log_sctp_status(fd, "after post-reset receive error");
             fprintf(stderr, "kernel post-reset receive incomplete: length=%ld expected=%u flags=0x%x\n",
                     (long)length, (unsigned int)FEATURE_SIZE, msg.msg_flags);
         }

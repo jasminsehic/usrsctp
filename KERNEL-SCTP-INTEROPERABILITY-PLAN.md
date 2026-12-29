@@ -1077,3 +1077,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52612444884](https://github.com/jasminsehic/usrsctp/actions/runs/52612444884) passed the Linux matrix. FreeBSD again passed both I-DATA address families and stream addition/reset notification completion, but timed out waiting for the post-reset stream-3 DATA message.
 - The post-send status readback showed the usrsctp association remained ESTABLISHED with five streams in each direction, but no unacknowledged DATA. The packet capture contains no client DATA after the readiness datagram. The server's eventual ECONNRESET follows the runner killing the timed-out client and receiving ICMP port-unreachable; it is not evidence of a kernel rejection of the reset DATA.
 - Enabled and read back SCTP_NODELAY immediately before the post-reset send. This tests whether the queued message was being held by Nagle-style bundling/delayed-send behaviour. It does not relax the reset or delivery assertions. CI will determine whether this changes the FreeBSD result.
+
+
+### Commit 127 - record native association state around the reset data failure
+
+- The diagnostic run [52612444884](https://github.com/jasminsehic/usrsctp/actions/runs/52612444884) again passed Linux and both FreeBSD I-DATA cases. FreeBSD reset failed with `ECONNRESET` from the native kernel `recvmsg()`. Immediately after the client send, usrsctp reported `SCTP_ESTABLISHED` with zero unacknowledged and pending data. The packet capture shows the FreeBSD kernel sent an SCTP ABORT, followed by ICMP port-unreachable because the usrsctp UDP endpoint had stopped accepting the packet.
+- Added native `SCTP_STATUS` diagnostics immediately before the server waits for post-reset data and after the receive error. This will establish whether the FreeBSD kernel association remains established after reporting both stream-reset events, or whether it transitions before the data read.
+- The stream-reset test remains a failure on FreeBSD until this evidence identifies the abort trigger and a correct post-reset DATA exchange passes.
