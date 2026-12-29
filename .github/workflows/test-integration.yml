@@ -156,7 +156,7 @@ jobs:
           cpu: 2
           cache-after-prepare: true
           prepare: |
-            pkg install --accept developer/build/cmake developer/build/gnu-make
+            pkg install --accept developer/build/cmake developer/build/gnu-make || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
           run: |
             set -eux
             sh .github/scripts/cmake-feature-matrix.sh integration gmake
