@@ -538,3 +538,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The earlier run showed the server-side notification first reported inbound=5/outbound=4 while the client-side notification reported inbound=4/outbound=5. Those are the two halves of the same bidirectional request.
 - The server now waits until both negotiated counts reach five, then validates and echoes stream-4 traffic.
 - Cross-platform verification is pending.
+
+
+### Commit 58 - keep the native peer waiting for the new-stream message
+
+- The first compile of the two-notification handling caught a control-flow error: the native helper's loop could exit after both notifications without returning a value, and it would also stop before reading the new-stream payload.
+- Restored the receive loop until the actual stream-4 message arrives. The data branch now explicitly requires that both inbound and outbound stream counts have reached five before accepting the payload.
+- This is a compile/control-flow correction; no new interoperability result is claimed.
