@@ -253,7 +253,7 @@ feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
                                   (struct sockaddr *)&source, &source_length);
             if (ack_length != FEATURE_SIZE) {
                 if (ack_length < 0) perror("recvfrom I-DATA test-control acknowledgement");
-                else fprintf(stderr, "client test-control acknowledgement has wrong length\\n");
+                else fprintf(stderr, "client test-control acknowledgement has wrong length\n");
                 return (-1);
             }
             memcpy(&ack_magic, ack, 4);
@@ -261,15 +261,15 @@ feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
             if (ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
                 ntohs(ack_value) != FEATURE_PROGRESS_STREAM ||
                 memcmp(ack + 12, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "invalid I-DATA test-control acknowledgement\\n");
+                fprintf(stderr, "invalid I-DATA test-control acknowledgement\n");
                 return (-1);
             }
             memcpy(&ack_value, ack + 8, 2);
             if (ntohs(ack_value) != 102) {
-                fprintf(stderr, "I-DATA test-control acknowledgement sequence mismatch\\n");
+                fprintf(stderr, "I-DATA test-control acknowledgement sequence mismatch\n");
                 return (-1);
             }
-            fprintf(stderr, "kernel received test-control UDP acknowledgement; sending next I-DATA stream\\n");
+            fprintf(stderr, "kernel received test-control UDP acknowledgement; sending next I-DATA stream\n");
         }
     }
     return (0);
@@ -688,7 +688,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
     if (listener < 0) { perror("feature socket"); goto out; }
     if (test_idata_data) {
         if (port > UINT16_MAX - 1000U) {
-            fprintf(stderr, "I-DATA test-control port overflow\\n");
+            fprintf(stderr, "I-DATA test-control port overflow\n");
             goto out;
         }
         control_fd = socket(family, SOCK_DGRAM, IPPROTO_UDP);

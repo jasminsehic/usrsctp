@@ -921,3 +921,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Replaced the application-level SCTP acknowledgement with a small fixed-format UDP test-control datagram on a separate port (`SCTP port + 1000`). The same native server process owns the control socket; no additional SCTP server or client was introduced.
 - The control datagram is emitted only after the client has validated the first full 64 KiB SCTP message. It gates the second kernel SCTP echo but is not counted as SCTP data or as part of the protocol coverage. The two large messages and their interleaving/reassembly remain SCTP over RFC 6951 UDP encapsulation.
 - The FreeBSD IPv6 I-DATA item is marked incomplete until this synchronization change passes repeatedly. CI verification is pending.
+
+
+### Commit 106 - close test-control sockets and normalize diagnostics
+
+- Added explicit cleanup for the client and native server UDP test-control sockets on all exit paths.
+- Normalized the new control-channel diagnostic strings to use actual line breaks.
+- This completes the resource lifecycle for the I-DATA synchronization channel; the next CI run will verify compilation and the FreeBSD IPv6 scenario.

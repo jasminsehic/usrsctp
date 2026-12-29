@@ -659,7 +659,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     control_peer = peer;
     if (test_idata && !skip_idata) {
         if (port > UINT16_MAX - 1000U) {
-            fprintf(stderr, "I-DATA test-control port overflow\\n");
+            fprintf(stderr, "I-DATA test-control port overflow\n");
             goto out;
         }
         if (peer.ss_family == AF_INET) {
