@@ -508,3 +508,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Applied the same type-and-length-first validation to the native server's `SCTP_STREAM_CHANGE_EVENT` parser.
 - Unexpected or truncated notifications now fail with safe diagnostics before event-specific fields are read.
+
+
+### Commit 54 - reserve client-side inbound stream capacity
+
+- The first RFC 6525 CI attempt failed on both kernels at the usrsctp `SCTP_ADD_STREAMS` call with `EINVAL`.
+- Source inspection of usrsctp's `SCTP_ADD_STREAMS` implementation shows it rejects an incoming-stream addition that would exceed the association's negotiated `max_inbound_streams`.
+- The client originally set `sinit_max_instreams=4`, leaving no capacity to add an inbound stream. Increased the advertised maximum to 16; the native peer must also explicitly negotiate four initial outbound streams and reserve inbound capacity.
+- This corrects the client-side limit; the native listener's initial stream limits are addressed in the next commit.
