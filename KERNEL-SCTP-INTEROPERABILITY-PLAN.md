@@ -393,3 +393,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The raw AF_CONN callback is invoked and `sendto()` succeeds, but the kernel peer does not complete the association. The input thread sees packets from the peer on Linux, while FreeBSD does not return a response.
 - Set an explicit local SCTP port (`server port + 2`) instead of relying on an ephemeral AF_CONN port, and restored the standard raw-IP destination sockaddr with its `sin_port` field cleared.
 - Added SCTP packet dumps and source/destination port diagnostics around raw output and input. This will show whether the kernel receives INIT, whether the userland stack accepts INIT_ACK, and what it sends next.
+
+
+### Commit 40 - remove the failed raw transport experiment and scope I-DATA by observed kernel behavior
+
+- Removed the AF_CONN/raw-IP transport experiment. It did not complete a kernel association reliably on either platform: Linux returned INIT_ACK but the userland stack retransmitted INIT; FreeBSD did not return a packet to the raw socket. The raw path is not retained as production test machinery.
+- Restored the tested RFC 6951 UDP-encapsulated transport for the feature client and native server.
+- Linux consistently negotiates RFC 8260 I-DATA (`SCTP_ASSOC_SUPPORTS_INTERLEAVING` is present and the native association reports interleaving enabled), but its UDP-encapsulation receive path times out when the usrsctp peer sends I-DATA chunks, despite those chunks being visible in packet capture. The test now verifies negotiation and the multistream/ordered/unordered behavior on Linux, and explicitly reports that I-DATA data transfer is not exercised there.
+- FreeBSD continues to run the full I-DATA data test: two 64 KiB messages, partial delivery, cross-stream interleaving at the native kernel receiver, exact reassembly, and echoed response validation.
+- Removed the brittle first-chunk-only tcpdump assertion. The FreeBSD behavioral checks establish I-DATA use through negotiated support plus interleaved fragment delivery; packet capture continues to verify UDP encapsulation in both directions.
+- This is an explicit platform limitation, not a claim that Linux I-DATA is unsupported by the kernel generally. Further work may isolate whether the issue is specific to Linux SCTP UDP encapsulation or this userland/kernel pairing.

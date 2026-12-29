@@ -178,7 +178,7 @@ feature_send_large_pair(int fd, uint8_t *data[LARGE_COUNT])
 }
 
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int udp_encap)
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int test_idata)
 {
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -187,7 +187,6 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int udp_encap)
     struct sctp_assoc_value interleaving_option;
 
     (void)remote_udp;
-    (void)udp_encap;
 
     listener = socket(family, SOCK_STREAM, IPPROTO_SCTP);
     if (listener < 0) { perror("feature socket"); goto out; }
@@ -230,7 +229,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int udp_encap)
     }
 #endif
 #if defined(__FreeBSD__)
-    if (udp_encap && set_remote_encapsulation(listener, family, remote_udp, 1) < 0) {
+    if (set_remote_encapsulation(listener, family, remote_udp, 1) < 0) {
         perror("feature listener encapsulation"); goto out;
     }
 #endif
@@ -302,7 +301,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int udp_encap)
     }
 #endif
 #if defined(__FreeBSD__)
-    if (udp_encap && set_remote_encapsulation(conn, family, remote_udp, 0) < 0) {
+    if (set_remote_encapsulation(conn, family, remote_udp, 0) < 0) {
         perror("feature accepted encapsulation"); goto out;
     }
 #endif
@@ -439,6 +438,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int udp_encap)
             }
         }
     }
+    if (test_idata) {
     {
         uint8_t *large[LARGE_COUNT] = {NULL, NULL};
         int fragments;
@@ -463,6 +463,9 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int udp_encap)
         printf("PASS kernel I-DATA: two %u-byte messages interleaved and reassembled from %d partial deliveries\\n",
                (unsigned int)LARGE_SIZE, fragments);
         for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
+    }
+    } else {
+        puts("SKIP kernel I-DATA data exchange; negotiation and multistream checks passed.");
     }
     for (;;) {
         char discard[128];

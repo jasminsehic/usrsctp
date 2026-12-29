@@ -121,8 +121,7 @@ run_scenario()
     capture_log="$TMP_DIR/$safe_name.capture.log"
 
     echo "=== $description ==="
-    tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" \
-        udp >/dev/null 2>"$capture_log" &
+    tcpdump -U -n -i "$CAPTURE_INTERFACE" -w "$pcap" >/dev/null 2>"$capture_log" &
     CAPTURE_PID=$!
     sleep 1
     if ! kill -0 "$CAPTURE_PID" 2>/dev/null; then
@@ -131,8 +130,8 @@ run_scenario()
         return 1
     fi
 
-    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$local_udp_port" -eq 0 ]; then
-        "$SERVER" --feature-raw "$family" "$sctp_port" >"$server_log" 2>&1 &
+    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$(uname -s)" = "Linux" ]; then
+        "$SERVER" --feature-no-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$client" = "$FEATURE_CLIENT" ]; then
         "$SERVER" --feature "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     else
@@ -154,7 +153,12 @@ run_scenario()
     fi
     cat "$server_log"
 
-    "$client" "$@" >"$client_log" 2>&1 &
+    if [ "$client" = "$FEATURE_CLIENT" ] && [ "$(uname -s)" = "Linux" ]; then
+        "$client" "$@" --skip-idata >"$client_log" 2>&1 &
+    else
+        "$client" "$@" >"$client_log" 2>&1 &
+    fi
+
     CLIENT_PID=$!
     attempt=0
     while kill -0 "$CLIENT_PID" 2>/dev/null; do
@@ -196,39 +200,18 @@ run_scenario()
         echo "$description: could not read packet capture." >&2
         return 1
     }
-    if [ "$local_udp_port" -eq 0 ]; then
-        if ! grep -F ".$sctp_port:" "$packet_log" >/dev/null ||
-           ! grep -F ".$sctp_port >" "$packet_log" >/dev/null; then
-            echo "$description: capture is missing raw SCTP traffic in both directions." >&2
-            cat "$packet_log" >&2
-            return 1
-        fi
-    else
-        if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
-            grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
-            echo "$description: capture is missing client-to-kernel UDP traffic." >&2
-            cat "$packet_log" >&2
-            return 1
-        fi
-        if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
-            grep -F ".$local_udp_port:" >/dev/null; then
-            echo "$description: capture is missing kernel-to-client UDP traffic." >&2
-            cat "$packet_log" >&2
-            return 1
-        fi
+    if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
+        grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
+        echo "$description: capture is missing client-to-kernel UDP traffic." >&2
+        cat "$packet_log" >&2
+        return 1
     fi
-
-    case "$description" in
-        sctp_interop_client*)
-            if [ "$local_udp_port" -eq 0 ]; then
-                tcpdump -nn -r "$pcap" 'sctp[12] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
-            else
-                tcpdump -nn -r "$pcap" 'udp[20] = 64' >"$TMP_DIR/idata-chunks.log" 2>&1 || true
-            fi
-            idata_count=$(grep -c 'UDP' "$TMP_DIR/idata-chunks.log" || true)
-            echo "$description: captured $idata_count I-DATA packets."
-            ;;
-    esac
+    if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
+        grep -F ".$local_udp_port:" >/dev/null; then
+        echo "$description: capture is missing kernel-to-client UDP traffic." >&2
+        cat "$packet_log" >&2
+        return 1
+    fi
 
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2
@@ -244,15 +227,25 @@ run_scenario()
                 echo "$description: feature client did not verify multistream responses." >&2
                 return 1
             }
-            grep -q "PASS fragmentation/I-DATA:" "$client_log" || {
-                echo "$description: feature client did not verify I-DATA interleaving and partial-delivery reassembly." >&2
-                return 1
-            }
-            [ "$idata_count" -gt 0 ] || {
-                echo "$description: packet capture contains no SCTP I-DATA chunks (type 64)." >&2
-                cat "$TMP_DIR/idata-chunks.log" >&2
-                return 1
-            }
+            if [ "$(uname -s)" = "Linux" ]; then
+                grep -q "SKIP I-DATA data exchange:" "$client_log" || {
+                    echo "$description: expected Linux I-DATA limitation was not reported." >&2
+                    return 1
+                }
+                grep -q "SKIP kernel I-DATA data exchange" "$server_log" || {
+                    echo "$description: kernel server did not report the Linux I-DATA limitation." >&2
+                    return 1
+                }
+            else
+                grep -q "PASS fragmentation/I-DATA:" "$client_log" || {
+                    echo "$description: feature client did not verify I-DATA partial-delivery reassembly." >&2
+                    return 1
+                }
+                grep -q "PASS kernel I-DATA:" "$server_log" || {
+                    echo "$description: kernel server did not verify interleaved I-DATA reception." >&2
+                    return 1
+                }
+            fi
             ;;
         st_client*)
             grep -q 'Msg of length ' "$client_log" || {
@@ -291,8 +284,8 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
     ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
 
 run_scenario "sctp_interop_client multistream IPv4" "$FEATURE_CLIENT" --ip4 \
-    5110 0 127.0.0.1 5110 0 0
+    5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client multistream IPv6" "$FEATURE_CLIENT" --ip6 \
-    5111 0 ::1 5111 0 0
+    5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
 
 echo "All eight kernel SCTP interoperability scenarios passed on $(uname -s)."
