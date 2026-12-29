@@ -138,6 +138,13 @@ def run_scenario(server_binary, client_binary, description, family,
         if result.returncode != 0:
             raise RuntimeError("{} exited with status {}".format(
                 description, result.returncode))
+        if description.startswith("st_client"):
+            if "Msg of length " not in result.stdout:
+                raise RuntimeError("{} did not report receiving SCTP data".format(
+                    description))
+        elif "native kernel SCTP" not in result.stdout:
+            raise RuntimeError("{} did not receive the kernel response body".format(
+                description))
 
         try:
             server_status = server.wait(timeout=12)
