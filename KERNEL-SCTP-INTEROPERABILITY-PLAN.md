@@ -562,3 +562,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected a payload-oracle mismatch: the client constructs the stream-4 request with flags=0, while the native server had incorrectly expected flags=1.
 - Added explicit server receive-readiness logging and a client `SCTP_STATUS` check that requires five inbound and outbound streams before sending. The client also logs when the stream-4 message is accepted by usrsctp.
 - The FreeBSD delivery failure remains unresolved and requires another run; Linux's stream-addition success is verified.
+
+
+### Commit 61 - correct the native stream-4 message field offsets
+
+- The latest Linux run confirms stream addition and the stream-4 send reach the native server. The server rejected the message because its validator confused the message type byte with the flags field.
+- The wire format places the message type at byte 5, stream ID at bytes 6-7, sequence at bytes 8-9, and flags at bytes 10-11. The server now validates all four at their actual offsets, including the expected sequence 15 and zero flags.
+- Added the matching server-side sequence constant. A new run is required; the earlier Linux result is not a pass for the full stream-addition exchange because the native server rejected the payload.
