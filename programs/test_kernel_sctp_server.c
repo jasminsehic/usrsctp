@@ -127,10 +127,12 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         perror("listener receive timeout");
         goto out;
     }
+#if defined(__FreeBSD__)
     if (set_remote_encapsulation(listener, family, remote_udp_port, 1) < 0) {
         perror("listener SCTP_REMOTE_UDP_ENCAPS_PORT");
         goto out;
     }
+#endif
 
     if (family == AF_INET) {
         struct sockaddr_in local;
@@ -187,10 +189,12 @@ serve(int family, uint16_t sctp_port, uint16_t remote_udp_port)
         perror("accepted socket receive timeout");
         goto out;
     }
+#if defined(__FreeBSD__)
     if (set_remote_encapsulation(connection, family, remote_udp_port, 0) < 0) {
         perror("accepted socket SCTP_REMOTE_UDP_ENCAPS_PORT");
         goto out;
     }
+#endif
 
     memset(request, 0, sizeof(request));
     while (request_length < sizeof(request) - 1) {
