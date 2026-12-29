@@ -431,7 +431,7 @@ set_feature_receive_timeout(int fd)
 static int
 feature_receive_pr_sctp(int fd)
 {
-    uint8_t data[FEATURE_SIZE];
+    uint8_t data[512];
     char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
     struct iovec iov;
     struct msghdr msg;
@@ -614,7 +614,17 @@ feature_reset_streams(int fd)
     length = recvmsg(fd, &msg, 0);
     if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) ||
         (msg.msg_flags & MSG_NOTIFICATION)) {
-        fprintf(stderr, "kernel did not receive complete post-reset stream message\n");
+        if ((msg.msg_flags & MSG_NOTIFICATION) &&
+            length >= (ssize_t)sizeof(struct sctp_tlv)) {
+            const union sctp_notification *notification =
+                (const union sctp_notification *)data;
+            fprintf(stderr, "kernel post-reset receive got notification type=%u length=%ld flags=0x%x\n",
+                    (unsigned int)notification->sn_header.sn_type,
+                    (long)length, msg.msg_flags);
+        } else {
+            fprintf(stderr, "kernel post-reset receive incomplete: length=%ld expected=%u flags=0x%x\n",
+                    (long)length, (unsigned int)FEATURE_SIZE, msg.msg_flags);
+        }
         return -1;
     }
     for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {

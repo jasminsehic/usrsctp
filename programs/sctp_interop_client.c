@@ -442,6 +442,8 @@ test_stream_reset(struct socket *s)
         perror("usrsctp_sendv post-reset stream message");
         return -1;
     }
+    fprintf(stderr, "queued post-reset message on stream=%u; awaiting kernel echo\n",
+            (unsigned int)ADDED_STREAM);
     length = read_data_message(s, message, sizeof(message), &ri,
                                &association_up, &interleaving_supported);
     if (length != SIZE) return -1;

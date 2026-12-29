@@ -946,3 +946,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - The first build of the control-channel change caught literal newline escape sequences in the expanded `read_large_pair` declaration and call, and the run-scope control socket variables had not been inserted.
 - Corrected both declarations and added the client control descriptor/address variables and cleanup. The previous build did not reach runtime; the next run must compile and exercise both families.
+
+
+### Commit 110 - expose FreeBSD post-reset receive diagnostics
+
+- Run [52595579872](https://github.com/jasminsehic/usrsctp/actions/runs/52595579872) verified FreeBSD IPv4 and IPv6 I-DATA data transfer with the dedicated UDP sequencing channel. Both 64 KiB messages were interleaved and reassembled; the kernel received the test-control acknowledgement and sent the second echo.
+- The same run reached RFC 6525 reset testing on FreeBSD. Both endpoints observed the expected reset notifications, but the native server rejected the next receive as an incomplete post-reset message. The previous diagnostic did not distinguish a notification from a data message lacking EOR or having an unexpected length.
+- Expanded the native receive buffer and added explicit notification type/length/flags diagnostics. The client now logs when the post-reset message has been queued. This is diagnostic instrumentation; no FreeBSD stream-reset pass is claimed yet.
