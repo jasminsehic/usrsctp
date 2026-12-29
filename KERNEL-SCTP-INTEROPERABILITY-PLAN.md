@@ -553,3 +553,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The native server now accumulates Linux event deltas and validates FreeBSD cumulative totals. It waits until the effective inbound and outbound counts both reach five before accepting stream-4 data.
 - The usrsctp client continues to validate cumulative totals, matching the userland stack's notification semantics.
 - The previous Linux run failed because the native server treated Linux's delta as a total. A fresh run is required to verify the platform-specific handling and the end-to-end echo.
+
+
+### Commit 60 - tighten the stream-4 payload oracle and add diagnostics
+
+- The latest run proves the Linux server correctly handles stream-change deltas and completes the new-stream exchange. Linux passes both IPv4 and IPv6 feature scenarios.
+- FreeBSD completes both stream-change notifications but the native server's receive wait expires before it sees the client message. The failure occurs after successful stream negotiation.
+- Corrected a payload-oracle mismatch: the client constructs the stream-4 request with flags=0, while the native server had incorrectly expected flags=1.
+- Added explicit server receive-readiness logging and a client `SCTP_STATUS` check that requires five inbound and outbound streams before sending. The client also logs when the stream-4 message is accepted by usrsctp.
+- The FreeBSD delivery failure remains unresolved and requires another run; Linux's stream-addition success is verified.
