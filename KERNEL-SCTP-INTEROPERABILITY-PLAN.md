@@ -222,3 +222,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Inspection of `usrsctp_recvv()` showed that it dereferences the `infolen`, `infotype`, and `msg_flags` pointers. The final shutdown read had passed NULL for all three, causing the crash.
 - Replaced the final read with a bounded, fully populated `usrsctp_recvv()` loop that accepts orderly EOF and handles a shutdown notification explicitly.
 - The next run will verify the full scenario exit path on both kernels; this run already demonstrated that the server-side multistream, ordering, PPID, context, and boundary checks pass on Linux.
+
+
+### Commit 18 - recognize graceful association shutdown completion
+
+- The null-pointer crash is fixed. The next Linux run completed the data exchange and server-side validation, then the client rejected the expected association-change notification emitted when shutdown completed.
+- Because the client subscribes to `SCTP_ASSOC_CHANGE`, it receives `SCTP_SHUTDOWN_COMP` as an association-change notification. The shutdown drain now accepts this event (and a shutdown event if present), requires shutdown completion, and rejects unrelated notifications or application data.
+- Corrected the association diagnostic newline while updating the shutdown handling.
+- This makes graceful shutdown an explicitly validated part of the feature scenario rather than simply closing the client after sending.

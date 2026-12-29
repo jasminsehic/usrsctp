@@ -248,6 +248,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     }
     {
         uint8_t discard[128];
+        int shutdown_complete = 0;
+
         for (;;) {
             struct sctp_rcvinfo ri;
             socklen_t info_length = sizeof(ri);
@@ -267,14 +269,28 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             if (message_flags & MSG_NOTIFICATION) {
                 union sctp_notification *notification =
                     (union sctp_notification *)discard;
-                if ((size_t)n < sizeof(struct sctp_tlv) ||
-                    notification->sn_header.sn_type != SCTP_SHUTDOWN_EVENT) {
-                    fprintf(stderr, "unexpected notification during shutdown\\n");
+                if ((size_t)n < sizeof(struct sctp_tlv)) {
+                    fprintf(stderr, "truncated notification during shutdown\\n");
                     goto out;
                 }
-                continue;
+                if (notification->sn_header.sn_type == SCTP_SHUTDOWN_EVENT) {
+                    continue;
+                }
+                if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+                    (size_t)n >= sizeof(struct sctp_assoc_change) &&
+                    notification->sn_assoc_change.sac_state == SCTP_SHUTDOWN_COMP) {
+                    shutdown_complete = 1;
+                    continue;
+                }
+                fprintf(stderr, "unexpected notification during shutdown: type=%u\\n",
+                        (unsigned int)notification->sn_header.sn_type);
+                goto out;
             }
             fprintf(stderr, "unexpected application data during shutdown\\n");
+            goto out;
+        }
+        if (!shutdown_complete) {
+            fprintf(stderr, "missing SCTP shutdown-complete notification\\n");
             goto out;
         }
     }
