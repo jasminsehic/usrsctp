@@ -1026,3 +1026,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected the separate-direction reset implementation so the kernel's outgoing reset/probe consistently uses stream 2 and the usrsctp client's outgoing reset/message consistently uses stream 3.
 - The client reset request now targets stream 3. The native server waits for the incoming reset and validates/echoes on stream 3; it continues to validate the kernel probe on stream 2.
 - This fixes the stream-constant substitutions before the next CI build. No runtime result is claimed for the split-stream test yet.
+
+
+### Commit 121 - establish the outgoing sequence baseline on the second reset stream
+
+- The split-stream run still showed FreeBSD IPv6 failing the client-originated reset/data path. Linux passed. The kernel's response SSN on stream 3 was not necessarily zero because that direction may already have used the stream before the reset test.
+- Added a kernel-to-usrsctp probe on stream 3 before the client resets its outgoing stream 3. The client records the kernel's current SSN on that stream and expects the subsequent kernel echo to use the next SSN. The kernel-originated reset remains isolated on stream 2 and must restart at SSN 0.
+- This distinguishes the reset SSN requirement for the client-to-kernel direction (client's first message after reset must be SSN 0) from the kernel's independent outgoing sequence, which is not reset in this test.
+- CI verification is pending.
