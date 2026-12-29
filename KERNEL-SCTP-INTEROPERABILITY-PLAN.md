@@ -577,3 +577,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The FreeBSD run reaches both stream-change notifications and confirms five streams in both directions, but the client-to-server stream-4 message is not observed by the native server before its receive timeout.
 - Added bounded packet-capture diagnostics to the existing runner when either endpoint fails. The next FreeBSD run will include the UDP/SCTP packet bytes needed to determine whether usrsctp emitted the stream-4 DATA/I-DATA packet and how the peer responded.
 - The runner still verifies UDP traffic in both directions on successful scenarios; this change only adds diagnostics to failure paths.
+
+
+### Commit 63 - remove a receive-context race in the native server
+
+- Packet-level diagnostics from the latest FreeBSD run exposed an intermittent native-server receive with valid SCTP payload and PPID but `rcv_context=0`, before the expected `SERVER_CONTEXT` had been applied.
+- The server configured `SCTP_RECVRCVINFO` and `SCTP_CONTEXT` only after `accept()`. The client is allowed to send immediately after `connect()`, so data can arrive before those accepted-socket options are applied.
+- Moved both settings to the listening socket using `SCTP_FUTURE_ASSOC`, before `listen()` and `accept()`. Removed the racy post-accept configuration.
+- This explains the intermittent metadata mismatch and early association teardown that also caused later client sends to fail with `ENOENT`. The fix requires fresh Linux and FreeBSD verification.
