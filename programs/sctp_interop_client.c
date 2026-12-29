@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <sys/time.h>
 #include <usrsctp.h>
 #include "programs_helper.h"
 
@@ -25,6 +27,189 @@
 #define LARGE_SEQUENCE_0 12
 #define LARGE_SEQUENCE_1 13
 #define PARTIAL_DELIVERY_POINT 4096
+
+
+struct raw_transport {
+    int fd;
+    struct sockaddr_storage peer;
+    socklen_t peer_length;
+    uint16_t peer_sctp_port;
+    volatile int running;
+    pthread_t thread;
+    int thread_started;
+    int registered;
+};
+
+static struct raw_transport raw;
+
+static int
+raw_conn_output(void *address, void *buffer, size_t length,
+                uint8_t tos, uint8_t set_df)
+{
+    ssize_t sent;
+
+    (void)tos;
+    (void)set_df;
+    if (address != (void *)&raw.fd) {
+        return (EINVAL);
+    }
+    sent = sendto(raw.fd, buffer, length, 0,
+                  (struct sockaddr *)&raw.peer, raw.peer_length);
+    if (sent < 0) {
+        return (errno);
+    }
+    if ((size_t)sent != length) {
+        return (EIO);
+    }
+    return (0);
+}
+
+static size_t
+raw_sctp_offset(const uint8_t *packet, size_t length)
+{
+    if (length < 12) {
+        return (SIZE_MAX);
+    }
+    if ((packet[0] >> 4) == 4) {
+        size_t offset = (size_t)(packet[0] & 0x0f) * 4;
+        if (offset < 20 || offset + 12 > length ||
+            packet[9] != IPPROTO_SCTP) {
+            return (SIZE_MAX);
+        }
+        return (offset);
+    }
+    if ((packet[0] >> 4) == 6) {
+        size_t offset = 40;
+        uint8_t next;
+        if (length < 52) return (SIZE_MAX);
+        next = packet[6];
+        while (next != IPPROTO_SCTP) {
+            size_t extension_length;
+            if (offset + 2 > length) return (SIZE_MAX);
+            if (next == 0 || next == 43 || next == 60) {
+                extension_length = ((size_t)packet[offset + 1] + 1) * 8;
+            } else if (next == 44) {
+                extension_length = 8;
+            } else if (next == 51) {
+                extension_length = ((size_t)packet[offset + 1] + 2) * 4;
+            } else {
+                return (SIZE_MAX);
+            }
+            next = packet[offset];
+            offset += extension_length;
+            if (offset + 12 > length) return (SIZE_MAX);
+        }
+        return (offset);
+    }
+    return (0);
+}
+
+static void *
+raw_input_thread(void *argument)
+{
+    struct raw_transport *transport = (struct raw_transport *)argument;
+    uint8_t packet[65536];
+
+    while (transport->running) {
+        struct sockaddr_storage source;
+        socklen_t source_length = sizeof(source);
+        ssize_t received;
+        size_t offset;
+        uint16_t source_port;
+
+        memset(&source, 0, sizeof(source));
+        received = recvfrom(transport->fd, packet, sizeof(packet), 0,
+                           (struct sockaddr *)&source, &source_length);
+        if (received < 0) {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+                continue;
+            }
+            if (transport->running) perror("raw SCTP recvfrom");
+            break;
+        }
+        offset = raw_sctp_offset(packet, (size_t)received);
+        if (offset == SIZE_MAX || (size_t)received < offset + 12) {
+            continue;
+        }
+        memcpy(&source_port, packet + offset, sizeof(source_port));
+        if (ntohs(source_port) == transport->peer_sctp_port) {
+            usrsctp_conninput((void *)&transport->fd, packet + offset,
+                              (size_t)received - offset, 0);
+        }
+    }
+    return (NULL);
+}
+
+static int
+raw_transport_start(int family, const struct sockaddr_storage *peer,
+                    socklen_t peer_length, uint16_t peer_port)
+{
+    struct timeval timeout;
+    int rc;
+
+    memset(&raw, 0, sizeof(raw));
+    raw.fd = socket(family, SOCK_RAW, IPPROTO_SCTP);
+    if (raw.fd < 0) {
+        perror("raw SCTP socket");
+        return (-1);
+    }
+    memcpy(&raw.peer, peer, peer_length);
+    raw.peer_length = peer_length;
+    raw.peer_sctp_port = peer_port;
+    if (family == AF_INET) {
+        ((struct sockaddr_in *)&raw.peer)->sin_port = 0;
+    } else {
+        ((struct sockaddr_in6 *)&raw.peer)->sin6_port = 0;
+    }
+    timeout.tv_sec = 0;
+    timeout.tv_usec = 100000;
+    if (setsockopt(raw.fd, SOL_SOCKET, SO_RCVTIMEO,
+                   &timeout, sizeof(timeout)) < 0) {
+        perror("raw SCTP SO_RCVTIMEO");
+        close(raw.fd);
+        raw.fd = -1;
+        return (-1);
+    }
+    return (0);
+}
+
+static int
+raw_transport_run(void)
+{
+    int rc;
+
+    usrsctp_register_address((void *)&raw.fd);
+    raw.registered = 1;
+    raw.running = 1;
+    rc = pthread_create(&raw.thread, NULL, raw_input_thread, &raw);
+    if (rc != 0) {
+        fprintf(stderr, "pthread_create raw SCTP input: %s\n", strerror(rc));
+        raw.running = 0;
+        usrsctp_deregister_address((void *)&raw.fd);
+        raw.registered = 0;
+        return (-1);
+    }
+    raw.thread_started = 1;
+    return (0);
+}
+
+static void
+raw_transport_stop(void)
+{
+    if (raw.thread_started) {
+        raw.running = 0;
+        (void)pthread_join(raw.thread, NULL);
+        raw.thread_started = 0;
+    }
+    if (raw.registered) {
+        usrsctp_deregister_address((void *)&raw.fd);
+        raw.registered = 0;
+    }
+    if (raw.fd >= 0) {
+        close(raw.fd);
+        raw.fd = -1;
+    }
+}
 
 static void
 make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
@@ -294,6 +479,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     uint8_t *large_out[LARGE_COUNT] = {NULL, NULL};
     uint8_t *large_in[LARGE_COUNT] = {NULL, NULL};
     int rc = 1;
+    int stack_initialized = 0;
+    int raw_mode = local_udp == 0;
 
     memset(&peer, 0, sizeof(peer));
     if (strchr(ip, ':')) {
@@ -309,10 +496,18 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         if (inet_pton(AF_INET, ip, &a->sin_addr) != 1) return 2;
         peerlen = sizeof(*a);
     }
-    usrsctp_init(local_udp, NULL, debug_printf_stack);
+    if (raw_mode) {
+        if (raw_transport_start(peer.ss_family, &peer, peerlen, port) < 0) {
+            goto out;
+        }
+        usrsctp_init(0, raw_conn_output, debug_printf_stack);
+    } else {
+        usrsctp_init(local_udp, NULL, debug_printf_stack);
+    }
+    stack_initialized = 1;
     usrsctp_sysctl_set_sctp_blackhole(2);
     usrsctp_sysctl_set_sctp_no_csum_on_loopback(0);
-    s = usrsctp_socket(peer.ss_family, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
+    s = usrsctp_socket(raw_mode ? AF_CONN : peer.ss_family, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
     if (s == NULL) {
         perror("usrsctp_socket");
         goto out;
@@ -390,36 +585,34 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             goto out;
         }
     }
-    if (local_udp == 0) {
-        if (peer.ss_family == AF_INET) {
-            struct sockaddr_in local;
-            memset(&local, 0, sizeof(local));
-#ifdef HAVE_SIN_LEN
-            local.sin_len = sizeof(local);
+    if (raw_mode) {
+        struct sockaddr_conn local_conn;
+        struct sockaddr_conn remote_conn;
+
+        memset(&local_conn, 0, sizeof(local_conn));
+#ifdef HAVE_SCONN_LEN
+        local_conn.sconn_len = sizeof(local_conn);
 #endif
-            local.sin_family = AF_INET;
-            local.sin_port = 0;
-            local.sin_addr.s_addr = htonl(INADDR_ANY);
-            if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
-                perror("usrsctp_bind raw IPv4");
-                goto out;
-            }
-        } else {
-            struct sockaddr_in6 local;
-            memset(&local, 0, sizeof(local));
-#ifdef HAVE_SIN6_LEN
-            local.sin6_len = sizeof(local);
-#endif
-            local.sin6_family = AF_INET6;
-            local.sin6_port = 0;
-            local.sin6_addr = in6addr_any;
-            if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
-                perror("usrsctp_bind raw IPv6");
-                goto out;
-            }
+        local_conn.sconn_family = AF_CONN;
+        local_conn.sconn_port = 0;
+        local_conn.sconn_addr = (void *)&raw.fd;
+        if (usrsctp_bind(s, (struct sockaddr *)&local_conn, sizeof(local_conn)) < 0) {
+            perror("usrsctp_bind AF_CONN raw transport");
+            goto out;
         }
-    }
-    if (usrsctp_connect(s, (struct sockaddr *)&peer, peerlen) < 0) {
+        memset(&remote_conn, 0, sizeof(remote_conn));
+#ifdef HAVE_SCONN_LEN
+        remote_conn.sconn_len = sizeof(remote_conn);
+#endif
+        remote_conn.sconn_family = AF_CONN;
+        remote_conn.sconn_port = htons(port);
+        remote_conn.sconn_addr = (void *)&raw.fd;
+        if (usrsctp_connect(s, (struct sockaddr *)&remote_conn, sizeof(remote_conn)) < 0) {
+            perror("usrsctp_connect AF_CONN raw transport");
+            goto out;
+        }
+        if (raw_transport_run() < 0) goto out;
+    } else if (usrsctp_connect(s, (struct sockaddr *)&peer, peerlen) < 0) {
         perror("usrsctp_connect");
         goto out;
     }
@@ -577,8 +770,13 @@ out:
     if (s != NULL) {
         usrsctp_close(s);
     }
-    while (usrsctp_finish() != 0) {
-        sleep(1);
+    if (raw_mode) {
+        raw_transport_stop();
+    }
+    if (stack_initialized) {
+        while (usrsctp_finish() != 0) {
+            sleep(1);
+        }
     }
     return rc;
 }

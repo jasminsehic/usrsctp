@@ -360,3 +360,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Inspection of the existing usrsctp clients and manual shows that direct/raw SCTP mode needs an explicitly bound local SCTP address; UDP mode had been relying on implicit binding.
 - Added an IPv4/IPv6 wildcard `usrsctp_bind()` with an ephemeral SCTP port when the feature client is run with UDP ports `0 0`. UDP-encapsulated baseline clients are unchanged.
 - A fresh Linux and FreeBSD run will verify raw SCTP transport and I-DATA behavior.
+
+
+### Commit 35 - provide a raw SCTP transport adapter for usrsctp
+
+- The previous raw-mode attempt used `usrsctp_init(0, NULL, ...)` with an IP-domain socket. This disables UDP encapsulation but does not provide the userland stack with a raw-packet output/input transport; consequently no INIT packet was emitted.
+- Reused the repository's established AF_CONN transport pattern (as used by `programs/ekr_loop.c`) for the raw scenario. The new client adapter opens an IPv4/IPv6 raw SCTP socket, registers an AF_CONN address, sends usrsctp packets through a `conn_output` callback, and feeds inbound SCTP packets back through `usrsctp_conninput`.
+- The input thread filters the client's own loopback transmissions by SCTP source port and forwards only packets from the native kernel peer. The raw path is stopped and deregistered before `usrsctp_finish()`.
+- This remains a direct raw SCTP transport, not UDP encapsulation. A new CI run is required to verify Linux and FreeBSD raw socket behavior.
