@@ -162,3 +162,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Updated the existing integration workflow's Linux and FreeBSD CMake build commands to include `sctp_interop_client`.
 - No workflow was added; the existing two-job workflow remains the only workflow used for this test.
 - The preceding CI failure was caused by the omitted build target: CMake completed successfully, but the runner could not find the unbuilt executable. A new CI run is required to validate compilation and runtime behavior.
+
+
+### Commit 10 - correct both platform build commands
+
+- Corrected the Linux target list to include `sctp_interop_client` exactly once and added the same target to the FreeBSD build command.
+- This follow-up corrects an editing mistake in the previous workflow commit, which had duplicated the Linux target and omitted FreeBSD.
+- Both jobs now explicitly build the executable used by the runner. Runtime and cross-platform compilation remain unverified pending CI.
