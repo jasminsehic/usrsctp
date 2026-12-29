@@ -176,3 +176,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Inspected both failing jobs in run `52529582248`. Linux GCC and FreeBSD Clang both stopped compiling `sctp_interop_client.c` at the same call: POSIX `shutdown()` was passed a usrsctp `struct socket *`.
 - Replaced it with the library API `usrsctp_shutdown()`, whose declaration is present in `usrsctp.h`.
 - Neither job reached the runtime tests. This commit addresses the exact shared compiler failure; further compile/runtime issues may still be exposed by the next run.
+
+
+### Commit 12 - make the Linux feature-server build warning-clean
+
+- The corrected client now compiles and links on Linux. The runner then failed while compiling the native server because its feature handler's `remote_udp` parameter is only consumed by the FreeBSD-specific encapsulation setup.
+- Explicitly mark the parameter as intentionally unused on Linux while retaining its use on FreeBSD.
+- The FreeBSD job from the same run is still being inspected separately; the next CI run will validate this warning fix on both compilers.

@@ -8,6 +8,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp)
     int listener = -1, conn = -1, result = 1, reuse = 1;
     unsigned int i;
 
+    (void)remote_udp;
+
     listener = socket(family, SOCK_STREAM, IPPROTO_SCTP);
     if (listener < 0) { perror("feature socket"); goto out; }
     if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
