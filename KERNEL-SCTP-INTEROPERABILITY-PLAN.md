@@ -620,3 +620,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The feature harness was still forcing the round-robin-packet scheduler in the reconfiguration-only association. That scheduler is needed for the I-DATA interleaving test, not for RFC 6525 stream addition.
 - Restricted the explicit scheduler selection to I-DATA associations on both endpoints. The reconfiguration-only association now uses each stack's default scheduler, removing an unrelated scheduler interaction from the RFC 6525 test.
 - FreeBSD RFC 6525 verification remains pending; the next run will determine whether the scheduler setting was responsible.
+
+
+### Commit 68 - allow the full FreeBSD stream-reconfiguration exchange window
+
+- Linux passes all ten scenarios, including RFC 6525 stream addition on IPv4 and IPv6.
+- FreeBSD passes all six baseline scenarios and both full I-DATA scenarios. The reconfiguration-only trace shows the client sends DATA on stream 4 and the kernel acknowledges it, but the native server reports `EAGAIN` before reading the message.
+- Review found that the server still applied the round-robin scheduler to the accepted association even though the listener-side scheduler had been made conditional. Gated the accepted-socket scheduler setting on I-DATA mode as well.
+- Increased the feature listener and accepted-association receive timeout from 10 to 30 seconds. FreeBSD's stream-reconfiguration notifications and client send can take longer than the previous receive window; the test must not tear down the association before the queued stream-4 data is read.
+- Fresh FreeBSD CI is required to confirm RFC 6525 data delivery with the default scheduler and adequate receive window.

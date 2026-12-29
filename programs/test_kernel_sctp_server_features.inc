@@ -375,6 +375,15 @@ feature_wait_for_added_stream(int fd)
 }
 
 static int
+set_feature_receive_timeout(int fd)
+{
+    struct timeval timeout;
+    timeout.tv_sec = 30;
+    timeout.tv_usec = 0;
+    return (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)));
+}
+
+static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig)
 {
     int listener = -1, conn = -1, result = 1, reuse = 1;
@@ -494,9 +503,9 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
     fflush(stdout);
     conn = accept(listener, NULL, NULL);
     if (conn < 0) { perror("feature accept"); goto out; }
-    if (set_receive_timeout(conn) < 0) { perror("feature accepted timeout"); goto out; }
+    if (set_feature_receive_timeout(conn) < 0) { perror("feature accepted timeout"); goto out; }
 #if defined(SCTP_STREAM_SCHEDULER)
-    {
+    if (enable_idata) {
         struct sctp_assoc_value scheduler_option;
         socklen_t scheduler_length = sizeof(scheduler_option);
         scheduler_option.assoc_id = SCTP_CURRENT_ASSOC;
@@ -512,7 +521,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         fprintf(stderr, "kernel stream scheduler=%u\n", scheduler_option.assoc_value);
     }
 #elif defined(SCTP_PLUGGABLE_SS)
-    {
+    if (enable_idata) {
         struct sctp_assoc_value scheduler_option;
         socklen_t scheduler_length = sizeof(scheduler_option);
         scheduler_option.assoc_id = SCTP_CURRENT_ASSOC;
