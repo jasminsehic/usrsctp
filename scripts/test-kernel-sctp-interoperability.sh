@@ -225,6 +225,10 @@ run_scenario()
         return 1
     fi
 
+    if [ "$server_status" -ne 0 ] || [ "$client_status" -ne 0 ]; then
+        echo "$description: packet capture around failed exchange:" >&2
+        tcpdump -nn -vv -X -r "$pcap" 2>/dev/null | tail -n 100 >&2 || true
+    fi
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2
         return 1
