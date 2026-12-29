@@ -523,3 +523,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Configured the native SCTP listener with four initial outbound streams and a maximum of 16 inbound streams.
 - Together with the client-side limit of 16, this keeps the negotiated initial association at four streams in each direction while leaving capacity for the RFC 6525 request to add one in each direction.
 - The next CI run will determine whether both stacks accept the add-stream request and deliver the stream-change notifications and stream-4 payload.
+
+
+### Commit 56 - wait for both client-side stream-change notifications
+
+- The next CI run confirmed the ADD_STREAMS operation succeeds, but RFC 6525 reports the incoming- and outgoing-stream additions as separate stream-change notifications.
+- The client previously stopped after the first notification and incorrectly required both counts to have changed in that single event. It now accumulates the two monotonic counts and waits until both reach five.
+- This is a protocol sequencing correction, not a kernel capability limitation.
