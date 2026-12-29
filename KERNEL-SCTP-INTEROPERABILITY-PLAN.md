@@ -569,3 +569,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The latest Linux run confirms stream addition and the stream-4 send reach the native server. The server rejected the message because its validator confused the message type byte with the flags field.
 - The wire format places the message type at byte 5, stream ID at bytes 6-7, sequence at bytes 8-9, and flags at bytes 10-11. The server now validates all four at their actual offsets, including the expected sequence 15 and zero flags.
 - Added the matching server-side sequence constant. A new run is required; the earlier Linux result is not a pass for the full stream-addition exchange because the native server rejected the payload.
+
+
+### Commit 62 - preserve packet-level evidence for failed scenarios
+
+- The latest Linux run passes stream addition end-to-end, including the newly added stream-4 request and echo.
+- The FreeBSD run reaches both stream-change notifications and confirms five streams in both directions, but the client-to-server stream-4 message is not observed by the native server before its receive timeout.
+- Added bounded packet-capture diagnostics to the existing runner when either endpoint fails. The next FreeBSD run will include the UDP/SCTP packet bytes needed to determine whether usrsctp emitted the stream-4 DATA/I-DATA packet and how the peer responded.
+- The runner still verifies UDP traffic in both directions on successful scenarios; this change only adds diagnostics to failure paths.
