@@ -155,3 +155,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The runner selects the feature mode on the same native server executable and retains the original six scenarios.
 - The workflow file was not changed; its existing Linux and FreeBSD jobs now build and execute the additional client automatically.
 - The complete eight-scenario matrix is awaiting CI. Phase 1 is implemented as an initial slice but is not complete: unique sequence accounting, cross-stream progress/reordering, and receive-side PPID/context checks remain.
+
+
+### Commit 9 - build the feature client in both CI jobs
+
+- Updated the existing integration workflow's Linux and FreeBSD CMake build commands to include `sctp_interop_client`.
+- No workflow was added; the existing two-job workflow remains the only workflow used for this test.
+- The preceding CI failure was caused by the omitted build target: CMake completed successfully, but the runner could not find the unbuilt executable. A new CI run is required to validate compilation and runtime behavior.
