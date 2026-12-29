@@ -493,8 +493,9 @@ verify_client_auth(struct socket *s)
         perror("usrsctp SCTP_PEER_AUTH_CHUNKS");
         return -1;
     }
-    if (chunks->gauth_number_of_chunks > 64) return -1;
-    for (i = 0; i < chunks->gauth_number_of_chunks; i++) {
+    if (length < offsetof(struct sctp_authchunks, gauth_chunks) ||
+        length > sizeof(storage)) return -1;
+    for (i = 0; i < (unsigned int)(length - offsetof(struct sctp_authchunks, gauth_chunks)); i++) {
         if (chunks->gauth_chunks[i] == AUTH_RECONFIG_CHUNK) {
             puts("PASS SCTP-AUTH: peer requires authenticated RE-CONFIG chunks");
             return 0;

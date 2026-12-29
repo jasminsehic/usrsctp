@@ -1164,3 +1164,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review found that the initial AUTH implementation had the new client flag missing from `main()`, the server auth mode was not included in `test_reconfig` setup, and the runner started/stopped the UDP proxy only for PR-SCTP. The AUTH mode would therefore have bypassed the observer and could not have verified bidirectional AUTH chunks.
 - Added the missing client flag declaration, enabled stream-reset event setup for the AUTH server mode, and made the runner start the proxy in transparent AUTH-observer mode, route both endpoints through it, stop it cleanly, and require AUTH observations in both directions. Packet-capture checks now treat AUTH like PR-SCTP for the proxy path.
 - No runtime result is claimed; the next CI run will validate the build, option compatibility and actual AUTH chunks.
+
+
+### Commit 138 - use the portable AUTH chunk-list length
+
+- Header review found that the usrsctp public `struct sctp_authchunks` intentionally omits the Linux/FreeBSD `gauth_number_of_chunks` field. The client-side AUTH verification therefore must derive the returned chunk count from the `getsockopt()` length rather than reading a field not present in the usrsctp API.
+- Updated the client to validate the returned buffer length and iterate the chunk bytes using `offsetof()`. The native server continues to use the count field exposed by both kernel headers. Also made the proxy summary report whether AUTH was observed in each direction.
+- Build/runtime verification remains pending.
