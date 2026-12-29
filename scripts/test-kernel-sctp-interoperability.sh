@@ -48,7 +48,8 @@ CLIENT_DIR="$BUILD_DIR/programs"
 ST_CLIENT="$CLIENT_DIR/st_client"
 HTTP_CLIENT="$CLIENT_DIR/http_client"
 HTTP_UPCALL="$CLIENT_DIR/http_client_upcall"
-for client in "$ST_CLIENT" "$HTTP_CLIENT" "$HTTP_UPCALL"; do
+FEATURE_CLIENT="$CLIENT_DIR/sctp_interop_client"
+for client in "$ST_CLIENT" "$HTTP_CLIENT" "$HTTP_UPCALL" "$FEATURE_CLIENT"; do
     [ -x "$client" ] || {
         echo "Expected built client is missing or not executable: $client" >&2
         exit 1
@@ -124,7 +125,11 @@ run_scenario()
         return 1
     fi
 
-    "$SERVER" "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    if [ "$client" = "$FEATURE_CLIENT" ]; then
+        "$SERVER" --feature "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    else
+        "$SERVER" "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    fi
     SERVER_PID=$!
     ready=0
     attempt=0
@@ -205,6 +210,12 @@ run_scenario()
         return 1
     }
     case "$description" in
+        sctp_interop_client*)
+            grep -q "PASS multistream:" "$client_log" || {
+                echo "$description: feature client did not verify multistream responses." >&2
+                return 1
+            }
+            ;;
         st_client*)
             grep -q 'Msg of length ' "$client_log" || {
                 echo "$description: client did not report receiving SCTP data." >&2
@@ -241,4 +252,9 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
     5105 "$HTTP_CLIENT_UDP_PORT" \
     ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
 
-echo "All six kernel SCTP interoperability scenarios passed on $(uname -s)."
+run_scenario "sctp_interop_client multistream IPv4" "$FEATURE_CLIENT" --ip4 \
+    5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client multistream IPv6" "$FEATURE_CLIENT" --ip6 \
+    5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
+
+echo "All eight kernel SCTP interoperability scenarios passed on $(uname -s)."
