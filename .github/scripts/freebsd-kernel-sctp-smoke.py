@@ -62,7 +62,7 @@ def check_sctp_headers():
         raise RuntimeError("No C compiler found for the FreeBSD SCTP API check.")
 
     macros = "\n".join(
-        "#ifndef {0}\n#error \\"Missing {0}\\"\n#endif".format(name)
+        "#ifndef {0}\n#error Missing_{0}\n#endif".format(name)
         for name in FEATURE_MACROS
     )
     source = "#include <netinet/sctp.h>\n" + macros + "\nint main(void) { return 0; }\n"
