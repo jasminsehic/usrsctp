@@ -53,22 +53,25 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 - [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The test-control UDP channel sequences the two kernel echoes only after the client has fully reassembled the first; both address families passed in runs 52595579872 and 52597775421. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
 - [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
 - [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
-- [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
 
 ### Phase 3: PR-SCTP and retransmission
 
-- [ ] Verify timed reliability (TTL) policy.
-- [ ] Verify retransmission-count (RTX) policy.
-- [ ] Verify abandoned-message behavior and relevant send-failure/notification reporting.
-- [ ] Verify Forward-TSN behavior from observed delivery outcomes.
-- [ ] Add deterministic packet drop/delay only where required to make the tests reproducible.
+- [x] Verify timed reliability (TTL) policy over IPv4 and IPv6 on Linux and FreeBSD.
+- [x] Verify retransmission-count (RTX) policy over IPv4 and IPv6 on Linux and FreeBSD.
+- [x] Verify abandoned-message behavior and `SCTP_SEND_FAILED_EVENT` reporting.
+- [x] Verify Forward-TSN/I-Forward-TSN forwarding and reliable successor delivery. The relay confirms the Forward-TSN was observed before resuming DATA forwarding.
+- [x] Add deterministic packet drop scoped by test PPID and direction; relay cleanup and end-of-test verification are required.
+
+The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA until it observes FORWARD-TSN. It does not yet implement an arbitrary delay rule or general loss/retransmission profile.
 
 ### Phase 4: stream reconfiguration
 
-- [ ] Reset outgoing and incoming streams using RFC 6525.
-- [ ] Verify reset completion and stream-reset notifications.
-- [x] Add outbound streams and verify negotiated stream counts and use of new streams on Linux and FreeBSD.
-- [ ] Verify SSN reset semantics independently from association shutdown.
+- [x] Reset kernel-originated outgoing streams and verify the usrsctp peer's incoming-reset notification.
+- [x] Reset usrsctp-originated outgoing streams and verify the kernel peer's incoming-reset notification.
+- [x] Verify reset completion and stream-reset notifications in both directions.
+- [x] Add outbound/inbound streams and verify negotiated stream counts and use of the new stream on Linux and FreeBSD.
+- [x] Verify SSN reset semantics: first post-reset DATA uses SSN 0, with the peer's independent outgoing SSN sequence checked separately.
+- [x] Wait for outstanding DATA to drain before issuing RFC 6525 reset requests; this avoids transient `EAGAIN` and preserves the RFC reset preconditions.
 
 ### Phase 5: authentication and address management
 
@@ -87,18 +90,27 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 ### Phase 7: deterministic network impairment
 
-- [ ] Implement a minimal UDP relay only if direct kernel controls cannot provide deterministic loss/delay.
-- [ ] Support controlled drop/delay rules scoped to a test case and direction.
-- [ ] Verify retransmission, PR-SCTP abandonment, and path failover against observable packet and application outcomes.
-- [ ] Ensure relay cleanup is reliable on success, failure, and timeout.
+- [x] Implement the minimal C UDP relay required for deterministic PR-SCTP loss.
+- [x] Support a controlled DATA drop rule scoped to the PR-SCTP test PPID and client-to-kernel direction; require a matching FORWARD-TSN before forwarding later DATA.
+- [x] Verify PR-SCTP abandonment and reliable successor delivery against observable packet and application outcomes.
+- [x] Ensure relay cleanup and verify its final `pr_seen`/`forward_tsn_seen` summary on success.
+- [ ] Add configurable packet delay and broader retransmission/loss profiles.
+- [ ] Verify path failover under controlled impairment.
 
 ### Integration and completion
 
 - [x] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [x] Run ten scenarios on Linux: six baseline, two RFC 6525 stream-reconfiguration, and two I-DATA-negotiation scenarios; I-DATA data transfer is explicitly skipped and remains unverified.
-- [x] Run ten scenarios on FreeBSD 15: six baseline, two full I-DATA, and two RFC 6525 stream-reconfiguration scenarios. Current-head verification: [run 52581148415](https://github.com/jasminsehic/usrsctp/actions/runs/52581148415) passed both address families and all ten scenarios.
+- [x] Run eighteen scenarios on Linux: six baseline, two stream-addition, four reset-direction, four PR-SCTP and two I-DATA negotiation scenarios. Linux I-DATA data transfer is explicitly partial/negotiation-only.
+- [x] Run eighteen scenarios on FreeBSD 15: six baseline, two stream-addition, four reset-direction, four PR-SCTP and two full I-DATA data-transfer scenarios.
+- [x] Verify the current common matrix on both platforms: [run 52617151584](https://github.com/jasminsehic/usrsctp/actions/runs/52617151584) passed all eighteen scenarios on Linux and FreeBSD 15.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [x] Confirm no new workflow was added; changes remain on the PR #71 branch.
+- [ ] Implement and verify RFC 4895 AUTH.
+- [ ] Implement and verify multihoming and RFC 5061 ADD-IP/address notifications.
+- [ ] Implement and verify primary-path selection and failover under controlled impairment.
+- [ ] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations and per-association routing/metadata.
+- [ ] Compare other stream schedulers and decide whether their controls are common across both kernels.
+- [ ] Enable Linux I-DATA data-transfer validation if the UDP-encapsulated kernel path can be made to complete; do not report negotiation as data coverage.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
 
 ## Standards and support boundaries
@@ -1127,3 +1139,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52616732192](https://github.com/jasminsehic/usrsctp/actions/runs/52616732192) verified both stream-addition scenarios on Linux. The separate kernel-originated reset then failed before the reset request: native Linux `setsockopt(SCTP_RESET_STREAMS)` returned `EAGAIN`, and the client observed the association close. The reset was being requested immediately after the initial multistream exchange, while DATA sent on the association could still be outstanding.
 - Added an explicit SCTP_STATUS quiescence wait on both endpoints before issuing a stream reset. The client and native kernel peer now wait until their outbound unacknowledged DATA count reaches zero, with a bounded timeout and association-state validation. This follows RFC 6525's requirement that affected outstanding data be handled before SSN reset and avoids treating a transient `EAGAIN` as a reset failure.
 - The same wait is applied to the client-originated reset path. Reset scenarios remain strict and fail if the association does not drain within the bound.
+
+
+### Commit 135 - verify the 18-scenario matrix on both kernels
+
+- Run [52617151584](https://github.com/jasminsehic/usrsctp/actions/runs/52617151584) completed successfully on Ubuntu 24.04 and FreeBSD 15. Both jobs passed all eighteen scenario invocations.
+- The matrix now verifies six baseline scenarios; stream addition over IPv4/IPv6; kernel-originated and usrsctp-originated stream reset over IPv4/IPv6; PR-SCTP TTL and RTX abandonment over IPv4/IPv6; and I-DATA negotiation over IPv4/IPv6. FreeBSD also passes actual I-DATA interleaving, 64 KiB message partial-delivery and reassembly in both directions tested by the current scenario.
+- Linux I-DATA data transfer remains explicitly partial: negotiation succeeds, but the data exchange is skipped. No Linux I-DATA data-transfer pass is claimed.
+- PR-SCTP tests use the UDP impairment proxy to drop the selected DATA, verify the send-failed notification and FORWARD-TSN observation, then confirm the reliable successor is delivered and the abandoned message is not. TTL and RTX both pass on both kernels and address families.
+- RFC 6525 tests now pass in both directions on both kernels. The test waits for unacknowledged DATA to drain before requesting reset; the first post-reset message on the reset direction is validated at SSN 0.
+- Marked the completed Phase 3, Phase 4, and current Phase 7 tasks above. Remaining work is AUTH, multihoming/ADD-IP, path failover, one-to-many sockets, scheduler comparison, Linux I-DATA data transfer, and final diff review.
