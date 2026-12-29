@@ -469,3 +469,16 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Ubuntu 24.04: six baseline scenarios passed; both feature scenarios passed multistream/metadata checks and correctly reported the I-DATA data-transfer skip.
 - FreeBSD 15: all eight scenarios passed; both feature scenarios verified the stream-1 progress response during the two large I-DATA reassemblies and kernel-side interleaving.
 - This independently confirms the cross-stream-progress change on both address families and both platforms. No new code change was needed after the run.
+
+
+### Commit 48 - add the usrsctp-side RFC 6525 stream-addition request
+
+- Added client-side subscription to `SCTP_STREAM_CHANGE_EVENT` and enabled the stream-reconfiguration request capabilities required for `SCTP_ADD_STREAMS`.
+- Added a bounded notification wait that requires the peer-reported inbound and outbound stream counts to increase to five.
+- Added a post-reconfiguration message on stream 4 and validates the echoed payload and receive metadata.
+- This client-side addition is scaffolding until the native peer subscribes to the event, validates the change, and echoes the new-stream message. It is not yet runnable or CI-verified.
+
+### Commit 49 - declare the receive helper before its new caller
+
+- Added a forward declaration for `read_data_message()` because the new stream-reconfiguration helper is defined before the receive implementation.
+- No behavior change. The native server integration and platform sysctl setup remain outstanding.
