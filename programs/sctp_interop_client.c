@@ -296,6 +296,8 @@ test_added_stream(struct socket *s)
 {
     struct sctp_add_streams add;
     struct sctp_sndinfo si;
+    struct sctp_status status;
+    socklen_t status_length;
     struct sctp_rcvinfo ri;
     uint8_t message[SIZE];
     int association_up = 1;
@@ -314,6 +316,19 @@ test_added_stream(struct socket *s)
         return -1;
     }
     if (wait_for_added_stream(s) < 0) return -1;
+    memset(&status, 0, sizeof(status));
+    status_length = sizeof(status);
+    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                           &status, &status_length) < 0) {
+        perror("SCTP_STATUS after stream addition");
+        return -1;
+    }
+    if (status.sstat_instrms != 5 || status.sstat_outstrms != 5) {
+        fprintf(stderr, "SCTP_STATUS after stream addition: inbound=%u outbound=%u\\n",
+                status.sstat_instrms, status.sstat_outstrms);
+        return -1;
+    }
+    fprintf(stderr, "SCTP_STATUS confirms five inbound and outbound streams\\n");
 
     make_message(message, 1, ADDED_STREAM, ADDED_STREAM_SEQUENCE, 0);
     memset(&si, 0, sizeof(si));
@@ -325,6 +340,7 @@ test_added_stream(struct socket *s)
         perror("usrsctp_sendv added stream");
         return -1;
     }
+    fprintf(stderr, "queued stream-4 test message (%u bytes)\\n", (unsigned int)SIZE);
     length = read_data_message(s, message, sizeof(message), &ri,
                                &association_up, &interleaving_supported);
     if (length != SIZE) return -1;
