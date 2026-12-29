@@ -1034,3 +1034,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added a kernel-to-usrsctp probe on stream 3 before the client resets its outgoing stream 3. The client records the kernel's current SSN on that stream and expects the subsequent kernel echo to use the next SSN. The kernel-originated reset remains isolated on stream 2 and must restart at SSN 0.
 - This distinguishes the reset SSN requirement for the client-to-kernel direction (client's first message after reset must be SSN 0) from the kernel's independent outgoing sequence, which is not reset in this test.
 - CI verification is pending.
+
+
+### Commit 122 - fix the client reset-sequence probe scope
+
+- Corrected the client test implementation so the observed server stream-3 SSN is stored in the reset-test function scope and used by the later echo assertion.
+- Removed an accidental source-generation replacement statement from the C function. The intended runtime logic remains: kernel stream 2 probe must use SSN 0; the stream-3 probe records its current SSN; the subsequent echo must use the next SSN.
+- No CI result is claimed for the previous generated source. Rebuild is required.

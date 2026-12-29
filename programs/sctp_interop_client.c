@@ -413,13 +413,13 @@ test_stream_reset(struct socket *s, int control_fd)
     int association_up = 1;
     int interleaving_supported = 1;
     int length;
+    uint16_t server_stream_ssn = 0;
     uint32_t magic;
     uint16_t value;
 
     {
         int seen_server_reset_probe = 0;
         int seen_client_reset_probe = 0;
-        uint16_t server_stream_ssn = 0;
         int probe_index;
 
         for (probe_index = 0; probe_index < 2; probe_index++) {
@@ -453,7 +453,6 @@ test_stream_reset(struct socket *s, int control_fd)
         if (!seen_server_reset_probe || !seen_client_reset_probe) return -1;
         fprintf(stderr, "verified kernel post-reset probes on streams %u (SSN=0) and %u (SSN=%u)\\n",
                 RESET_SERVER_STREAM, RESET_CLIENT_STREAM, server_stream_ssn);
-        cfn = cfn.replace("ri.rcv_ssn != 0 ||", "ri.rcv_ssn != (uint16_t)(server_stream_ssn + 1U) ||");
     }
     memset(reset_storage, 0, sizeof(reset_storage));
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
@@ -512,7 +511,7 @@ test_stream_reset(struct socket *s, int control_fd)
     memcpy(&value, message + 6, 2);
     if (ntohl(magic) != MAGIC || message[4] != 1 || message[5] != 2 ||
         ntohs(value) != RESET_CLIENT_STREAM || ri.rcv_sid != RESET_CLIENT_STREAM ||
-        ri.rcv_ssn != 0 || ri.rcv_ppid != htonl(MAGIC) ||
+        ri.rcv_ssn != (uint16_t)(server_stream_ssn + 1U) || ri.rcv_ppid != htonl(MAGIC) ||
         ri.rcv_context != CLIENT_CONTEXT ||
         memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
         fprintf(stderr, "post-reset stream echo SSN validation failed (expected=0 sid=%u ssn=%u)\n",
