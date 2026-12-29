@@ -236,6 +236,8 @@ feature_wait_for_added_stream(int fd)
     uint16_t inbound_streams = 4;
     uint16_t outbound_streams = 4;
 
+    fprintf(stderr, "kernel waiting for stream-4 data after inbound=%u outbound=%u\\n",
+            inbound_streams, outbound_streams);
     for (;;) {
         uint8_t data[128];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
@@ -330,7 +332,7 @@ feature_wait_for_added_stream(int fd)
             memcpy(&magic, data, 4);
             memcpy(&value, data + 6, 2);
             if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
-                ntohs(value) != 4) {
+                ntohs(value) != 4 || data[5] != 0) {
                 fprintf(stderr, "kernel new-stream message payload invalid\n");
                 return -1;
             }
