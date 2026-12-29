@@ -482,3 +482,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Added a forward declaration for `read_data_message()` because the new stream-reconfiguration helper is defined before the receive implementation.
 - No behavior change. The native server integration and platform sysctl setup remain outstanding.
+
+
+### Commit 50 - add native-kernel RFC 6525 stream-change handling
+
+- The native server now subscribes to future-association stream-change notifications and enables stream-reconfiguration requests before accepting the client.
+- Added a bounded post-data receive path that validates the kernel's stream-change notification (five inbound and outbound streams), then validates and echoes a message sent on newly added stream 4.
+- This completes the native-peer half of the stream-addition scenario. Kernel feature enablement in the runner and cross-platform verification remain outstanding.
