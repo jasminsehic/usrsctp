@@ -596,3 +596,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
   - Reconfiguration-only association: do not negotiate RFC 8260, then verify RFC 6525 inbound/outbound stream addition and stream-4 data in both directions.
 - Expanded the runner from eight to ten scenarios (six original baseline, two I-DATA, two stream-reconfiguration). No new workflow or client application was added.
 - The observed FreeBSD I-DATA-on-newly-added-stream limitation remains explicit rather than being hidden by treating the combined test as a pass. Fresh Linux and FreeBSD CI is required before marking RFC 6525 complete.
+
+
+### Commit 65 - correct generated shell continuations and C string escapes
+
+- Reviewed the combined RFC 8260/RFC 6525 isolation commit before CI. The generated runner had doubled line-continuation backslashes and the closing function brace was joined to `fi`; these would prevent the shell runner from parsing correctly.
+- Corrected shell continuations and function closure. Normalized the new C string escapes and removed the now-unused native-server interleaving option variable.
+- No feature coverage is marked complete from this commit. The split I-DATA and reconfiguration matrix remains pending CI.

@@ -145,12 +145,12 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
         }
         if (message_flags & MSG_NOTIFICATION) {
             union sctp_notification *notification = (union sctp_notification *)chunk;
-            fprintf(stderr, "notification while receiving I-DATA: type=%u length=%ld\\n",
+            fprintf(stderr, "notification while receiving I-DATA: type=%u length=%ld\n",
                     (unsigned int)notification->sn_header.sn_type, (long)length);
             return -1;
         }
         if (!association_up || info_type != SCTP_RECVV_RCVINFO) {
-            fprintf(stderr, "I-DATA receive metadata type mismatch\\n");
+            fprintf(stderr, "I-DATA receive metadata type mismatch\n");
             return -1;
         }
         if ((size_t)length == SIZE) {
@@ -165,7 +165,7 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
                 ntohl(magic) != MAGIC || chunk[4] != 1 || chunk[5] != 2 ||
                 sequence != PROGRESS_SEQUENCE ||
                 memcmp(chunk + HEADER, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "cross-stream progress response validation failed\\n");
+                fprintf(stderr, "cross-stream progress response validation failed\n");
                 return -1;
             }
             progress_seen = 1;
@@ -173,7 +173,7 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
         }
         if (ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
             (ri.rcv_flags & SCTP_UNORDERED)) {
-            fprintf(stderr, "I-DATA metadata mismatch: info=%u flags=0x%x sid=%u ppid=0x%x context=0x%x rcvflags=0x%x length=%ld\\n",
+            fprintf(stderr, "I-DATA metadata mismatch: info=%u flags=0x%x sid=%u ppid=0x%x context=0x%x rcvflags=0x%x length=%ld\n",
                     info_type, message_flags, ri.rcv_sid, ntohl(ri.rcv_ppid),
                     ri.rcv_context, ri.rcv_flags, (long)length);
             return -1;
@@ -208,20 +208,20 @@ read_large_pair(struct socket *s, uint8_t *data[LARGE_COUNT], int association_up
         }
     }
     if (!progress_seen) {
-        fprintf(stderr, "short message did not progress before large-message completion\\n");
+        fprintf(stderr, "short message did not progress before large-message completion\n");
         return -1;
     }
     {
         int valid0 = validate_large_message(data[0], 2, 0);
         int valid1 = validate_large_message(data[1], 2, 1);
         if (valid0 != 0 || valid1 != 0) {
-            fprintf(stderr, "I-DATA reassembly: interleaved=%d seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u valid=%d/%d\\n",
+            fprintf(stderr, "I-DATA reassembly: interleaved=%d seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u valid=%d/%d\n",
                     interleaved, seen[0], seen[1], complete[0], complete[1],
                     (unsigned long)offsets[0], (unsigned long)offsets[1],
                     fragments[0], fragments[1], valid0, valid1);
             return -1;
         }
-        fprintf(stderr, "I-DATA echo delivery: interleaved=%d progress=%d fragments=%u/%u\\n",
+        fprintf(stderr, "I-DATA echo delivery: interleaved=%d progress=%d fragments=%u/%u\n",
                 interleaved, progress_seen, fragments[0], fragments[1]);
     }
     return (int)total_fragments;
@@ -255,7 +255,7 @@ wait_for_added_stream(struct socket *s)
         }
         if (!(message_flags & MSG_NOTIFICATION) ||
             (size_t)length < sizeof(struct sctp_tlv)) {
-            fprintf(stderr, "expected SCTP stream-change notification\\n");
+            fprintf(stderr, "expected SCTP stream-change notification\n");
             return -1;
         }
         {
@@ -266,7 +266,7 @@ wait_for_added_stream(struct socket *s)
 
             if (notification->sn_header.sn_type != SCTP_STREAM_CHANGE_EVENT ||
                 (size_t)length < sizeof(*change)) {
-                fprintf(stderr, "unexpected stream-change notification: type=%u length=%ld\\n",
+                fprintf(stderr, "unexpected stream-change notification: type=%u length=%ld\n",
                         (unsigned int)notification->sn_header.sn_type, (long)length);
                 return -1;
             }
@@ -276,14 +276,14 @@ wait_for_added_stream(struct socket *s)
                 change->strchange_outstrms < outbound_streams ||
                 change->strchange_instrms > 5 ||
                 change->strchange_outstrms > 5) {
-                fprintf(stderr, "SCTP stream addition failed: flags=0x%x in=%u out=%u\\n",
+                fprintf(stderr, "SCTP stream addition failed: flags=0x%x in=%u out=%u\n",
                         change->strchange_flags, change->strchange_instrms,
                         change->strchange_outstrms);
                 return -1;
             }
             inbound_streams = change->strchange_instrms;
             outbound_streams = change->strchange_outstrms;
-            fprintf(stderr, "stream-change progress: inbound=%u outbound=%u\\n",
+            fprintf(stderr, "stream-change progress: inbound=%u outbound=%u\n",
                     inbound_streams, outbound_streams);
         }
     }
@@ -324,11 +324,11 @@ test_added_stream(struct socket *s)
         return -1;
     }
     if (status.sstat_instrms != 5 || status.sstat_outstrms != 5) {
-        fprintf(stderr, "SCTP_STATUS after stream addition: inbound=%u outbound=%u\\n",
+        fprintf(stderr, "SCTP_STATUS after stream addition: inbound=%u outbound=%u\n",
                 status.sstat_instrms, status.sstat_outstrms);
         return -1;
     }
-    fprintf(stderr, "SCTP_STATUS confirms five inbound and outbound streams\\n");
+    fprintf(stderr, "SCTP_STATUS confirms five inbound and outbound streams\n");
 
     make_message(message, 1, ADDED_STREAM, ADDED_STREAM_SEQUENCE, 0);
     memset(&si, 0, sizeof(si));
@@ -340,7 +340,7 @@ test_added_stream(struct socket *s)
         perror("usrsctp_sendv added stream");
         return -1;
     }
-    fprintf(stderr, "queued stream-4 test message (%u bytes)\\n", (unsigned int)SIZE);
+    fprintf(stderr, "queued stream-4 test message (%u bytes)\n", (unsigned int)SIZE);
     length = read_data_message(s, message, sizeof(message), &ri,
                                &association_up, &interleaving_supported);
     if (length != SIZE) return -1;
@@ -351,7 +351,7 @@ test_added_stream(struct socket *s)
         ri.rcv_ppid != htonl(MAGIC) ||
         ri.rcv_context != CLIENT_CONTEXT ||
         memcmp(message + HEADER, "SCTPTEST", 8) != 0) {
-        fprintf(stderr, "newly added SCTP stream data validation failed\\n");
+        fprintf(stderr, "newly added SCTP stream data validation failed\n");
         return -1;
     }
     puts("PASS stream reconfiguration: newly added stream carried validated data");
@@ -408,11 +408,11 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                 for (j = 0; j < info_size; j++) {
                     fprintf(stderr, "%02x", notification->sn_assoc_change.sac_info[j]);
                 }
-                fprintf(stderr, "\\n");
+                fprintf(stderr, "\n");
             }
             if (notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
                 !*interleaving_supported) {
-                fprintf(stderr, "association did not negotiate RFC 8260 I-DATA\\n");
+                fprintf(stderr, "association did not negotiate RFC 8260 I-DATA\n");
                 return -1;
             }
             *association_up = 1;
@@ -585,7 +585,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             perror("usrsctp_sendv I-DATA message");
             goto out;
         }
-        fprintf(stderr, "queued I-DATA message stream=%u sequence=%u bytes=%u\\n",
+        fprintf(stderr, "queued I-DATA message stream=%u sequence=%u bytes=%u\n",
                 si.snd_sid, large_sequence(i), (unsigned int)LARGE_SIZE);
     }
     {
@@ -641,8 +641,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
         seen |= (uint16_t)(1U << seq);
     }
-    if (test_idata && !interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\\n"); goto out; }
-    if (!test_idata && interleaving_supported) { fprintf(stderr, "unexpected I-DATA negotiation in reconfiguration-only association\\n"); goto out; }
+    if (test_idata && !interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\n"); goto out; }
+    if (!test_idata && interleaving_supported) { fprintf(stderr, "unexpected I-DATA negotiation in reconfiguration-only association\n"); goto out; }
     if (seen != (uint16_t)((1U << COUNT) - 1)) {
         fprintf(stderr, "not all SCTP responses were received\n");
         goto out;
@@ -652,8 +652,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         puts("SKIP I-DATA data exchange: RFC 8260 negotiation verified; Linux UDP-encapsulation receive path did not deliver I-DATA in the current kernel test.");
     } else if (test_idata) {
         int fragments = read_large_pair(s, large_in, association_up);
-        if (fragments < 4) { fprintf(stderr, "I-DATA messages were not partially delivered\\n"); goto out; }
-        printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\\n", (unsigned int)LARGE_SIZE, fragments);
+        if (fragments < 4) { fprintf(stderr, "I-DATA messages were not partially delivered\n"); goto out; }
+        printf("PASS fragmentation/I-DATA: two %u-byte messages reassembled from %d partial-delivery reads\n", (unsigned int)LARGE_SIZE, fragments);
     } else {
         puts("PASS RFC 6525 isolation: association established without RFC 8260 interleaving");
     }
@@ -686,7 +686,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                 union sctp_notification *notification =
                     (union sctp_notification *)discard;
                 if ((size_t)n < sizeof(struct sctp_tlv)) {
-                    fprintf(stderr, "truncated notification during shutdown\\n");
+                    fprintf(stderr, "truncated notification during shutdown\n");
                     goto out;
                 }
                 if (notification->sn_header.sn_type == SCTP_SHUTDOWN_EVENT) {
@@ -698,15 +698,15 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                     shutdown_complete = 1;
                     continue;
                 }
-                fprintf(stderr, "unexpected notification during shutdown: type=%u\\n",
+                fprintf(stderr, "unexpected notification during shutdown: type=%u\n",
                         (unsigned int)notification->sn_header.sn_type);
                 goto out;
             }
-            fprintf(stderr, "unexpected application data during shutdown\\n");
+            fprintf(stderr, "unexpected application data during shutdown\n");
             goto out;
         }
         if (!shutdown_complete) {
-            fprintf(stderr, "missing SCTP shutdown-complete notification\\n");
+            fprintf(stderr, "missing SCTP shutdown-complete notification\n");
             goto out;
         }
     }
@@ -728,14 +728,14 @@ main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
     int test_idata = 0, test_reconfig = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only [--skip-idata]\\n", argv[0]); return 2; }
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) test_reconfig = 1;
-    else { fprintf(stderr, "invalid feature mode: %s\\n", argv[5]); return 2; }
+    else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
     if (argc == 7) {
-        if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\\n", argv[6]); return 2; }
+        if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\n", argv[6]); return 2; }
         skip_idata = 1;
     }
-    if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\\n"); return 2; }
+    if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
     return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig);
 }

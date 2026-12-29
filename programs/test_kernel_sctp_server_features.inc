@@ -237,7 +237,7 @@ feature_wait_for_added_stream(int fd)
     uint16_t inbound_streams = 4;
     uint16_t outbound_streams = 4;
 
-    fprintf(stderr, "kernel waiting for stream-4 data after inbound=%u outbound=%u\\n",
+    fprintf(stderr, "kernel waiting for stream-4 data after inbound=%u outbound=%u\n",
             inbound_streams, outbound_streams);
     for (;;) {
         uint8_t data[128];
@@ -279,7 +279,7 @@ feature_wait_for_added_stream(int fd)
             }
             if ((change->strchange_flags &
                  (SCTP_STREAM_CHANGE_DENIED | SCTP_STREAM_CHANGE_FAILED)) != 0) {
-                fprintf(stderr, "kernel stream addition denied or failed: flags=0x%x\\n",
+                fprintf(stderr, "kernel stream addition denied or failed: flags=0x%x\n",
                         change->strchange_flags);
                 return -1;
             }
@@ -289,7 +289,7 @@ feature_wait_for_added_stream(int fd)
                 change->strchange_outstrms > 1 ||
                 inbound_streams + change->strchange_instrms > 5 ||
                 outbound_streams + change->strchange_outstrms > 5) {
-                fprintf(stderr, "invalid Linux stream-addition increments: in=%u out=%u\\n",
+                fprintf(stderr, "invalid Linux stream-addition increments: in=%u out=%u\n",
                         change->strchange_instrms, change->strchange_outstrms);
                 return -1;
             }
@@ -300,7 +300,7 @@ feature_wait_for_added_stream(int fd)
                 change->strchange_outstrms < outbound_streams ||
                 change->strchange_instrms > 5 ||
                 change->strchange_outstrms > 5) {
-                fprintf(stderr, "invalid FreeBSD stream-addition totals: in=%u out=%u\\n",
+                fprintf(stderr, "invalid FreeBSD stream-addition totals: in=%u out=%u\n",
                         change->strchange_instrms, change->strchange_outstrms);
                 return -1;
             }
@@ -327,7 +327,7 @@ feature_wait_for_added_stream(int fd)
                 !(msg.msg_flags & MSG_EOR) || ri == NULL ||
                 ri->rcv_sid != 4 || ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
                 ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
-                fprintf(stderr, "kernel new-stream message metadata invalid\\n");
+                fprintf(stderr, "kernel new-stream message metadata invalid\n");
                 return -1;
             }
             memcpy(&magic, data, 4);
@@ -337,7 +337,7 @@ feature_wait_for_added_stream(int fd)
             if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != 1 ||
                 ntohs(stream) != 4 || ntohs(sequence) != FEATURE_ADDED_STREAM_SEQUENCE ||
                 ntohs(flags) != 0) {
-                fprintf(stderr, "kernel new-stream message payload invalid\\n");
+                fprintf(stderr, "kernel new-stream message payload invalid\n");
                 return -1;
             }
         }
@@ -382,7 +382,6 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
     unsigned int next_ordered[4] = {0, 0, 0, 0};
     uint16_t seen_sequences = 0;
     struct sctp_assoc_value receive_context;
-    struct sctp_assoc_value interleaving_option;
 
     (void)remote_udp;
 
@@ -489,7 +488,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         }
     }
     if (listen(listener, 1) < 0) { perror("feature listen"); goto out; }
-    printf("READY feature=%s family=%s sctp_port=%u\\n",
+    printf("READY feature=%s family=%s sctp_port=%u\n",
            test_reconfig ? "stream-reconfiguration" : "idata",
            family == AF_INET ? "IPv4" : "IPv6", (unsigned int)port);
     fflush(stdout);
@@ -510,7 +509,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
                        &scheduler_option, &scheduler_length) < 0) {
             perror("getsockopt SCTP_STREAM_SCHEDULER"); goto out;
         }
-        fprintf(stderr, "kernel stream scheduler=%u\\n", scheduler_option.assoc_value);
+        fprintf(stderr, "kernel stream scheduler=%u\n", scheduler_option.assoc_value);
     }
 #elif defined(SCTP_PLUGGABLE_SS)
     {
@@ -526,7 +525,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
                        &scheduler_option, &scheduler_length) < 0) {
             perror("getsockopt SCTP_PLUGGABLE_SS"); goto out;
         }
-        fprintf(stderr, "kernel stream scheduler=%u\\n", scheduler_option.assoc_value);
+        fprintf(stderr, "kernel stream scheduler=%u\n", scheduler_option.assoc_value);
     }
 #endif
 #if defined(__FreeBSD__)
@@ -543,10 +542,10 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
                            &status, &status_length) < 0) {
                 perror("getsockopt SCTP_INTERLEAVING_SUPPORTED"); goto out;
             }
-            fprintf(stderr, "kernel association I-DATA negotiated=%u\\n",
+            fprintf(stderr, "kernel association I-DATA negotiated=%u\n",
                     status.assoc_value);
             if (status.assoc_value == 0) {
-                fprintf(stderr, "kernel association did not negotiate I-DATA\\n");
+                fprintf(stderr, "kernel association did not negotiate I-DATA\n");
                 goto out;
             }
         }
@@ -621,7 +620,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
                 (((ri->rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
                 memcmp(data + 12, "SCTPTEST", 8) != 0) {
                 fprintf(stderr,
-                        "kernel metadata mismatch: n=%ld msg_flags=0x%x magic=0x%08x type=%u sid=%u seq=%u flags=0x%x rcv_sid=%u ppid=0x%08x context=0x%08x rcv_flags=0x%x payload_ok=%d\\n",
+                        "kernel metadata mismatch: n=%ld msg_flags=0x%x magic=0x%08x type=%u sid=%u seq=%u flags=0x%x rcv_sid=%u ppid=0x%08x context=0x%08x rcv_flags=0x%x payload_ok=%d\n",
                         (long)n, msg.msg_flags, ntohl(magic), data[5], sid, seq,
                         flags, ri->rcv_sid, ntohl(ri->rcv_ppid), ri->rcv_context,
                         ri->rcv_flags,
@@ -687,15 +686,15 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
                 goto out;
             }
         }
-        fprintf(stderr, "kernel waiting for I-DATA messages on streams %u and %u\\n",
+        fprintf(stderr, "kernel waiting for I-DATA messages on streams %u and %u\n",
                 LARGE_STREAM_0, LARGE_STREAM_1);
         fragments = feature_receive_large_pair(conn, large);
         if (fragments < 4 || feature_send_large_pair(conn, large) < 0) {
-            fprintf(stderr, "kernel I-DATA fragmentation test failed\\n");
+            fprintf(stderr, "kernel I-DATA fragmentation test failed\n");
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
             goto out;
         }
-        printf("PASS kernel I-DATA: two %u-byte messages interleaved and reassembled from %d partial deliveries\\n",
+        printf("PASS kernel I-DATA: two %u-byte messages interleaved and reassembled from %d partial deliveries\n",
                (unsigned int)LARGE_SIZE, fragments);
         for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
     }

@@ -289,7 +289,8 @@ run_scenario()
         echo "PARTIAL: $description (RFC 8260 I-DATA data transfer skipped; negotiation verified)"
     else
         echo "PASS: $description (captured $packet_count UDP packets in both directions)"
-    fi}
+    fi
+}
 
 run_scenario "st_client AF_CONN IPv4" "$ST_CLIENT" --ip4 \
     5101 "$ST_CLIENT_UDP_PORT" \
@@ -310,13 +311,13 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
     5105 "$HTTP_CLIENT_UDP_PORT" \
     ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
 
-run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \\
+run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \
     5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
-run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \\
+run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \
     5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
-run_scenario "sctp_interop_client stream reconfiguration IPv4" "$FEATURE_CLIENT" --ip4 \\
+run_scenario "sctp_interop_client stream reconfiguration IPv4" "$FEATURE_CLIENT" --ip4 \
     5112 9902 127.0.0.1 5112 9902 "$KERNEL_UDP_PORT"
-run_scenario "sctp_interop_client stream reconfiguration IPv6" "$FEATURE_CLIENT" --ip6 \\
+run_scenario "sctp_interop_client stream reconfiguration IPv6" "$FEATURE_CLIENT" --ip6 \
     5113 9902 ::1 5113 9902 "$KERNEL_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
