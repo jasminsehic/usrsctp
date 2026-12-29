@@ -127,3 +127,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added an implementation include unit for the feature mode so it can share the existing server's native socket helpers without creating a second server executable.
 - The include unit is currently a placeholder; it is not wired into the server and must not be treated as implemented or tested.
 - This is a scaffolding commit only. The next commit replaces the placeholder with the actual SCTP metadata/message exchange and wires the feature mode into the existing server.
+
+
+### Commit 5 - implement native kernel multistream exchange logic
+
+- Replaced the feature-server placeholder with native SCTP `recvmsg()`/`sendmsg()` handling.
+- The feature path validates complete message boundaries, the fixed test header, four stream IDs, ordered/unordered flags, and kernel-provided `SCTP_RCVINFO`; it echoes each message on the same stream with matching ordering flags.
+- This implementation unit is not yet included by the existing server and is not yet built or run. Server wiring, build registration, and runner scenarios remain outstanding.
