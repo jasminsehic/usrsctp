@@ -59,7 +59,7 @@ jobs:
           prepare: pkg install -y cmake gmake python3
           run: |
             set -eux
-            cmake -S . -B build-freebsd-kernel -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+            cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
             cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall
             python3 .github/scripts/freebsd-kernel-sctp-interoperability.py --build-dir build-freebsd-kernel
 
