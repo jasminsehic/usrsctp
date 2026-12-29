@@ -205,8 +205,19 @@ main(int argc, char **argv)
 		perror("proxy socket/bind");
 		return (1);
 	}
-	(void)signal(SIGINT, stop_proxy);
-	(void)signal(SIGTERM, stop_proxy);
+	{
+		struct sigaction action;
+		memset(&action, 0, sizeof(action));
+		action.sa_handler = stop_proxy;
+		sigemptyset(&action.sa_mask);
+		action.sa_flags = 0;
+		if (sigaction(SIGINT, &action, NULL) < 0 ||
+		    sigaction(SIGTERM, &action, NULL) < 0) {
+			perror("sigaction");
+			close(fd);
+			return (1);
+		}
+	}
 	printf("READY impairment proxy listen=%s:%u server=%s:%u client-port=%u pr-ppid=0x%08x\n",
 	       argv[2], (unsigned int)listen_port, argv[4],
 	       (unsigned int)server_port, (unsigned int)client_port,

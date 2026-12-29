@@ -5,12 +5,15 @@ set -eu
 KERNEL_UDP_PORT=9899
 HTTP_CLIENT_UDP_PORT=9900
 ST_CLIENT_UDP_PORT=9901
+PROXY_UDP_PORT=9903
+PR_TTL_PPID=0x50525431
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR=
 TMP_DIR=
 SERVER_PID=
 CAPTURE_PID=
 CLIENT_PID=
+PROXY_PID=
 
 usage()
 {
@@ -23,6 +26,7 @@ cleanup()
     if [ -n "$CLIENT_PID" ]; then kill "$CLIENT_PID" 2>/dev/null || true; fi
     if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
+    if [ -n "$PROXY_PID" ]; then kill -TERM "$PROXY_PID" 2>/dev/null || true; wait "$PROXY_PID" 2>/dev/null || true; fi
     if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
 }
 trap cleanup 0
@@ -48,8 +52,9 @@ CLIENT_DIR="$BUILD_DIR/programs"
 ST_CLIENT="$CLIENT_DIR/st_client"
 HTTP_CLIENT="$CLIENT_DIR/http_client"
 HTTP_UPCALL="$CLIENT_DIR/http_client_upcall"
+PROXY="$CLIENT_DIR/sctp_udp_impairment_proxy"
 FEATURE_CLIENT="$CLIENT_DIR/sctp_interop_client"
-for client in "$ST_CLIENT" "$HTTP_CLIENT" "$HTTP_UPCALL" "$FEATURE_CLIENT"; do
+for client in "$ST_CLIENT" "$HTTP_CLIENT" "$HTTP_UPCALL" "$FEATURE_CLIENT" "$PROXY"; do
     [ -x "$client" ] || {
         echo "Expected built client is missing or not executable: $client" >&2
         exit 1
@@ -75,6 +80,12 @@ case "$(uname -s)" in
             echo "Linux kernel did not enable RFC 8260 I-DATA." >&2
             exit 1
         }
+        sysctl -w net.sctp.prsctp_enable=1
+        prsctp_enabled=$(sysctl -n net.sctp.prsctp_enable)
+        [ "$prsctp_enabled" = "1" ] || {
+            echo "Linux kernel did not enable PR-SCTP." >&2
+            exit 1
+        }
         sysctl -w net.sctp.reconf_enable=1
         reconfig_enabled=$(sysctl -n net.sctp.reconf_enable)
         [ "$reconfig_enabled" = "1" ] || {
@@ -95,6 +106,12 @@ case "$(uname -s)" in
         configured_port=$(sysctl -n net.inet.sctp.udp_tunneling_port)
         [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
             echo "FreeBSD kernel did not retain UDP tunnelling port $KERNEL_UDP_PORT." >&2
+            exit 1
+        }
+        sysctl net.inet.sctp.pr_enable=1
+        prsctp_enabled=$(sysctl -n net.inet.sctp.pr_enable)
+        [ "$prsctp_enabled" = "1" ] || {
+            echo "FreeBSD kernel did not enable PR-SCTP." >&2
             exit 1
         }
         sysctl net.inet.sctp.reconfig_enable=1
@@ -137,6 +154,7 @@ run_scenario()
         case "$description" in
             *"I-DATA"*) feature_mode=idata ;;
             *"stream reconfiguration"*) feature_mode=reconfig ;;
+            *"PR-SCTP"*) feature_mode=pr ;;
             *) echo "Unknown feature scenario: $description" >&2; return 1 ;;
         esac
     fi
@@ -159,6 +177,31 @@ run_scenario()
         attempt=$((attempt + 1))
     done
 
+    if [ "$feature_mode" = "pr" ]; then
+        proxy_address=$1
+        proxy_log="$TMP_DIR/$safe_name.proxy.log"
+        "$PROXY" "$family" "$proxy_address" "$PROXY_UDP_PORT" \
+            "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$PR_TTL_PPID" \
+            >"$proxy_log" 2>&1 &
+        PROXY_PID=$!
+        attempt=0
+        while ! grep -q '^READY impairment proxy' "$proxy_log"; do
+            if ! kill -0 "$PROXY_PID" 2>/dev/null; then
+                cat "$proxy_log" >&2
+                echo "$description: UDP impairment proxy did not become ready." >&2
+                return 1
+            fi
+            if [ "$attempt" -ge 10 ]; then
+                cat "$proxy_log" >&2
+                echo "$description: timed out waiting for UDP impairment proxy." >&2
+                return 1
+            fi
+            attempt=$((attempt + 1))
+            sleep 1
+        done
+        cat "$proxy_log"
+    fi
+
     if [ "$feature_mode" = "idata" ]; then
         if [ "$(uname -s)" = "Linux" ]; then
             "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
@@ -167,6 +210,8 @@ run_scenario()
         fi
     elif [ "$feature_mode" = "reconfig" ]; then
         "$SERVER" --feature-reconfig "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    elif [ "$feature_mode" = "pr" ]; then
+        "$SERVER" --feature-pr-sctp "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
     else
         "$SERVER" "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     fi
@@ -194,13 +239,15 @@ run_scenario()
         fi
     elif [ "$feature_mode" = "reconfig" ]; then
         "$client" "$@" --reconfig-only >"$client_log" 2>&1 &
+    elif [ "$feature_mode" = "pr" ]; then
+        "$client" "$@" --pr-sctp-only >"$client_log" 2>&1 &
     else
         "$client" "$@" >"$client_log" 2>&1 &
     fi
 
     CLIENT_PID=$!
     client_timeout=40
-    if [ "$feature_mode" = "reconfig" ]; then
+    if [ "$feature_mode" = "reconfig" ] || [ "$feature_mode" = "pr" ]; then
         client_timeout=60
     fi
     attempt=0
@@ -229,6 +276,25 @@ run_scenario()
     SERVER_PID=
     cat "$server_log"
 
+    if [ "$feature_mode" = "pr" ]; then
+        kill -TERM "$PROXY_PID" 2>/dev/null || true
+        if wait "$PROXY_PID"; then proxy_status=0; else proxy_status=$?; fi
+        PROXY_PID=
+        cat "$proxy_log"
+        [ "$proxy_status" -eq 0 ] || {
+            echo "$description: UDP impairment proxy did not observe PR-SCTP abandonment and FORWARD-TSN." >&2
+            return 1
+        }
+        grep -q "DROP PR-SCTP DATA" "$proxy_log" || {
+            echo "$description: proxy did not drop the selected PR-SCTP DATA chunk." >&2
+            return 1
+        }
+        grep -q "FORWARD_TSN forwarded" "$proxy_log" || {
+            echo "$description: proxy did not observe FORWARD-TSN." >&2
+            return 1
+        }
+    fi
+
     # Let tcpdump drain the loopback capture buffer before stopping it.
     sleep 1
     kill -INT "$CAPTURE_PID" 2>/dev/null || true
@@ -245,14 +311,31 @@ run_scenario()
         echo "$description: could not read packet capture." >&2
         return 1
     }
-    if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
+    if [ "$feature_mode" = "pr" ]; then
+        if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
+            grep -F ".$PROXY_UDP_PORT:" >/dev/null ||
+           ! grep 'UDP' "$packet_log" | grep -F ".$PROXY_UDP_PORT >" |
+            grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
+            echo "$description: capture is missing client-to-proxy or proxy-to-kernel UDP traffic." >&2
+            cat "$packet_log" >&2
+            return 1
+        fi
+        if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
+            grep -F ".$PROXY_UDP_PORT:" >/dev/null ||
+           ! grep 'UDP' "$packet_log" | grep -F ".$PROXY_UDP_PORT >" |
+            grep -F ".$local_udp_port:" >/dev/null; then
+            echo "$description: capture is missing kernel-to-proxy or proxy-to-client UDP traffic." >&2
+            cat "$packet_log" >&2
+            return 1
+        fi
+    elif ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
         grep -F ".$KERNEL_UDP_PORT:" >/dev/null; then
         echo "$description: capture is missing client-to-kernel UDP traffic." >&2
         cat "$capture_log" >&2
         cat "$packet_log" >&2
         return 1
     fi
-    if ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
+    if [ "$feature_mode" != "pr" ] && ! grep 'UDP' "$packet_log" | grep -F ".$KERNEL_UDP_PORT >" |
         grep -F ".$local_udp_port:" >/dev/null; then
         echo "$description: capture is missing kernel-to-client UDP traffic." >&2
         cat "$packet_log" >&2
@@ -282,9 +365,12 @@ run_scenario()
                     grep -q "PASS fragmentation/I-DATA:" "$client_log" || { echo "$description: feature client did not verify I-DATA partial-delivery reassembly." >&2; return 1; }
                     grep -q "PASS kernel I-DATA:" "$server_log" || { echo "$description: kernel peer did not verify interleaved I-DATA reception." >&2; return 1; }
                 fi
-            else
+            elif [ "$feature_mode" = "reconfig" ]; then
                 grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
+            else
+                grep -q "PASS PR-SCTP TTL:" "$client_log" || { echo "$description: client did not verify PR-SCTP send-failed event and successor." >&2; return 1; }
+                grep -q "PASS kernel PR-SCTP:" "$server_log" || { echo "$description: kernel peer did not verify the reliable successor." >&2; return 1; }
             fi
             ;;
         st_client*)
@@ -335,9 +421,13 @@ run_scenario "sctp_interop_client stream reconfiguration IPv4" "$FEATURE_CLIENT"
     5112 9902 127.0.0.1 5112 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client stream reconfiguration IPv6" "$FEATURE_CLIENT" --ip6 \
     5113 9902 ::1 5113 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client PR-SCTP TTL IPv4" "$FEATURE_CLIENT" --ip4 \
+    5114 9902 127.0.0.1 5114 "$PROXY_UDP_PORT"
+run_scenario "sctp_interop_client PR-SCTP TTL IPv6" "$FEATURE_CLIENT" --ip6 \
+    5115 9902 ::1 5115 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two RFC 6525 stream-reconfiguration and two I-DATA negotiation scenarios passed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two RFC 6525 stream-reconfiguration, two PR-SCTP and two I-DATA negotiation scenarios passed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All ten kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260 and RFC 6525 tested on separate associations."
+    echo "All twelve kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, RFC 6525 and PR-SCTP tested on separate associations."
 fi

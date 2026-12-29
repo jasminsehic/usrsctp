@@ -769,7 +769,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                 FEATURE_PR_TTL_PPID, FEATURE_PR_TTL_MS);
 
         /* Let the deliberately dropped message expire and emit FORWARD-TSN. */
-        sleep(1);
+        sleep(2);
         make_message(followup, 1, FEATURE_PR_STREAM,
                      FEATURE_PR_FOLLOWUP_SEQUENCE, 0);
         memset(&si, 0, sizeof(si));

@@ -807,3 +807,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The kernel sender now uses message-level round-robin for both address families. This deliberately avoids claiming kernel-sender interleaving, which had exposed intermittent usrsctp receive-side truncation/overrun. The kernel receive-side interleaving assertion is unchanged and strict.
 - Packet capture verified UDP encapsulation in both directions: 179 packets for IPv4 and 203 for IPv6. Stream reconfiguration passed on both address families.
 - Linux passed all ten current scenarios; I-DATA negotiation is verified, but Linux I-DATA data transfer remains skipped and unverified.
+
+
+### Commit 91 - connect PR-SCTP TTL tests to the native-kernel runner
+
+- Added the existing UDP impairment proxy to the Linux/FreeBSD scenario runner. The proxy sits between the usrsctp client and kernel SCTP peer, drops the selected PR-SCTP DATA packet and retransmissions, and resumes forwarding only after observing FORWARD-TSN.
+- Added explicit Linux `net.sctp.prsctp_enable` and FreeBSD `net.inet.sctp.pr_enable` enable/readback checks.
+- Added IPv4 and IPv6 PR-SCTP TTL scenarios. Each verifies the client send-failed notification, the reliable successor at the kernel peer, no delivery of the abandoned message, the proxy's FORWARD-TSN observation, and all four UDP legs through the relay.
+- Increased the post-send wait to two seconds to avoid racing the TTL expiry/Forward-TSN timer before the reliable successor is queued.
+- Updated proxy signal handling to interrupt `recvfrom()` deterministically when the runner stops it.
+- The PR-SCTP scenarios have not yet passed CI; RTX policy coverage remains pending.
