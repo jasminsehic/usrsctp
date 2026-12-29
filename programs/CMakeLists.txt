@@ -136,6 +136,7 @@ list(APPEND check_programs
 	ekr_server.c
 	http_client.c
 	http_client_upcall.c
+	sctp_interop_client.c
 	rtcweb.c
 	st_client.c
 	test_getaddrs.c
