@@ -7,13 +7,14 @@ import subprocess
 import sys
 
 
+# RFC 3758, 4895, 5061, 6525, 4960 and 8260 extension API identifiers.
 FEATURE_MACROS = (
-    "SCTP_PR_SUPPORTED",          /* RFC 3758 */
-    "SCTP_AUTH_SUPPORTED",        /* RFC 4895 */
-    "SCTP_ASCONF_SUPPORTED",      /* RFC 5061 */
-    "SCTP_RECONFIG_SUPPORTED",    /* RFC 6525 */
-    "SCTP_ECN_SUPPORTED",         /* RFC 4960 */
-    "SCTP_INTERLEAVING_SUPPORTED" /* RFC 8260 */
+    "SCTP_PR_SUPPORTED",
+    "SCTP_AUTH_SUPPORTED",
+    "SCTP_ASCONF_SUPPORTED",
+    "SCTP_RECONFIG_SUPPORTED",
+    "SCTP_ECN_SUPPORTED",
+    "SCTP_INTERLEAVING_SUPPORTED",
 )
 
 
@@ -61,7 +62,7 @@ def check_sctp_headers():
         raise RuntimeError("No C compiler found for the FreeBSD SCTP API check.")
 
     macros = "\n".join(
-        "#ifndef {0}\n#error \"Missing {0}\"\n#endif".format(name)
+        "#ifndef {0}\n#error \\"Missing {0}\\"\n#endif".format(name)
         for name in FEATURE_MACROS
     )
     source = "#include <netinet/sctp.h>\n" + macros + "\nint main(void) { return 0; }\n"
