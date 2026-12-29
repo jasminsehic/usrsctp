@@ -387,8 +387,6 @@ run_scenario()
                 grep -q "PASS stream reconfiguration:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
             elif [ "$feature_mode" = "reconfig-kernel" ]; then
-                grep -q "PASS kernel-originated stream reset:" "$client_log" || { echo "$description: client did not verify RFC 6525 stream addition." >&2; return 1; }
-                grep -q "PASS kernel stream reconfiguration:" "$server_log" || { echo "$description: kernel peer did not verify RFC 6525 stream addition." >&2; return 1; }
                 grep -q "PASS kernel-originated stream reset:" "$client_log" || { echo "$description: client did not verify the kernel-originated stream reset." >&2; return 1; }
                 grep -q "PASS kernel stream reset:" "$server_log" || { echo "$description: kernel did not verify its outgoing stream reset." >&2; return 1; }
             elif [ "$feature_mode" = "reconfig-client" ]; then

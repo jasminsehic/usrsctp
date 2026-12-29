@@ -1113,3 +1113,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Moved RFC 6525 stream addition into its own `--stream-add-only` scenario on both address families. Kernel-originated and client-originated reset scenarios now run without stream addition, each on a fresh association. Reset scenarios still use the original four negotiated streams, and client-originated reset continues to validate post-reset stream reuse.
 - The suite now has eighteen scenario invocations: six baseline, two stream-addition, four reset-direction, two I-DATA and four PR-SCTP. The two Linux I-DATA data transfers remain explicitly partial/negotiation-only.
 - CI verification is pending.
+
+
+### Commit 133 - correct the independent kernel-reset runner assertions
+
+- Static review of the stream-addition split found stale runner assertions in the kernel-reset branch. It still required the stream-addition PASS messages even though the reset-only server/client modes intentionally no longer execute stream addition, and duplicated the client reset assertion.
+- Removed those stale requirements. The kernel-reset scenario now requires only the kernel-originated reset notification/SSN-zero validation from the client and the kernel outgoing-reset/stream-reuse PASS from the server. The separate stream-addition scenario owns the stream-add assertions.
+- This is a runner assertion correction; runtime verification remains pending.
