@@ -1,0 +1,35 @@
+name: FreeBSD kernel SCTP
+
+on:
+  push:
+    branches: [ci/freebsd-kernel-sctp]
+  pull_request:
+    branches: [release/0.9.6.0-candidate-upstream]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freebsd-kernel-sctp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel-sctp:
+    name: FreeBSD 15 kernel SCTP
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Boot FreeBSD VM and test kernel SCTP
+        uses: vmactions/freebsd-vm@c46abacb49f09938ca4e1702d15d836285d694cc
+        with:
+          release: "15"
+          cpu: 2
+          cache-after-prepare: true
+          prepare: |
+            pkg install -y python3
+          run: |
+            python3 .github/scripts/freebsd-kernel-sctp-smoke.py
