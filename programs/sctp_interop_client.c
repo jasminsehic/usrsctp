@@ -58,6 +58,60 @@ make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flag
     memcpy(p + HEADER, "SCTPTEST", 8);
 }
 
+
+#define MAX_TRACKED_RESET_STREAMS 16
+static uint16_t observed_reset_flags[MAX_TRACKED_RESET_STREAMS];
+
+static int
+remember_stream_reset_notification(const uint8_t *data, size_t length)
+{
+    const union sctp_notification *notification =
+        (const union sctp_notification *)data;
+    const struct sctp_stream_reset_event *reset;
+    size_t list_offset = offsetof(struct sctp_stream_reset_event,
+                                  strreset_stream_list);
+    size_t count, i;
+
+    if (length < list_offset ||
+        notification->sn_header.sn_type != SCTP_STREAM_RESET_EVENT) {
+        fprintf(stderr, "invalid SCTP stream-reset notification length/type\\n");
+        return -1;
+    }
+    reset = &notification->sn_strreset_event;
+    if ((reset->strreset_flags & (SCTP_STREAM_RESET_DENIED |
+                                  SCTP_STREAM_RESET_FAILED)) != 0) {
+        fprintf(stderr, "SCTP stream reset denied or failed (flags=0x%x)\\n",
+                reset->strreset_flags);
+        return -1;
+    }
+    count = (length - list_offset) / sizeof(uint16_t);
+    for (i = 0; i < count; i++) {
+        uint16_t stream = reset->strreset_stream_list[i];
+        if (stream >= MAX_TRACKED_RESET_STREAMS) {
+            fprintf(stderr, "SCTP reset notification stream ID out of test range: %u\\n",
+                    stream);
+            return -1;
+        }
+        observed_reset_flags[stream] |= reset->strreset_flags;
+    }
+    fprintf(stderr, "recorded SCTP stream-reset notification flags=0x%x\\n",
+            reset->strreset_flags);
+    return 0;
+}
+
+static int
+take_stream_reset_event(uint16_t expected_flags, uint16_t stream)
+{
+    if (stream >= MAX_TRACKED_RESET_STREAMS ||
+        (observed_reset_flags[stream] & expected_flags) == 0) {
+        return 0;
+    }
+    observed_reset_flags[stream] &= (uint16_t)~expected_flags;
+    fprintf(stderr, "verified stream-reset notification flags=0x%x stream=%u\\n",
+            expected_flags, stream);
+    return 1;
+}
+
 static int
 port_value(const char *s, uint16_t *p)
 {
@@ -347,6 +401,7 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
     uint8_t data[512];
 
     for (;;) {
+        if (take_stream_reset_event(expected_flags, stream)) return 0;
         struct sctp_rcvinfo ri;
         socklen_t info_length = sizeof(ri);
         unsigned int info_type = SCTP_RECVV_RCVINFO;
@@ -366,37 +421,14 @@ wait_for_stream_reset_event(struct socket *s, uint16_t expected_flags,
             perror("usrsctp_recvv stream reset notification");
             return -1;
         }
-        if (!(message_flags & MSG_NOTIFICATION) ||
-            (size_t)length < list_offset) {
-            fprintf(stderr, "expected SCTP stream-reset notification\n");
+        if (!(message_flags & MSG_NOTIFICATION)) {
+            fprintf(stderr, "expected SCTP stream-reset notification\\n");
             return -1;
         }
-        notification = (union sctp_notification *)data;
-        if (notification->sn_header.sn_type != SCTP_STREAM_RESET_EVENT) {
-            fprintf(stderr, "unexpected notification while waiting for stream reset: type=%u\n",
-                    (unsigned int)notification->sn_header.sn_type);
+        if (remember_stream_reset_notification(data, (size_t)length) < 0) {
             return -1;
         }
-        reset = &notification->sn_strreset_event;
-        if ((reset->strreset_flags & (SCTP_STREAM_RESET_DENIED |
-                                      SCTP_STREAM_RESET_FAILED)) != 0 ||
-            (reset->strreset_flags & expected_flags) == 0) {
-            fprintf(stderr, "stream reset failed or wrong direction: flags=0x%x expected=0x%x\n",
-                    reset->strreset_flags, expected_flags);
-            return -1;
-        }
-        count = ((size_t)length - list_offset) / sizeof(uint16_t);
-        for (i = 0; i < count; i++) {
-            if (reset->strreset_stream_list[i] == stream) found = 1;
-        }
-        if (!found) {
-            fprintf(stderr, "stream-reset notification omitted stream %u\n",
-                    (unsigned int)stream);
-            return -1;
-        }
-        fprintf(stderr, "verified stream-reset notification flags=0x%x stream=%u\n",
-                reset->strreset_flags, (unsigned int)stream);
-        return 0;
+        if (take_stream_reset_event(expected_flags, stream)) return 0;
     }
 }
 
@@ -453,6 +485,10 @@ test_stream_reset(struct socket *s, int control_fd)
         if (!seen_server_reset_probe || !seen_client_reset_probe) return -1;
         fprintf(stderr, "verified kernel post-reset probes on streams %u (SSN=0) and %u (SSN=%u)\\n",
                 RESET_SERVER_STREAM, RESET_CLIENT_STREAM, server_stream_ssn);
+    }
+    if (wait_for_stream_reset_event(s, SCTP_STREAM_RESET_INCOMING_SSN,
+                                    RESET_SERVER_STREAM) < 0) {
+        return -1;
     }
     memset(reset_storage, 0, sizeof(reset_storage));
     reset->srs_assoc_id = SCTP_CURRENT_ASSOC;
@@ -624,6 +660,12 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                 return -1;
             }
             notification = (union sctp_notification *)data;
+            if (notification->sn_header.sn_type == SCTP_STREAM_RESET_EVENT) {
+                if (remember_stream_reset_notification(data, (size_t)length) < 0) {
+                    return -1;
+                }
+                continue;
+            }
             if (notification->sn_header.sn_type != SCTP_ASSOC_CHANGE ||
                 (size_t)length < sizeof(struct sctp_assoc_change)) {
                 fprintf(stderr, "unexpected SCTP notification type %u\n",

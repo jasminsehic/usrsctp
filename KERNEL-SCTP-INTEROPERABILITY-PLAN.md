@@ -1041,3 +1041,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected the client test implementation so the observed server stream-3 SSN is stored in the reset-test function scope and used by the later echo assertion.
 - Removed an accidental source-generation replacement statement from the C function. The intended runtime logic remains: kernel stream 2 probe must use SSN 0; the stream-3 probe records its current SSN; the subsequent echo must use the next SSN.
 - No CI result is claimed for the previous generated source. Rebuild is required.
+
+
+### Commit 123 - preserve reset notifications that race with application data
+
+- Latest run [52604948563](https://github.com/jasminsehic/usrsctp/actions/runs/52604948563) failed on both kernels during stream reconfiguration. The client received SCTP notification type 9 (RFC 6525 stream-reset event) while it was waiting for the stream-4 application echo. Its generic data reader treated every notification other than association-change as fatal and exited. The kernel peer then saw EOF/reset while waiting for the reciprocal reset, which produced the misleading "truncated notification" / "connection reset by peer" server errors.
+- Updated the client to validate and retain stream-reset notifications even when they arrive ahead of the application message they are waiting for. The reset waiter consumes the recorded event rather than assuming notification arrival order. The test explicitly verifies the peer's incoming reset of stream 2 before requesting the client's outgoing reset of stream 3.
+- This is a test-harness notification-ordering defect, not evidence of a kernel or usrsctp protocol implementation defect. The next Linux and FreeBSD run must confirm the diagnosis.
