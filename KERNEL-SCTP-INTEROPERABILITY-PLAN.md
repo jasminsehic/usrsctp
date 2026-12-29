@@ -141,3 +141,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The existing `test_kernel_sctp_server` now includes the feature implementation and accepts a `--feature` mode.
 - The original `--ip4|--ip6` baseline server path is retained unchanged.
 - This is still not build-integrated or verified; CMake and runner integration are the next steps.
+
+
+### Commit 7 - register the feature client in CMake
+
+- Added `sctp_interop_client.c` to the existing `check_programs` list, so it is built and linked against usrsctp through the standard programs target.
+- No new workflow or CTest manifest entry was added. Kernel interoperability remains driven by the existing shell runner.
