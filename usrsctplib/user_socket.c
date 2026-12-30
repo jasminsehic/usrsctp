@@ -3202,6 +3202,15 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	}
 
 	if (!use_udp_tunneling) {
+		if ((ip->ip_dst.s_addr == htonl(0xc0000203U)) ||
+		    (ip->ip_dst.s_addr == htonl(0x7f000002U))) {
+			SCTP_ADDIP_LOG("IPv4 raw SCTP output destination=%u.%u.%u.%u bytes=%u",
+			               ((const uint8_t *)&ip->ip_dst)[0],
+			               ((const uint8_t *)&ip->ip_dst)[1],
+			               ((const uint8_t *)&ip->ip_dst)[2],
+			               ((const uint8_t *)&ip->ip_dst)[3],
+			               (unsigned int)SCTP_BUF_LEN(m));
+		}
 		if (ip->ip_src.s_addr == INADDR_ANY) {
 			/* TODO get addr of outgoing interface */
 			SCTP_PRINTF("Why did the SCTP implementation did not choose a source address?\n");

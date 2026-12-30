@@ -5240,9 +5240,10 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 			               stcb != NULL, netp != NULL,
 			               (netp != NULL) && (*netp != NULL));
 			if ((stcb != NULL) && (netp != NULL) && (*netp != NULL)) {
-				SCTP_ADDIP_LOG("SCTP HEARTBEAT request path state=0x%x errors=%u",
+				SCTP_ADDIP_LOG("SCTP HEARTBEAT request path state=0x%x errors=%u remote_udp_port=%u",
 				               (unsigned int)(*netp)->dest_state,
-				               (unsigned int)(*netp)->error_count);
+				               (unsigned int)(*netp)->error_count,
+				               (unsigned int)ntohs((*netp)->port));
 				SCTP_STAT_INCR(sctps_recvheartbeat);
 				sctp_send_heartbeat_ack(stcb, m, *offset,
 				                        chk_length, *netp);
