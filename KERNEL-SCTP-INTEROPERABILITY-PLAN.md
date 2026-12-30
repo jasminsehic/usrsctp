@@ -1229,3 +1229,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review of the first one-to-many implementation found that it assumed COMM_UP notifications would arrive in the same order as the two destination-address sends. SCTP does not guarantee that independent associations establish in that order.
 - Changed client response validation to identify the association by its returned association ID and the test message by its stream/sequence fields, independently of COMM_UP ordering. Changed the native server to map each stream to the association ID observed on that message rather than assuming the first message belongs to the first-created association.
 - The one-to-many scenario remains pending compilation and runtime verification.
+
+
+### Commit 147 - correct native one-to-many server compile-time constants
+
+- Run [52652112934](https://github.com/jasminsehic/usrsctp/actions/runs/52652112934) exposed two compile errors in the new native one-to-many server helper before any runtime test: it referenced the feature client's `SIZE` macro rather than the server's `FEATURE_SIZE`, and attempted `sizeof(struct sctp_tlv)` although the native kernel headers leave that type incomplete in this translation unit.
+- Replaced the message-size reference with `FEATURE_SIZE` and validate the four-byte SCTP notification header length directly. This preserves the intended bounds check without depending on a private/incomplete type.
+- No one-to-many runtime result is claimed; a new Linux/FreeBSD run is required.

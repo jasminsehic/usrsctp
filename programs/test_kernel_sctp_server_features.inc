@@ -1016,7 +1016,7 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
         if (msg.msg_flags & MSG_NOTIFICATION) {
             union sctp_notification *notification =
                 (union sctp_notification *)data;
-            if ((size_t)length < sizeof(struct sctp_tlv) ||
+            if ((size_t)length < 4U ||
                 notification->sn_header.sn_type != SCTP_ASSOC_CHANGE ||
                 (size_t)length < sizeof(struct sctp_assoc_change) ||
                 notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
@@ -1036,7 +1036,7 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
                 break;
             }
         }
-        if (length != SIZE || !(msg.msg_flags & MSG_EOR) || ri == NULL ||
+        if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) || ri == NULL ||
             ri->rcv_assoc_id == 0) {
             fprintf(stderr, "invalid one-to-many kernel receive metadata\n");
             goto out;
