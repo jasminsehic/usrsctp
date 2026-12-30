@@ -913,92 +913,14 @@ feature_client_stream_reset(int fd, int control_fd, int family, uint16_t remote_
 
 
 static int
-serve_one_to_many(uint16_t port, uint16_t remote_udp)
+serve_one_to_many_association(int fd, unsigned int expected_stream)
 {
-    int fd = -1, reuse = 1, result = 1;
-    unsigned int received_count = 0;
-    unsigned int acknowledgement_count = 0;
-    int acknowledgement_seen[2] = {0, 0};
-    sctp_assoc_t association_ids[2] = {0, 0};
+    int association_up = 0;
+    int request_seen = 0;
+    int acknowledgement_seen = 0;
+    sctp_assoc_t association_id = 0;
 
-    fd = socket(AF_INET, SOCK_SEQPACKET, IPPROTO_SCTP);
-    if (fd < 0) {
-        perror("one-to-many kernel socket");
-        goto out;
-    }
-    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
-        set_feature_receive_timeout(fd) < 0) {
-        perror("one-to-many socket options");
-        goto out;
-    }
-    {
-        struct sctp_initmsg init;
-        int receive_info = 1;
-        struct sctp_assoc_value context;
-        struct sctp_event event;
-        memset(&init, 0, sizeof(init));
-        init.sinit_num_ostreams = 4;
-        init.sinit_max_instreams = 16;
-        if (setsockopt(fd, IPPROTO_SCTP, SCTP_INITMSG,
-                       &init, sizeof(init)) < 0 ||
-            setsockopt(fd, IPPROTO_SCTP, SCTP_RECVRCVINFO,
-                       &receive_info, sizeof(receive_info)) < 0) {
-            perror("one-to-many SCTP options");
-            goto out;
-        }
-        context.assoc_id = SCTP_FUTURE_ASSOC;
-        context.assoc_value = SERVER_CONTEXT;
-        if (setsockopt(fd, IPPROTO_SCTP, SCTP_CONTEXT,
-                       &context, sizeof(context)) < 0) {
-            perror("one-to-many SCTP_CONTEXT");
-            goto out;
-        }
-        memset(&event, 0, sizeof(event));
-        event.se_assoc_id = SCTP_FUTURE_ASSOC;
-        event.se_type = SCTP_ASSOC_CHANGE;
-        event.se_on = 1;
-        if (setsockopt(fd, IPPROTO_SCTP, SCTP_EVENT,
-                       &event, sizeof(event)) < 0) {
-            perror("one-to-many SCTP_EVENT");
-            goto out;
-        }
-    }
-#if defined(__FreeBSD__)
-    if (set_remote_encapsulation(fd, AF_INET, remote_udp, 1) < 0) {
-        perror("one-to-many remote UDP encapsulation");
-        goto out;
-    }
-#else
-    (void)remote_udp;
-#endif
-    {
-        struct sockaddr_in local_addresses[2];
-        memset(local_addresses, 0, sizeof(local_addresses));
-        local_addresses[0].sin_family = AF_INET;
-        local_addresses[0].sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        local_addresses[1].sin_family = AF_INET;
-        local_addresses[1].sin_addr.s_addr = htonl(INADDR_LOOPBACK + 1U);
-        local_addresses[0].sin_port = htons(port);
-        local_addresses[1].sin_port = htons(port);
-#if defined(__FreeBSD__)
-        local_addresses[0].sin_len = sizeof(local_addresses[0]);
-        local_addresses[1].sin_len = sizeof(local_addresses[1]);
-#endif
-        if (sctp_bindx(fd, (struct sockaddr *)local_addresses, 2,
-                       SCTP_BINDX_ADD_ADDR) < 0) {
-            perror("one-to-many kernel sctp_bindx");
-            goto out;
-        }
-    }
-    if (listen(fd, 4) < 0) {
-        perror("one-to-many kernel listen");
-        goto out;
-    }
-    printf("READY feature=one-to-many sctp_port=%u remote_udp_port=%u\n",
-           (unsigned int)port, (unsigned int)remote_udp);
-    fflush(stdout);
-
-    while (received_count < 2 || acknowledgement_count < 2) {
+    while (!request_seen) {
         uint8_t data[128];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
         struct iovec iov;
@@ -1006,6 +928,7 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
         struct cmsghdr *cm;
         struct sctp_rcvinfo *ri = NULL;
         ssize_t length;
+
         memset(&msg, 0, sizeof(msg));
         memset(control, 0, sizeof(control));
         iov.iov_base = data;
@@ -1017,8 +940,8 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
         length = recvmsg(fd, &msg, 0);
         if (length < 0) {
             if (errno == EINTR) continue;
-            perror("one-to-many kernel recvmsg");
-            goto out;
+            perror("one-to-many kernel recvmsg request");
+            return -1;
         }
         if (msg.msg_flags & MSG_NOTIFICATION) {
             union sctp_notification *notification =
@@ -1028,19 +951,13 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
                 (size_t)length < sizeof(struct sctp_assoc_change) ||
                 notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
                 notification->sn_assoc_change.sac_assoc_id == 0) {
-                fprintf(stderr, "invalid one-to-many kernel notification type=%u state=%u error=%u assoc=%u length=%ld\n",
-                        (unsigned int)notification->sn_header.sn_type,
-                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
-                        (unsigned int)notification->sn_assoc_change.sac_state : 0U,
-                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
-                        (unsigned int)notification->sn_assoc_change.sac_error : 0U,
-                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
-                        (unsigned int)notification->sn_assoc_change.sac_assoc_id : 0U,
-                        (long)length);
-                goto out;
+                fprintf(stderr, "invalid one-to-many kernel COMM_UP notification\n");
+                return -1;
             }
-            fprintf(stderr, "kernel one-to-many COMM_UP association=%u\n",
-                    (unsigned int)notification->sn_assoc_change.sac_assoc_id);
+            association_up = 1;
+            association_id = notification->sn_assoc_change.sac_assoc_id;
+            fprintf(stderr, "kernel one-to-many COMM_UP stream=%u association=%u\n",
+                    expected_stream, (unsigned int)association_id);
             continue;
         }
         for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
@@ -1051,87 +968,212 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
                 break;
             }
         }
-        if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) || ri == NULL ||
-            ri->rcv_assoc_id == 0) {
-            fprintf(stderr, "invalid one-to-many kernel receive metadata\n");
-            goto out;
+        if (!association_up || length != FEATURE_SIZE ||
+            !(msg.msg_flags & MSG_EOR) || ri == NULL ||
+            ri->rcv_assoc_id != association_id ||
+            ri->rcv_sid != expected_stream ||
+            ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+            ri->rcv_context != SERVER_CONTEXT) {
+            fprintf(stderr, "invalid one-to-many kernel request metadata\n");
+            return -1;
         }
         {
             uint32_t magic;
             uint16_t stream, sequence;
-            unsigned int stream_index;
             memcpy(&magic, data, 4);
             memcpy(&stream, data + 6, 2);
             memcpy(&sequence, data + 8, 2);
-            stream_index = (unsigned int)ntohs(stream);
-            if (stream_index >= 2 ||
-                ntohl(magic) != FEATURE_MAGIC || data[4] != 1 ||
-                ri->rcv_sid != stream_index ||
-                ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
-                ri->rcv_context != SERVER_CONTEXT ||
+            if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 ||
+                data[5] != 1 || ntohs(stream) != expected_stream ||
+                ntohs(sequence) != (uint16_t)(800U + expected_stream) ||
                 memcmp(data + 12, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "one-to-many kernel message validation failed\n");
-                goto out;
+                fprintf(stderr, "one-to-many kernel request payload mismatch\n");
+                return -1;
             }
-            if (data[5] == 3) {
-                if (association_ids[stream_index] != ri->rcv_assoc_id ||
-                    acknowledgement_seen[stream_index] ||
-                    ntohs(sequence) != (uint16_t)(900U + stream_index)) {
-                    fprintf(stderr, "one-to-many association acknowledgement mismatch\n");
-                    goto out;
-                }
-                acknowledgement_seen[stream_index] = 1;
-                acknowledgement_count++;
-                fprintf(stderr, "kernel received acknowledgement on association=%u\n",
-                        (unsigned int)ri->rcv_assoc_id);
-                continue;
+        }
+        data[5] = 2;
+        {
+            char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+            struct iovec siov;
+            struct msghdr smsg;
+            struct cmsghdr *scm;
+            struct sctp_sndinfo *snd;
+            memset(&smsg, 0, sizeof(smsg));
+            memset(send_control, 0, sizeof(send_control));
+            siov.iov_base = data;
+            siov.iov_len = (size_t)length;
+            smsg.msg_iov = &siov;
+            smsg.msg_iovlen = 1;
+            smsg.msg_control = send_control;
+            smsg.msg_controllen = sizeof(send_control);
+            scm = CMSG_FIRSTHDR(&smsg);
+            scm->cmsg_level = IPPROTO_SCTP;
+            scm->cmsg_type = SCTP_SNDINFO;
+            scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
+            snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
+            memset(snd, 0, sizeof(*snd));
+            snd->snd_assoc_id = association_id;
+            snd->snd_sid = ri->rcv_sid;
+            snd->snd_ppid = ri->rcv_ppid;
+            if (sendmsg(fd, &smsg, 0) != length) {
+                perror("one-to-many kernel sendmsg");
+                return -1;
             }
-            if (data[5] != 1 || association_ids[stream_index] != 0 ||
-                ntohs(sequence) != (uint16_t)(800U + stream_index)) {
-                fprintf(stderr, "one-to-many kernel request sequence or association mismatch\n");
-                goto out;
+        }
+        fprintf(stderr, "kernel routed one-to-many reply stream=%u association=%u\n",
+                expected_stream, (unsigned int)association_id);
+        request_seen = 1;
+    }
+
+    while (!acknowledgement_seen) {
+        uint8_t data[128];
+        char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
+        struct iovec iov;
+        struct msghdr msg;
+        struct cmsghdr *cm;
+        struct sctp_rcvinfo *ri = NULL;
+        ssize_t length;
+
+        memset(&msg, 0, sizeof(msg));
+        memset(control, 0, sizeof(control));
+        iov.iov_base = data;
+        iov.iov_len = sizeof(data);
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control;
+        msg.msg_controllen = sizeof(control);
+        length = recvmsg(fd, &msg, 0);
+        if (length < 0) {
+            if (errno == EINTR) continue;
+            perror("one-to-many kernel recvmsg acknowledgement");
+            return -1;
+        }
+        if (msg.msg_flags & MSG_NOTIFICATION) continue;
+        for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
+            if (cm->cmsg_level == IPPROTO_SCTP &&
+                cm->cmsg_type == SCTP_RCVINFO &&
+                cm->cmsg_len >= CMSG_LEN(sizeof(struct sctp_rcvinfo))) {
+                ri = (struct sctp_rcvinfo *)CMSG_DATA(cm);
+                break;
             }
-            association_ids[stream_index] = ri->rcv_assoc_id;
-            data[5] = 2;
-            {
-                char send_control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
-                struct iovec siov;
-                struct msghdr smsg;
-                struct cmsghdr *scm;
-                struct sctp_sndinfo *snd;
-                memset(&smsg, 0, sizeof(smsg));
-                memset(send_control, 0, sizeof(send_control));
-                siov.iov_base = data;
-                siov.iov_len = (size_t)length;
-                smsg.msg_iov = &siov;
-                smsg.msg_iovlen = 1;
-                smsg.msg_control = send_control;
-                smsg.msg_controllen = sizeof(send_control);
-                scm = CMSG_FIRSTHDR(&smsg);
-                scm->cmsg_level = IPPROTO_SCTP;
-                scm->cmsg_type = SCTP_SNDINFO;
-                scm->cmsg_len = CMSG_LEN(sizeof(struct sctp_sndinfo));
-                snd = (struct sctp_sndinfo *)CMSG_DATA(scm);
-                memset(snd, 0, sizeof(*snd));
-                snd->snd_assoc_id = ri->rcv_assoc_id;
-                snd->snd_sid = ri->rcv_sid;
-                snd->snd_ppid = ri->rcv_ppid;
-                if (sendmsg(fd, &smsg, 0) != length) {
-                    perror("one-to-many kernel sendmsg");
-                    goto out;
-                }
+        }
+        if (length != FEATURE_SIZE || !(msg.msg_flags & MSG_EOR) ||
+            ri == NULL || ri->rcv_assoc_id != association_id ||
+            ri->rcv_sid != expected_stream ||
+            ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
+            ri->rcv_context != SERVER_CONTEXT) {
+            fprintf(stderr, "invalid one-to-many association acknowledgement metadata\n");
+            return -1;
+        }
+        {
+            uint32_t magic;
+            uint16_t stream, sequence;
+            memcpy(&magic, data, 4);
+            memcpy(&stream, data + 6, 2);
+            memcpy(&sequence, data + 8, 2);
+            if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 ||
+                data[5] != 3 || ntohs(stream) != expected_stream ||
+                ntohs(sequence) != (uint16_t)(900U + expected_stream) ||
+                memcmp(data + 12, "SCTPTEST", 8) != 0) {
+                fprintf(stderr, "one-to-many association acknowledgement payload mismatch\n");
+                return -1;
             }
-            fprintf(stderr, "kernel routed reply on association=%u stream=%u\n",
-                    (unsigned int)ri->rcv_assoc_id, (unsigned int)ri->rcv_sid);
-            received_count++;
+        }
+        acknowledgement_seen = 1;
+        fprintf(stderr, "kernel received one-to-many acknowledgement stream=%u association=%u\n",
+                expected_stream, (unsigned int)association_id);
+    }
+    return 0;
+}
+
+static int
+serve_one_to_many(uint16_t port, uint16_t remote_udp)
+{
+    int fd[2] = {-1, -1};
+    int reuse = 1;
+    unsigned int i;
+    int result = 1;
+
+    if (port == UINT16_MAX) {
+        fprintf(stderr, "one-to-many SCTP port range overflows\n");
+        goto out;
+    }
+    for (i = 0; i < 2; i++) {
+        struct sockaddr_in local;
+        struct sctp_initmsg init;
+        struct sctp_assoc_value context;
+        struct sctp_event event;
+        int receive_info = 1;
+
+        fd[i] = socket(AF_INET, SOCK_SEQPACKET, IPPROTO_SCTP);
+        if (fd[i] < 0) {
+            perror("one-to-many kernel socket");
+            goto out;
+        }
+        memset(&init, 0, sizeof(init));
+        init.sinit_num_ostreams = 4;
+        init.sinit_max_instreams = 16;
+        if (setsockopt(fd[i], SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
+            set_feature_receive_timeout(fd[i]) < 0 ||
+            setsockopt(fd[i], IPPROTO_SCTP, SCTP_INITMSG,
+                       &init, sizeof(init)) < 0 ||
+            setsockopt(fd[i], IPPROTO_SCTP, SCTP_RECVRCVINFO,
+                       &receive_info, sizeof(receive_info)) < 0) {
+            perror("one-to-many SCTP socket options");
+            goto out;
+        }
+        context.assoc_id = SCTP_FUTURE_ASSOC;
+        context.assoc_value = SERVER_CONTEXT;
+        if (setsockopt(fd[i], IPPROTO_SCTP, SCTP_CONTEXT,
+                       &context, sizeof(context)) < 0) {
+            perror("one-to-many SCTP_CONTEXT");
+            goto out;
+        }
+        memset(&event, 0, sizeof(event));
+        event.se_assoc_id = SCTP_FUTURE_ASSOC;
+        event.se_type = SCTP_ASSOC_CHANGE;
+        event.se_on = 1;
+        if (setsockopt(fd[i], IPPROTO_SCTP, SCTP_EVENT,
+                       &event, sizeof(event)) < 0) {
+            perror("one-to-many SCTP_EVENT");
+            goto out;
+        }
+#if defined(__FreeBSD__)
+        if (set_remote_encapsulation(fd[i], AF_INET, remote_udp, 0) < 0) {
+            perror("one-to-many remote UDP encapsulation");
+            goto out;
+        }
+#endif
+        memset(&local, 0, sizeof(local));
+#if defined(__FreeBSD__)
+        local.sin_len = sizeof(local);
+#endif
+        local.sin_family = AF_INET;
+        local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        local.sin_port = htons((uint16_t)(port + i));
+        if (bind(fd[i], (struct sockaddr *)&local, sizeof(local)) < 0 ||
+            listen(fd[i], 1) < 0) {
+            perror("one-to-many kernel bind/listen");
+            goto out;
         }
     }
-    puts("PASS kernel one-to-many: two associations received and replies routed by association ID");
+    printf("READY feature=one-to-many sctp_ports=%u,%u remote_udp_port=%u\n",
+           (unsigned int)port, (unsigned int)(port + 1U),
+           (unsigned int)remote_udp);
+    fflush(stdout);
+
+    for (i = 0; i < 2; i++) {
+        if (serve_one_to_many_association(fd[i], i) < 0) goto out;
+    }
+    puts("PASS kernel one-to-many: two SOCK_SEQPACKET associations received and replies routed by association ID");
     result = 0;
 out:
-    if (fd >= 0) close(fd);
+    for (i = 0; i < 2; i++) {
+        if (fd[i] >= 0) close(fd[i]);
+    }
     return result;
 }
+
 
 static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp)

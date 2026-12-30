@@ -15,7 +15,6 @@ SERVER_PID=
 CAPTURE_PID=
 CLIENT_PID=
 PROXY_PID=
-ADDED_LOOPBACK_ALIAS=0
 
 usage()
 {
@@ -29,12 +28,6 @@ cleanup()
     if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
     if [ -n "$PROXY_PID" ]; then kill -TERM "$PROXY_PID" 2>/dev/null || true; wait "$PROXY_PID" 2>/dev/null || true; fi
-    if [ "$ADDED_LOOPBACK_ALIAS" -eq 1 ]; then
-        case "$(uname -s)" in
-            Linux) ip address del 127.0.0.2/8 dev lo 2>/dev/null || true ;;
-            FreeBSD) ifconfig lo0 inet 127.0.0.2 -alias 2>/dev/null || true ;;
-        esac
-    fi
     if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
 }
 trap cleanup 0
@@ -108,10 +101,6 @@ case "$(uname -s)" in
             exit 1
         }
         CAPTURE_INTERFACE=lo
-        if ! ip -4 address show dev lo | grep -q '127.0.0.2/'; then
-            ip address add 127.0.0.2/8 dev lo
-            ADDED_LOOPBACK_ALIAS=1
-        fi
         ;;
     FreeBSD)
         if ! kldstat -m sctp >/dev/null 2>&1; then
@@ -139,10 +128,6 @@ case "$(uname -s)" in
             exit 1
         }
         CAPTURE_INTERFACE=lo0
-        if ! ifconfig lo0 inet | grep -q '127.0.0.2'; then
-            ifconfig lo0 inet 127.0.0.2/32 alias
-            ADDED_LOOPBACK_ALIAS=1
-        fi
         ;;
     *)
         echo "This test supports Linux and FreeBSD kernels only." >&2
@@ -152,13 +137,8 @@ esac
 
 TMP_DIR=$(mktemp -d /tmp/usrsctp-kernel-test.XXXXXX)
 SERVER="$TMP_DIR/test_kernel_sctp_server"
-if [ "$(uname -s)" = "Linux" ]; then
-    cc -std=c99 -Wall -Wextra -Werror \
-        "$ROOT_DIR/programs/test_kernel_sctp_server.c" -lsctp -o "$SERVER"
-else
-    cc -std=c99 -Wall -Wextra -Werror \
-        "$ROOT_DIR/programs/test_kernel_sctp_server.c" -o "$SERVER"
-fi
+cc -std=c99 -Wall -Wextra -Werror \
+    "$ROOT_DIR/programs/test_kernel_sctp_server.c" -o "$SERVER"
 
 run_scenario()
 {
