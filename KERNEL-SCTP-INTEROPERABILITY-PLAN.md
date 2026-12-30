@@ -1544,3 +1544,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected the kernel-side lookup address to include the usrsctp peer's SCTP port (`server_port + 1000`); the previous check incorrectly used the native server's local SCTP port. RFC 6458 defines the option's address as the peer transport address and documents that the association ID is ignored for one-to-one sockets.
 - Before checking reachability, both endpoints now enable a 1-second heartbeat interval and request an immediate heartbeat for the newly added peer path using `SCTP_PEER_ADDR_PARAMS`. This makes path verification deterministic without relying on the default heartbeat interval.
 - This is a diagnostic correction and is not yet CI-verified. The next run must verify both Linux and FreeBSD address lookups and active-state transitions.
+
+
+
+### Commit 187 - inspect Linux's local SCTP bind list before reciprocal ADD-IP
+
+- Run [52690465362](https://github.com/jasminsehic/usrsctp/actions/runs/52690465362) failed on both platforms after adding the active-path assertions. Linux returned `EINVAL` from reciprocal kernel `sctp_bindx()`; FreeBSD accepted the address and delivered the usrsctp peer-address notification, but the path remained unconfirmed despite an explicit heartbeat request.
+- The Linux error is consistent with either an address already present in the endpoint's local bind list or a bind validation/port mismatch. Added a diagnostic using the native `sctp_getladdrs()` API immediately before reciprocal `sctp_bindx()` so the next log shows exactly which addresses the accepted kernel socket already owns.
+- The FreeBSD packet capture shows heartbeat traffic across the new address, but the outer UDP source/destination tuple does not provide an unambiguous independent path in this single-host loopback setup. Do not treat `SCTP_ADDR_ADDED` as proof that the new path is active.
+- This commit adds diagnostics only; no pass criteria have been relaxed. Next: use the local-address log to resolve Linux bindx, then correct the encapsulation path topology before asserting reciprocal path reachability/failover.

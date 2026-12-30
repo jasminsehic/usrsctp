@@ -1260,6 +1260,44 @@ out:
 }
 
 
+static void
+feature_log_local_addresses(int fd)
+{
+    struct sockaddr *addresses = NULL;
+    struct sockaddr *cursor;
+    int count, i;
+
+    count = sctp_getladdrs(fd, 0, &addresses);
+    if (count < 0) {
+        perror("kernel sctp_getladdrs before reciprocal ADD-IP");
+        return;
+    }
+    printf("kernel local SCTP addresses before reciprocal ADD-IP: count=%d\\n", count);
+    cursor = addresses;
+    for (i = 0; i < count; i++) {
+        char text[INET6_ADDRSTRLEN];
+        const void *address = NULL;
+        size_t length;
+
+        if (cursor->sa_family == AF_INET) {
+            address = &((struct sockaddr_in *)cursor)->sin_addr;
+            length = sizeof(struct sockaddr_in);
+        } else if (cursor->sa_family == AF_INET6) {
+            address = &((struct sockaddr_in6 *)cursor)->sin6_addr;
+            length = sizeof(struct sockaddr_in6);
+        } else {
+            break;
+        }
+        if (inet_ntop(cursor->sa_family, address, text, sizeof(text)) != NULL) {
+            printf("kernel local SCTP address[%d]=%s\\n", i, text);
+        }
+        cursor = (struct sockaddr *)((uint8_t *)cursor + length);
+    }
+    sctp_freeladdrs(addresses);
+    fflush(stdout);
+}
+
+
 static int
 feature_set_peer_address_heartbeat(int fd, const struct sockaddr_in *address)
 {
@@ -1420,6 +1458,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
     fflush(stdout);
+    feature_log_local_addresses(conn);
     memset(&added, 0, sizeof(added));
 #if defined(__FreeBSD__)
     added.sin_len = sizeof(added);
