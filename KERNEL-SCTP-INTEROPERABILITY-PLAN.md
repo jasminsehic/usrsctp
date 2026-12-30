@@ -1380,7 +1380,15 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 ### Commit 168 - validate first-come scheduler ordering rather than requiring interleaving
 
-- Run [52669857951](https://github.com/jasminsehic/usrsctp/actions/runs/52669857951) passed the existing matrix and the first five scheduler selections on FreeBSD. The first-come selection read back correctly and transferred/reassembled both 64 KiB messages, but the kernel peer correctly observed no cross-stream fragment interleaving and no early progress message.
-- The failure was an invalid test expectation: first-come preserves the application's submission order and must not be required to behave like round-robin schedulers. Added a dedicated native-server I-DATA FCFS mode that validates complete message delivery, no fragment interleaving, and progress-message delivery after the large messages. The client now waits for and validates the delayed progress response for FCFS.
+- Run [52669857951](https://github.com/jasminsehic/usrsctp/actions/runs/52669857951) passed the existing matrix and the first five scheduler selections on FreeBSD. The first-come selection read back correctly. The first five scheduler scenarios had passed in run 52669857951; first-come failed because the native peer's strict interleaving assertion was still applied. The client-side echo assertion added for the follow-up was also incorrect: the native server sends its two echo messages sequentially, so client-side echo arrival is not the evidence of usrsctp sender scheduling. The native server's receive-side interleaving assertion is the authoritative check.
+- The failure was an invalid test expectation: first-come preserves the application's submission order and must not be required to behave like round-robin schedulers. Added a dedicated native-server I-DATA FCFS mode that validates complete message delivery, no fragment interleaving, and progress-message delivery after the large messages. The client waits for and validates the progress response (which arrives before echoes for interleaving schedulers and after the two large messages for FCFS); it does not infer sender scheduling from the server's sequential echo order.
 - Linux remains negotiation-only for I-DATA and continues to verify scheduler option read-back and ordinary feature-message exchange.
 - The scheduler matrix remains incomplete until a new Linux/FreeBSD run passes all six selections.
+
+
+### Commit 169 - restrict scheduler interleaving assertions to the sender's receive peer
+
+- Run [52670789144](https://github.com/jasminsehic/usrsctp/actions/runs/52670789144) failed on the original round-robin-packet I-DATA IPv4 scenario. The native server had already confirmed that the usrsctp sender interleaved fragments; the client then incorrectly expected the server's echoed messages to arrive interleaved too.
+- The native server deliberately echoes the two reassembled messages as separate complete user messages, so the echo path is not evidence of the usrsctp sender scheduler. Removed that invalid client-side interleaving assertion while retaining the progress response check and exact message reassembly validation.
+- Scheduler-specific interleaving/order assertions remain at the native kernel receiver, where they observe the actual client-to-kernel traffic. For FCFS the receiver expects non-interleaved delivery and delayed progress; other schedulers retain the interleaving/progress-before-completion requirement.
+- Fresh cross-platform verification is required.

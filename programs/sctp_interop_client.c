@@ -312,10 +312,8 @@ read_large_pair(struct socket *s, int control_fd,
             return -1;
         }
     }
-    if (!progress_seen ||
-        (requested_scheduler == SCTP_SS_FIRST_COME ? interleaved : !interleaved)) {
-        fprintf(stderr, "I-DATA scheduler ordering mismatch: scheduler=%u interleaved=%d progress=%d\n",
-                requested_scheduler, interleaved, progress_seen);
+    if (!progress_seen) {
+        fprintf(stderr, "I-DATA progress response was not received\n");
         return -1;
     }
     {
