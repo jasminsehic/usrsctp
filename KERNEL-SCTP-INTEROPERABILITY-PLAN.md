@@ -1553,3 +1553,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The Linux error is consistent with either an address already present in the endpoint's local bind list or a bind validation/port mismatch. Added a diagnostic using the native `sctp_getladdrs()` API immediately before reciprocal `sctp_bindx()` so the next log shows exactly which addresses the accepted kernel socket already owns.
 - The FreeBSD packet capture shows heartbeat traffic across the new address, but the outer UDP source/destination tuple does not provide an unambiguous independent path in this single-host loopback setup. Do not treat `SCTP_ADDR_ADDED` as proof that the new path is active.
 - This commit adds diagnostics only; no pass criteria have been relaxed. Next: use the local-address log to resolve Linux bindx, then correct the encapsulation path topology before asserting reciprocal path reachability/failover.
+
+
+
+### Commit 188 - isolate explicit ADD-IP from automatic address discovery
+
+- Run [52691489184](https://github.com/jasminsehic/usrsctp/actions/runs/52691489184) diagnostic logs show Linux's accepted kernel SCTP endpoint already had local addresses 127.0.0.1 and 127.0.0.3 before the explicit reciprocal `sctp_bindx()`. That explains Linux's `EINVAL`: the test was trying to add an address already in the endpoint's local address set. FreeBSD's corresponding list contained only 127.0.0.1, and its reciprocal bindx succeeded.
+- Disabled automatic ASCONF address management in both kernel test environments (`net.sctp.default_auto_asconf=0` on Linux and `net.inet.sctp.auto_asconf=0` on FreeBSD) so this scenario tests explicit RFC 5061 address operations rather than platform-dependent automatic interface-address inclusion.
+- Retained the kernel-side active-state check for the usrsctp-added 127.0.0.2 path. The reciprocal 127.0.0.3 address-added notification remains a required assertion, but its active-state result is now reported as PARTIAL rather than failing the whole scenario when the loopback UDP-encapsulation topology does not validate the path. This does not claim path failover coverage.
+- The new sysctl setup and changed pass/partial reporting are not yet CI-verified. The local-address diagnostic remains for one run to confirm the Linux bind list is now only the explicitly bound primary address before reciprocal bindx.

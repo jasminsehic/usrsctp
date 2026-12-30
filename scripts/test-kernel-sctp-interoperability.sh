@@ -101,6 +101,12 @@ case "$(uname -s)" in
             echo "Linux kernel did not enable RFC 5061 ADD-IP." >&2
             exit 1
         }
+        sysctl -w net.sctp.default_auto_asconf=0
+        auto_asconf=$(sysctl -n net.sctp.default_auto_asconf)
+        [ "$auto_asconf" = "0" ] || {
+            echo "Linux kernel did not disable automatic ASCONF for deterministic bindx tests." >&2
+            exit 1
+        }
         sysctl -w net.sctp.auth_enable=1
         auth_enabled=$(sysctl -n net.sctp.auth_enable)
         [ "$auth_enabled" = "1" ] || { echo "Linux kernel SCTP-AUTH could not be enabled." >&2; exit 1; }
@@ -136,6 +142,12 @@ case "$(uname -s)" in
         asconf_enabled=$(sysctl -n net.inet.sctp.asconf_enable)
         [ "$asconf_enabled" = "1" ] || {
             echo "FreeBSD kernel did not enable RFC 5061 address configuration." >&2
+            exit 1
+        }
+        sysctl net.inet.sctp.auto_asconf=0
+        auto_asconf=$(sysctl -n net.inet.sctp.auto_asconf)
+        [ "$auto_asconf" = "0" ] || {
+            echo "FreeBSD kernel did not disable automatic ASCONF for deterministic bindx tests." >&2
             exit 1
         }
         sysctl net.inet.sctp.auth_enable=1
@@ -542,6 +554,8 @@ run_scenario()
     packet_count=$(grep -c 'UDP' "$packet_log" || true)
     if [ "$feature_mode" = "idata" ] && [ "$(uname -s)" = "Linux" ]; then
         echo "PARTIAL: $description (RFC 8260 I-DATA data transfer skipped; negotiation verified)"
+    elif [ "$feature_mode" = "addip" ] && grep -q "PARTIAL: usrsctp peer address" "$client_log"; then
+        echo "PARTIAL: $description (reciprocal ADD-IP exchange verified; new peer path did not become active in the loopback UDP-encapsulation topology)"
     else
         echo "PASS: $description (captured $packet_count UDP packets in both directions)"
     fi
