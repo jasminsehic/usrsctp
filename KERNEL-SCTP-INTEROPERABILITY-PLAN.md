@@ -1527,3 +1527,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Extended the ADD-IP scenario from a one-way client address addition to a reciprocal exchange. After the kernel peer observes usrsctp's 127.0.0.2 address, it dynamically adds 127.0.0.3 using the native `sctp_bindx(SCTP_BINDX_ADD_ADDR)` API. The usrsctp client now subscribes to `SCTP_PEER_ADDR_CHANGE` and requires `SCTP_ADDR_ADDED` for 127.0.0.3 before reporting success.
 - The runner provisions and cleans both loopback aliases only for the ADD-IP scenario. Linux links the native `sctp_bindx` wrapper from libsctp; FreeBSD provides it in libc.
 - This commit introduces reciprocal ADD-IP but is not yet verified. The next CI run must establish whether both kernel implementations deliver the reciprocal peer-address notification correctly.
+
+
+
+### Commit 185 - verify reciprocal ADD-IP and active peer paths
+
+- Run [52688453546](https://github.com/jasminsehic/usrsctp/actions/runs/52688453546) passed on Ubuntu 24.04 and FreeBSD 15. Both logs confirm the reciprocal kernel `sctp_bindx()` and the usrsctp `SCTP_ADDR_ADDED` notification for 127.0.0.3. The complete 27-scenario matrix passed on both platforms.
+- Added `SCTP_GET_PEER_ADDR_INFO` checks after the address-added notifications. The native kernel now waits for its peer address 127.0.0.2 to reach `SCTP_ACTIVE`; usrsctp waits for the reciprocal 127.0.0.3 path to become active. This separates address-list acceptance from path reachability.
+- This active-state extension is not yet CI-verified. Next tasks remain primary-path selection, deterministic path failure/failover, configurable delay/general packet-loss profiles, Linux I-DATA investigation, and final audit.

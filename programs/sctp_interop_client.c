@@ -1416,9 +1416,34 @@ out:
 
 
 static int
+wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
+{
+    int attempt;
+
+    for (attempt = 0; attempt < 15; attempt++) {
+        struct sctp_paddrinfo info;
+        socklen_t length = sizeof(info);
+
+        memset(&info, 0, sizeof(info));
+        memcpy(&info.spinfo_address, address, sizeof(*address));
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                               &info, &length) < 0) {
+            return (-1);
+        }
+        if (info.spinfo_state == SCTP_ACTIVE) {
+            return (0);
+        }
+        sleep(1);
+    }
+    errno = ETIMEDOUT;
+    return (-1);
+}
+
+
+static int
 run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
 {
-    struct sockaddr_in local, peer, added;
+    struct sockaddr_in local, peer, added, peer_secondary;
     struct sctp_initmsg init;
     struct sctp_udpencaps enc;
     struct sctp_assoc_value asconf;
@@ -1577,7 +1602,18 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             }
         }
     }
-    puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
+    memset(&peer_secondary, 0, sizeof(peer_secondary));
+    peer_secondary.sin_family = AF_INET;
+    peer_secondary.sin_port = htons(port);
+    peer_secondary.sin_addr.s_addr = htonl(0x7f000003U);
+#if defined(HAVE_SIN_LEN)
+    peer_secondary.sin_len = sizeof(peer_secondary);
+#endif
+    if (wait_peer_address_active(s, &peer_secondary) < 0) {
+        perror("usrsctp peer address 127.0.0.3 did not become active");
+        goto out;
+    }
+    puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3, notified SCTP_ADDR_ADDED and path became active");
     fflush(stdout);
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("ADD-IP graceful shutdown");

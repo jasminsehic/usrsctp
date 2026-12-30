@@ -1261,6 +1261,31 @@ out:
 
 
 static int
+feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
+{
+    int attempt;
+
+    for (attempt = 0; attempt < 15; attempt++) {
+        struct sctp_paddrinfo info;
+        socklen_t length = sizeof(info);
+
+        memset(&info, 0, sizeof(info));
+        memcpy(&info.spinfo_address, address, sizeof(*address));
+        if (getsockopt(fd, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                       &info, &length) < 0) {
+            return (-1);
+        }
+        if (info.spinfo_state == SCTP_ACTIVE) {
+            return (0);
+        }
+        sleep(1);
+    }
+    errno = ETIMEDOUT;
+    return (-1);
+}
+
+
+static int
 serve_addip(uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
@@ -1368,6 +1393,32 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             }
         }
     }
+    memset(&added, 0, sizeof(added));
+#if defined(__FreeBSD__)
+    added.sin_len = sizeof(added);
+#endif
+    added.sin_family = AF_INET;
+    added.sin_addr.s_addr = htonl(0x7f000003U);
+    added.sin_port = htons(port);
+    if (sctp_bindx(conn, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
+        perror("kernel reciprocal sctp_bindx ADD-IP");
+        goto out;
+    }
+    puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
+    fflush(stdout);
+    memset(&added, 0, sizeof(added));
+#if defined(__FreeBSD__)
+    added.sin_len = sizeof(added);
+#endif
+    added.sin_family = AF_INET;
+    added.sin_addr.s_addr = htonl(0x7f000002U);
+    added.sin_port = htons(port);
+    if (feature_wait_peer_address_active(conn, &added) < 0) {
+        perror("kernel peer address 127.0.0.2 did not become active");
+        goto out;
+    }
+    puts("PASS kernel RFC 5061 ADD-IP: usrsctp peer address 127.0.0.2 became active");
+    fflush(stdout);
     memset(&added, 0, sizeof(added));
 #if defined(__FreeBSD__)
     added.sin_len = sizeof(added);
