@@ -75,7 +75,7 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 
 ### Phase 5: authentication and address management
 
-- [ ] Configure a shared SCTP-AUTH key and verify authenticated chunk negotiation/use.
+- [x] Configure a shared SCTP-AUTH key and verify authenticated chunk negotiation/use. Both endpoints require AUTH for RE-CONFIG; the relay observes AUTH chunks in both directions over IPv4 and IPv6 on Linux and FreeBSD.
 - [ ] Exercise initial multihoming where both kernels support it.
 - [ ] Exercise RFC 5061 address add/remove and peer-address notifications where enabled.
 - [ ] Verify primary-path selection and path failover with controlled impairment.
@@ -100,12 +100,12 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 ### Integration and completion
 
 - [x] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [x] Run eighteen scenarios on Linux: six baseline, two stream-addition, four reset-direction, four PR-SCTP and two I-DATA negotiation scenarios. Linux I-DATA data transfer is explicitly partial/negotiation-only.
-- [x] Run eighteen scenarios on FreeBSD 15: six baseline, two stream-addition, four reset-direction, four PR-SCTP and two full I-DATA data-transfer scenarios.
-- [x] Verify the current common matrix on both platforms: [run 52617151584](https://github.com/jasminsehic/usrsctp/actions/runs/52617151584) passed all eighteen scenarios on Linux and FreeBSD 15.
+- [x] Run twenty scenario invocations on Linux: six baseline, two I-DATA negotiation-only, two stream-addition, four reset-direction, two AUTH and four PR-SCTP. Linux I-DATA data transfer is explicitly partial/negotiation-only.
+- [x] Run twenty scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, two stream-addition, four reset-direction, two AUTH and four PR-SCTP.
+- [x] Verify the expanded matrix on both platforms: [run 52650007429](https://github.com/jasminsehic/usrsctp/actions/runs/52650007429) passed all twenty scenario invocations on Linux and FreeBSD 15. Linux's two I-DATA invocations are explicitly partial (negotiation only); FreeBSD's two I-DATA invocations verify actual data transfer.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [x] Confirm no new workflow was added; changes remain on the PR #71 branch.
-- [ ] Implement and verify RFC 4895 AUTH.
+- [x] Implement and verify RFC 4895 AUTH over IPv4 and IPv6 on Linux and FreeBSD.
 - [ ] Implement and verify multihoming and RFC 5061 ADD-IP/address notifications.
 - [ ] Implement and verify primary-path selection and failover under controlled impairment.
 - [ ] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations and per-association routing/metadata.
@@ -1206,3 +1206,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52649279378](https://github.com/jasminsehic/usrsctp/actions/runs/52649279378) validated the proxy lifecycle fix: Linux AUTH IPv4 completed the exchange, the proxy observed authenticated chunks in both directions, printed its `mode=auth` summary and exited cleanly.
 - The runner then failed because the shared proxy-validation block still unconditionally required a `DROP PR-SCTP DATA` log line before branching into AUTH-specific checks. That requirement is valid only for PR-SCTP scenarios.
 - Moved the DATA-drop assertion into the PR-SCTP branch. AUTH now checks only bidirectional AUTH observation; PR-SCTP checks DATA drop and subsequent FORWARD-TSN. The Linux run stopped at AUTH IPv4, so the corrected path needs a fresh complete Linux/FreeBSD run.
+
+
+### Commit 144 - verify AUTH and the expanded twenty-scenario matrix
+
+- Run [52650007429](https://github.com/jasminsehic/usrsctp/actions/runs/52650007429) completed successfully on both Ubuntu 24.04 and FreeBSD 15.
+- Both platforms passed the six baseline scenarios, stream addition over IPv4/IPv6, kernel-originated and usrsctp-originated stream reset over IPv4/IPv6, AUTH over IPv4/IPv6, and PR-SCTP TTL/RTX over IPv4/IPv6. FreeBSD also passed actual I-DATA data transfer over both families. Linux I-DATA negotiation passed but the data exchange remains explicitly skipped.
+- The AUTH relay summary confirmed authenticated chunks in both directions for all four platform/address-family AUTH scenarios. PR-SCTP relay summaries confirmed the selected DATA drop and FORWARD-TSN in all eight platform/address-family/policy scenarios.
+- Marked RFC 4895 complete and corrected the matrix counts. Remaining work includes multihoming/ADD-IP, path selection/failover, one-to-many sockets, broader impairment, scheduler comparison, Linux I-DATA investigation and final diff review.
