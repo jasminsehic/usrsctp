@@ -1475,3 +1475,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52682133506](https://github.com/jasminsehic/usrsctp/actions/runs/52682133506) still failed with signal 11 after the native kernel peer accepted the address. A two-second delay did not remove the failure. The capture no longer showed the earlier ICMP port-unreachable response, so the immediate close-before-probe hypothesis is not sufficient.
 - Changed the dedicated exchange to use an explicit shutdown handshake: the client initiates SCTP shutdown after the kernel confirmation; the kernel server waits for the peer shutdown notification before closing. Both sides subscribe to the shutdown event.
 - The runner now prints the actual client and server logs before the packet trace when a scenario fails. This is temporary diagnostic visibility needed to locate the signal-11 point; remove or narrow it after diagnosis.
+
+
+
+### Commit 179 - locate the ADD-IP client stall
+
+- Run [52682988694](https://github.com/jasminsehic/usrsctp/actions/runs/52682988694) timed out in the new graceful-shutdown phase. The packet capture contains the kernel's `ADDIP-OK` application response, but the client log was empty and the server's 15-second receive timeout expired while waiting for the client shutdown.
+- Added temporary client checkpoints immediately before/after `usrsctp_bindx()`, before the application receive, and for each received notification/data record. The kernel's ADD-IP assertion now flushes immediately, so its progress is visible even if the shutdown wait times out.
+- This distinguishes whether the client blocks in dynamic bindx, fails to deliver the already-acknowledged application message to the socket, or fails to initiate shutdown. Diagnostic checkpoints will be removed after the failing stage is identified.

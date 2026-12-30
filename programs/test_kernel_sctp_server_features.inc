@@ -1362,6 +1362,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                     if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
                         address_added = 1;
                         puts("PASS kernel RFC 5061 ADD-IP: peer address notification confirmed 127.0.0.2");
+                        fflush(stdout);
                     }
                 }
             }

@@ -1508,21 +1508,30 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     added = local;
     added.sin_addr.s_addr = htonl(0x7f000002U);
+    fprintf(stderr, "ADD-IP checkpoint: calling usrsctp_bindx\\n");
     if (usrsctp_bindx(s, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
         perror("usrsctp_bindx ADD-IP"); goto out;
     }
+    fprintf(stderr, "ADD-IP checkpoint: usrsctp_bindx returned successfully\\n");
     /*
      * The native kernel peer's SCTP_PEER_ADDR_CHANGE notification is the
      * authoritative confirmation that the address was accepted. The
      * association-scoped usrsctp_getladdrs result does not include this
      * dynamically added address on the current one-to-one socket API path.
      */
+    fprintf(stderr, "ADD-IP checkpoint: waiting for native kernel application confirmation\\n");
     for (;;) {
         int flags = 0;
         ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
                                        NULL, NULL, NULL, &flags);
         if (length < 0) { perror("ADD-IP waiting for peer confirmation"); goto out; }
-        if (flags & MSG_NOTIFICATION) continue;
+        if (flags & MSG_NOTIFICATION) {
+            fprintf(stderr, "ADD-IP checkpoint: received notification type=%u length=%ld\\n",
+                    (unsigned int)((union sctp_notification *)buffer)->sn_header.sn_type,
+                    (long)length);
+            continue;
+        }
+        fprintf(stderr, "ADD-IP checkpoint: received application data length=%ld\\n", (long)length);
         if (length == 8 && memcmp(buffer, "ADDIP-OK", 8) == 0) break;
         fprintf(stderr, "unexpected ADD-IP confirmation length=%ld\\n", (long)length);
         goto out;
