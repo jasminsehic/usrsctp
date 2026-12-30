@@ -315,7 +315,7 @@ main(int argc, char **argv)
 		}
 		forwarded++;
 	}
-	printf("SUMMARY mode=%s pr_seen=%d forward_tsn_seen=%d auth_client=%d auth_server=%d dropped_pr=%lu dropped_data=%lu forwarded=%lu\\n",
+	printf("SUMMARY mode=%s pr_seen=%d forward_tsn_seen=%d auth_client=%d auth_server=%d dropped_pr=%lu dropped_data=%lu forwarded=%lu\n",
 	       auth_mode ? "auth" : "pr-sctp", pr_seen, forward_tsn_seen,
 	       auth_seen_client, auth_seen_server, dropped_pr, dropped_data, forwarded);
 	close(fd);

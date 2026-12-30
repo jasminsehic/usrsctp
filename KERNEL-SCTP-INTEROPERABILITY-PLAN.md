@@ -1340,3 +1340,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Corrected the relay's AUTH-observation messages to emit real line breaks rather than the literal two-character sequence `\\n`. Packet inspection and AUTH validation were already passing; this changes diagnostics only.
 - Clarified that Linux I-DATA data transfer is currently unverified and skipped in this test topology. The skip is not evidence that Linux SCTP lacks RFC 8260 support; it reflects the unvalidated UDP-encapsulation receive path in this interoperability test.
 - No test coverage is newly claimed by this commit. Cross-platform CI will rebuild the relay and rerun the existing matrix.
+
+
+### Commit 163 - correct the impairment-proxy summary line ending
+
+- The full run [52666065969](https://github.com/jasminsehic/usrsctp/actions/runs/52666065969) passed on Ubuntu 24.04 and FreeBSD 15: all 21 Linux and 23 FreeBSD pass/partial log markers were emitted, including one-to-many graceful-shutdown/ABORT and the full FreeBSD I-DATA data scenarios.
+- Final log review found the proxy's AUTH observation lines had been corrected, but its final `SUMMARY` line still printed a literal `\\n`, joining the summary and runner PASS line. Corrected that final diagnostic newline; this does not alter packet forwarding or test assertions.
+- The latest successful run verifies the code before this diagnostic-only adjustment. A new run is required to validate the updated proxy build.
