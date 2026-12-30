@@ -51,15 +51,37 @@ feature_validate_large(const uint8_t *data, uint8_t type, unsigned int index)
 
     memcpy(&magic, data, 4);
     if (ntohl(magic) != FEATURE_MAGIC || data[4] != 1 || data[5] != type ||
-        memcmp(data + 12, "SCTPTEST", 8) != 0) return (-1);
+        memcmp(data + 12, "SCTPTEST", 8) != 0) {
+        fprintf(stderr, "I-DATA payload header mismatch stream=%u magic=0x%08x version=%u type=%u\\n",
+                feature_large_stream(index), ntohl(magic), data[4], data[5]);
+        return (-1);
+    }
     memcpy(&value, data + 6, 2);
-    if (ntohs(value) != feature_large_stream(index)) return (-1);
+    if (ntohs(value) != feature_large_stream(index)) {
+        fprintf(stderr, "I-DATA payload stream mismatch expected=%u actual=%u\\n",
+                feature_large_stream(index), ntohs(value));
+        return (-1);
+    }
     memcpy(&value, data + 8, 2);
-    if (ntohs(value) != sequence) return (-1);
+    if (ntohs(value) != sequence) {
+        fprintf(stderr, "I-DATA payload sequence mismatch stream=%u expected=%u actual=%u\\n",
+                feature_large_stream(index), sequence, ntohs(value));
+        return (-1);
+    }
     memcpy(&value, data + 10, 2);
-    if (ntohs(value) != 0) return (-1);
+    if (ntohs(value) != 0) {
+        fprintf(stderr, "I-DATA payload flags mismatch stream=%u actual=0x%x\\n",
+                feature_large_stream(index), ntohs(value));
+        return (-1);
+    }
     for (i = FEATURE_SIZE; i < LARGE_SIZE; i++) {
-        if (data[i] != feature_large_body_byte(i, sequence)) return (-1);
+        uint8_t expected = feature_large_body_byte(i, sequence);
+        if (data[i] != expected) {
+            fprintf(stderr, "I-DATA payload body mismatch stream=%u offset=%lu expected=0x%02x actual=0x%02x\\n",
+                    feature_large_stream(index), (unsigned long)i,
+                    expected, data[i]);
+            return (-1);
+        }
     }
     return (0);
 }
