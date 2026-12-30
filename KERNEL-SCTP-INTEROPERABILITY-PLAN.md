@@ -1508,3 +1508,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52685152099](https://github.com/jasminsehic/usrsctp/actions/runs/52685152099) passed the new ADD-IP scenario on Ubuntu and FreeBSD. Ubuntu then passed the rest of the matrix; FreeBSD failed in the following SCTP-AUTH scenario during association setup.
 - The ADD-IP runner had configured 127.0.0.2 globally for the entire job. That extra interface address can affect subsequent usrsctp associations on FreeBSD. Moved alias creation/removal into the ADD-IP scenario so unrelated tests run with their original interface topology. Cleanup still removes the alias on early failure through the exit trap.
 - This is a suspected cross-scenario contamination fix; the next dual-platform run must verify that FreeBSD SCTP-AUTH returns to green after ADD-IP.
+
+
+
+### Commit 183 - record the first green 27-scenario matrix with RFC 5061 ADD-IP
+
+- Run [52685996565](https://github.com/jasminsehic/usrsctp/actions/runs/52685996565) passed on Ubuntu 24.04 and FreeBSD 15 after scoping the 127.0.0.2 loopback alias to the ADD-IP scenario.
+- Both platform logs show the client-side authenticated `usrsctp_bindx(SCTP_BINDX_ADD_ADDR)` assertion and the independent native-kernel `SCTP_PEER_ADDR_CHANGE / SCTP_ADDR_ADDED` assertion. The client completes SCTP shutdown, close and stack finalization.
+- All 27 scenarios passed on both platforms. The following SCTP-AUTH and PR-SCTP scenarios also passed, confirming the secondary address no longer contaminates subsequent associations.
+- Linux I-DATA remains negotiation-only/partial; FreeBSD verifies I-DATA data transfer and interleaving under all six scheduler selections.
+- Remaining interoperability work: reciprocal ADD-IP, multiple kernel-local addresses, peer-address state and primary-path selection, deterministic path failure/failover, configurable delay/general loss profiles in the UDP impairment proxy, Linux I-DATA receive-path investigation, and final cross-platform/false-positive audit.
