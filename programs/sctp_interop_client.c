@@ -877,14 +877,6 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                     fprintf(stderr, "usrsctp association scheduler read-back mismatch\n");
                     return -1;
                 }
-                option.assoc_id = SCTP_CURRENT_ASSOC;
-                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
-                                       &option, &option_length) < 0) {
-                    perror("getsockopt SCTP_MAX_BURST current association");
-                    return -1;
-                }
-                fprintf(stderr, "usrsctp association max-burst=%u\n",
-                        option.assoc_value);
             }
             *association_up = 1;
             continue;

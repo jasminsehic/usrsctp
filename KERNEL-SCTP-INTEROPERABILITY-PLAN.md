@@ -51,7 +51,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
 - [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The test-control UDP channel sequences the two kernel echoes only after the client has fully reassembled the first; both address families passed in runs 52595579872 and 52597775421. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
-- [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
+- [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2; strict kernel receive-side interleaving passes over IPv4 and IPv6.
 - [x] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same competing-stream I-DATA workload. The client verifies association-level scheduler read-back; FreeBSD validates actual data transfer. First-come preserves application submission order and does not interleave fragments; Linux remains explicitly negotiation-only for I-DATA.
 
 ### Phase 3: PR-SCTP and retransmission
@@ -1777,3 +1777,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Restored Linux to negotiation-only I-DATA coverage using the already-supported `--feature-idata-skip` server mode and `--skip-idata` client mode. The runner already has explicit assertions requiring both endpoints to report this partial status. Linux I-DATA is therefore not counted as data-transfer coverage; FreeBSD continues to exercise actual two-stream interleaving, fragmentation, partial delivery, reassembly and reverse-direction echo.
 - Removed the experimental one-packet burst override, temporary `SCTP_NODELAY` setting, send-queue status logging, and packet-dump diagnostics. These did not resolve the implementation mismatch and should not remain as test machinery.
 - This is a correction to the preceding experimental diagnosis. The next run must confirm the full Linux matrix with I-DATA negotiation-only and the full FreeBSD I-DATA data-transfer matrix.
+
+
+### Commit 215 - record Linux I-DATA limitation and diagnose FreeBSD IPv6 echo
+
+- Run [52722574602](https://github.com/jasminsehic/usrsctp/actions/runs/52722574602) passed all 27 Linux scenario invocations. Both Linux I-DATA cases and all five additional scheduler cases completed the explicit negotiation-only path; the logs confirm that neither endpoint claimed I-DATA data transfer. The Linux end-of-run summary nevertheless incorrectly claimed data-transfer coverage under six schedulers. Corrected the summary to say negotiation-only.
+- FreeBSD passed the IPv4 I-DATA scenario with the restored FSN sequence: both 64 KiB messages were received and reassembled by the kernel, both kernel echoes were received by usrsctp, and the client completed the scenario. The IPv6 I-DATA scenario received and acknowledged the first kernel echo, but did not deliver the second stream's echo to the client before the scenario timeout. The server log confirms it queued the second echo; the packet capture confirms the IPv6 UDP datagrams were emitted.
+- Added a failure-only dump of the kernel-to-client I-DATA chunk headers and payload prefix for I-DATA scenarios. The next run will compare the IPv4 and IPv6 stream-3 MID/FSN/TSN sequences and determine whether the second message is malformed, lost, or rejected by usrsctp's IPv6 receive path.
+- Removed the now-unused SCTP_MAX_BURST read-back diagnostic. The tested scheduler contract is the selected scheduler value; max-burst is not a required interoperability assertion.
+- The Linux matrix is verified with I-DATA explicitly partial. FreeBSD IPv6 I-DATA remains a failing case pending packet-level diagnosis; do not mark Phase 2 complete again until both FreeBSD address families pass on the current code.

@@ -499,6 +499,10 @@ run_scenario()
         cat "$client_log" >&2
         echo "$description: packet capture around failed exchange:" >&2
         tcpdump -nn -vv -r "$pcap" "udp port $KERNEL_UDP_PORT or udp port $local_udp_port" 2>/dev/null | tail -n 100 >&2 || true
+        if [ "$feature_mode" = "idata" ]; then
+            echo "$description: kernel-to-client I-DATA chunk headers and FSNs:" >&2
+            tcpdump -nn -vv -X -r "$pcap" "udp src port $KERNEL_UDP_PORT and udp[20] = 64" 2>/dev/null | tail -n 180 >&2 || true
+        fi
     fi
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2
@@ -657,7 +661,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "All twenty-seven kernel SCTP interoperability scenarios passed on Linux, including RFC 8260 I-DATA data transfer under six usrsctp schedulers, RFC 6525 stream reset, RFC 5061 ADD-IP, SCTP-AUTH and PR-SCTP."
+    echo "All twenty-seven kernel SCTP interoperability scenarios passed on Linux, including RFC 8260 I-DATA negotiation-only coverage, RFC 6525 stream reset, RFC 5061 ADD-IP, SCTP-AUTH and PR-SCTP."
 else
     echo "All twenty-seven kernel SCTP interoperability scenarios passed on FreeBSD, including RFC 8260 under all six usrsctp schedulers, both RFC 6525 reset directions and PR-SCTP on separate associations."
 fi
