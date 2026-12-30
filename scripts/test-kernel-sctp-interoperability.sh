@@ -277,7 +277,8 @@ run_scenario()
         if [ "$feature_mode" = "auth" ]; then
             proxy_ppid=0
             "$PROXY" "$family" "$proxy_address" "$PROXY_UDP_PORT" \
-                "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$proxy_ppid" --auth \
+                "$proxy_address" "$KERNEL_UDP_PORT" "$local_udp_port" "$proxy_ppid" \
+                --auth --delay-ms 2 --drop-every 1 --drop-count 1 \
                 >"$proxy_log" 2>&1 &
         else
             case "$description" in
@@ -438,6 +439,9 @@ run_scenario()
         else
             grep -q "AUTH chunk observed client-to-server" "$proxy_log" || { echo "$description: proxy did not observe client-to-server AUTH." >&2; return 1; }
             grep -q "AUTH chunk observed server-to-client" "$proxy_log" || { echo "$description: proxy did not observe server-to-client AUTH." >&2; return 1; }
+            grep -q "PROFILE DROP DATA" "$proxy_log" || { echo "$description: proxy did not apply its configured one-packet DATA loss profile." >&2; return 1; }
+            grep -q "delay_ms=2" "$proxy_log" || { echo "$description: proxy did not report the configured packet delay." >&2; return 1; }
+            grep -q "profile_dropped=1" "$proxy_log" || { echo "$description: proxy did not drop exactly one DATA packet." >&2; return 1; }
         fi
     fi
 

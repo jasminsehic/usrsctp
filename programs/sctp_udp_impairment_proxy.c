@@ -12,6 +12,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
+#include <time.h>
 
 #define SCTP_COMMON_HEADER_LENGTH 12
 #define SCTP_DATA_CHUNK 0
@@ -131,6 +132,25 @@ forward_packet(int fd, const uint8_t *packet, size_t length,
 	return (0);
 }
 
+static int
+delay_packet(uint32_t milliseconds)
+{
+	struct timespec remaining;
+
+	remaining.tv_sec = (time_t)(milliseconds / 1000U);
+	remaining.tv_nsec = (long)(milliseconds % 1000U) * 1000000L;
+	while (nanosleep(&remaining, &remaining) < 0) {
+		if (errno == EINTR) {
+			if (stopping) {
+				return (-1);
+			}
+			continue;
+		}
+		return (-1);
+	}
+	return (0);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -139,20 +159,50 @@ main(int argc, char **argv)
 	socklen_t server_address_length = 0, client_address_length = 0;
 	uint8_t packet[65536];
 	uint16_t listen_port, server_port, client_port;
-	uint32_t pr_ppid;
+	uint32_t pr_ppid, delay_ms = 0, drop_every = 0, drop_count = 0;
 	int family, fd = -1, reuse = 1, client_known = 0;
 	int pr_seen = 0, forward_tsn_seen = 0, auth_mode = 0;
 	int auth_seen_client = 0, auth_seen_server = 0;
 	unsigned long dropped_pr = 0, dropped_data = 0, forwarded = 0;
+	unsigned long profile_dropped = 0, data_packets_seen = 0, delayed_packets = 0;
+	int argi;
 
-	auth_mode = argc == 9 && strcmp(argv[8], "--auth") == 0;
-	if ((argc != 8 && !auth_mode) ||
+	if (argc < 8 ||
 	    (strcmp(argv[1], "--ip4") != 0 && strcmp(argv[1], "--ip6") != 0) ||
 	    parse_port(argv[3], &listen_port) != 0 ||
 	    parse_port(argv[5], &server_port) != 0 ||
 	    parse_port(argv[6], &client_port) != 0 ||
 	    parse_u32(argv[7], &pr_ppid) != 0) {
-		fprintf(stderr, "Usage: %s --ip4|--ip6 listen-address listen-port server-address server-port client-port pr-ppid\n", argv[0]);
+		fprintf(stderr, "Usage: %s --ip4|--ip6 listen-address listen-port server-address server-port client-port pr-ppid [--auth] [--delay-ms ms] [--drop-every n --drop-count count]\n", argv[0]);
+		return (2);
+	}
+	for (argi = 8; argi < argc;) {
+		uint32_t value;
+		if (strcmp(argv[argi], "--auth") == 0) {
+			auth_mode = 1;
+			argi++;
+		} else if (strcmp(argv[argi], "--delay-ms") == 0 &&
+		           argi + 1 < argc && parse_u32(argv[argi + 1], &value) == 0 &&
+		           value <= 60000U) {
+			delay_ms = value;
+			argi += 2;
+		} else if (strcmp(argv[argi], "--drop-every") == 0 &&
+		           argi + 1 < argc && parse_u32(argv[argi + 1], &value) == 0 &&
+		           value > 0) {
+			drop_every = value;
+			argi += 2;
+		} else if (strcmp(argv[argi], "--drop-count") == 0 &&
+		           argi + 1 < argc && parse_u32(argv[argi + 1], &value) == 0 &&
+		           value > 0) {
+			drop_count = value;
+			argi += 2;
+		} else {
+			fprintf(stderr, "invalid impairment proxy option: %s\n", argv[argi]);
+			return (2);
+		}
+	}
+	if ((drop_every == 0) != (drop_count == 0)) {
+		fprintf(stderr, "--drop-every and --drop-count must be specified together\n");
 		return (2);
 	}
 	family = strcmp(argv[1], "--ip4") == 0 ? AF_INET : AF_INET6;
@@ -224,10 +274,11 @@ main(int argc, char **argv)
 			return (1);
 		}
 	}
-	printf("READY impairment proxy listen=%s:%u server=%s:%u client-port=%u pr-ppid=0x%08x\n",
+	printf("READY impairment proxy listen=%s:%u server=%s:%u client-port=%u pr-ppid=0x%08x delay-ms=%u drop-every=%u drop-count=%u\n",
 	       argv[2], (unsigned int)listen_port, argv[4],
 	       (unsigned int)server_port, (unsigned int)client_port,
-	       (unsigned int)pr_ppid);
+	       (unsigned int)pr_ppid, (unsigned int)delay_ms,
+	       (unsigned int)drop_every, (unsigned int)drop_count);
 	fflush(stdout);
 
 	while (!stopping) {
@@ -250,17 +301,35 @@ main(int argc, char **argv)
 		}
 		source_port = sockaddr_port((struct sockaddr *)&source);
 		if (source_port == server_port) {
-			if (auth_mode) {
-				int has_data, has_pr_data, has_forward_tsn, has_auth;
-				if (inspect_sctp_packet(packet, (size_t)received, pr_ppid, &has_data, &has_pr_data, &has_forward_tsn, &has_auth) == 0 && has_auth) {
-					auth_seen_server = 1;
-					printf("AUTH chunk observed server-to-client\n");
+			int has_data, has_pr_data, has_forward_tsn, has_auth;
+			if (inspect_sctp_packet(packet, (size_t)received, pr_ppid,
+			                        &has_data, &has_pr_data, &has_forward_tsn, &has_auth) < 0) {
+				fprintf(stderr, "malformed SCTP chunk framing in server datagram\n");
+				continue;
+			}
+			if (auth_mode && has_auth) {
+				auth_seen_server = 1;
+				printf("AUTH chunk observed server-to-client\n");
+				fflush(stdout);
+			}
+			if (has_data) {
+				data_packets_seen++;
+				if (drop_every != 0 && profile_dropped < drop_count &&
+				    data_packets_seen % drop_every == 0) {
+					profile_dropped++;
+					printf("PROFILE DROP DATA direction=server-to-client sequence=%lu\n",
+					       data_packets_seen);
 					fflush(stdout);
+					continue;
 				}
 			}
 			if (!client_known) {
 				fprintf(stderr, "server packet arrived before client address was learned\n");
 				continue;
+			}
+			if (delay_ms != 0) {
+				if (delay_packet(delay_ms) < 0) break;
+				delayed_packets++;
 			}
 			if (forward_packet(fd, packet, (size_t)received,
 			                   (struct sockaddr *)&client_address,
@@ -290,6 +359,17 @@ main(int argc, char **argv)
 				printf("AUTH chunk observed client-to-server\n");
 				fflush(stdout);
 			}
+			if (has_data) {
+				data_packets_seen++;
+				if (drop_every != 0 && profile_dropped < drop_count &&
+				    data_packets_seen % drop_every == 0) {
+					profile_dropped++;
+					printf("PROFILE DROP DATA direction=client-to-server sequence=%lu\n",
+					       data_packets_seen);
+					fflush(stdout);
+					continue;
+				}
+			}
 			if (!auth_mode && !pr_seen && has_pr_data) {
 				pr_seen = 1;
 				dropped_pr++;
@@ -308,6 +388,10 @@ main(int argc, char **argv)
 				continue;
 			}
 		}
+		if (delay_ms != 0) {
+			if (delay_packet(delay_ms) < 0) break;
+			delayed_packets++;
+		}
 		if (forward_packet(fd, packet, (size_t)received,
 		                   (struct sockaddr *)&server_address,
 		                   server_address_length) < 0) {
@@ -315,10 +399,12 @@ main(int argc, char **argv)
 		}
 		forwarded++;
 	}
-	printf("SUMMARY mode=%s pr_seen=%d forward_tsn_seen=%d auth_client=%d auth_server=%d dropped_pr=%lu dropped_data=%lu forwarded=%lu\n",
+	printf("SUMMARY mode=%s pr_seen=%d forward_tsn_seen=%d auth_client=%d auth_server=%d dropped_pr=%lu dropped_data=%lu profile_dropped=%lu delayed_packets=%lu delay_ms=%u forwarded=%lu\n",
 	       auth_mode ? "auth" : "pr-sctp", pr_seen, forward_tsn_seen,
-	       auth_seen_client, auth_seen_server, dropped_pr, dropped_data, forwarded);
+	       auth_seen_client, auth_seen_server, dropped_pr, dropped_data,
+	       profile_dropped, delayed_packets, (unsigned int)delay_ms, forwarded);
 	close(fd);
-	return auth_mode ? (auth_seen_client && auth_seen_server ? 0 : 1) :
-	       (pr_seen && forward_tsn_seen ? 0 : 1);
+	return auth_mode ?
+	       (auth_seen_client && auth_seen_server && profile_dropped == drop_count ? 0 : 1) :
+	       (pr_seen && forward_tsn_seen && profile_dropped == drop_count ? 0 : 1);
 }

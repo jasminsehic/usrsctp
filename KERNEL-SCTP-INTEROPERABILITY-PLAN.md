@@ -1615,3 +1615,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both jobs independently confirm the reciprocal ADD-IP exchange and complete all 27 scenario invocations. Linux I-DATA remains negotiation-only/partial; FreeBSD's I-DATA transfer matrix passes.
 - The path-state distinction is unchanged: 127.0.0.2 is active at the kernel endpoint, while the new 192.0.2.3 peer path is reported PARTIAL on both platforms because the current single-host UDP-encapsulation topology does not establish that path.
 - This green run validates the plan-recording commit only; it does not add primary-path selection, path failover, or broader impairment coverage.
+
+
+
+### Commit 195 - add configurable delay and bounded general DATA loss to the impairment proxy
+
+- Extended the existing UDP impairment proxy with optional `--delay-ms`, `--drop-every`, and `--drop-count` settings. Delay applies symmetrically to forwarded datagrams; the bounded loss profile drops every Nth SCTP DATA/I-DATA datagram until the configured number of drops has occurred. The defaults preserve existing behavior.
+- Enabled a 2 ms forwarding delay and a one-packet DATA loss profile in the existing SCTP-AUTH scenario. The runner now requires the proxy to log the configured delay and exactly one profile drop, while still requiring AUTH chunks in both directions and successful client/server completion. This exercises retransmission under a generic DATA loss profile without changing the PR-SCTP-specific FORWARD-TSN test.
+- The loss profile is deliberately bounded to avoid turning the test into an unbounded outage. This does not yet model address-specific loss, per-path impairment, reordering, jitter, or failover.
+- This commit is not yet CI-verified. Both Linux and FreeBSD must demonstrate that the dropped reliable DATA is retransmitted and the AUTH scenario still completes.
