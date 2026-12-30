@@ -1720,3 +1720,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52715871927](https://github.com/jasminsehic/usrsctp/actions/runs/52715871927) entered the I-DATA phase after the baseline barrier, but the kernel server still received no progress or large messages. The client read-back showed the default burst value of 4; the packet capture contained only heartbeat traffic. Removing the explicit burst cap therefore did not restore transmission.
 - Enabled `SCTP_NODELAY` for the I-DATA client to remove Nagle coalescing as a possible blocker. Added a temporary `SCTP_STATUS` read-back after queuing the two messages to distinguish pending application data from data already sent but unacknowledged.
 - This is a diagnostic experiment. Once the transmit-queue behavior is identified, remove temporary status logging and retain only socket settings that are required for deterministic interoperability.
+
+
+### Commit 208 - summarize all SCTP-over-UDP packets on failure
+
+- Run [52716293933](https://github.com/jasminsehic/usrsctp/actions/runs/52716293933) logged `SCTP_STATUS` after the I-DATA sends: 25 unacknowledged chunks, zero pending chunks, and a large receive window. The client therefore handed data to the transmit path, but the kernel server did not acknowledge it or deliver the messages.
+- The existing failure dump used a hex-heavy `tail -n 100`, which truncated packet headers and obscured the direction/address of the data traffic. Changed the existing failure diagnostic to print concise packet summaries for the kernel and client UDP encapsulation ports. This will establish whether the 25 outstanding chunks are sent to the intended kernel endpoint or another advertised address.
+- This is diagnostic output only; it does not alter the test behavior. The temporary `SCTP_STATUS` logging will be removed after the transmit-path diagnosis.

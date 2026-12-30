@@ -492,7 +492,7 @@ run_scenario()
         echo "$description: client output:" >&2
         cat "$client_log" >&2
         echo "$description: packet capture around failed exchange:" >&2
-        tcpdump -nn -vv -X -r "$pcap" 2>/dev/null | tail -n 100 >&2 || true
+        tcpdump -nn -vv -r "$pcap" "udp port $KERNEL_UDP_PORT or udp port $local_udp_port" 2>/dev/null | tail -n 100 >&2 || true
     fi
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2
