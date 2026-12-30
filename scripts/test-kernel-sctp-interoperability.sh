@@ -165,6 +165,7 @@ run_scenario()
             *"client stream reset"*) feature_mode=reconfig-client ;;
             *"SCTP-AUTH"*) feature_mode=auth ;;
             *"PR-SCTP"*) feature_mode=pr ;;
+            *"one-to-many"*) feature_mode=one-to-many ;;
             *) echo "Unknown feature scenario: $description" >&2; return 1 ;;
         esac
     fi
@@ -235,6 +236,8 @@ run_scenario()
         "$SERVER" --feature-kernel-reset "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-client" ]; then
         "$SERVER" --feature-client-reset "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    elif [ "$feature_mode" = "one-to-many" ]; then
+        "$SERVER" --feature-one-to-many --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$SERVER" --feature-auth "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
@@ -270,6 +273,8 @@ run_scenario()
         "$client" "$@" --kernel-reset-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-client" ]; then
         "$client" "$@" --client-reset-only >"$client_log" 2>&1 &
+    elif [ "$feature_mode" = "one-to-many" ]; then
+        "$client" "$@" --one-to-many-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$client" "$@" --auth-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
@@ -283,7 +288,7 @@ run_scenario()
 
     CLIENT_PID=$!
     client_timeout=40
-    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
+    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ] || [ "$feature_mode" = "one-to-many" ]; then
         client_timeout=60
     fi
     attempt=0
@@ -416,6 +421,9 @@ run_scenario()
             elif [ "$feature_mode" = "reconfig-kernel" ]; then
                 grep -q "PASS kernel-originated stream reset:" "$client_log" || { echo "$description: client did not verify the kernel-originated stream reset." >&2; return 1; }
                 grep -q "PASS kernel stream reset:" "$server_log" || { echo "$description: kernel did not verify its outgoing stream reset." >&2; return 1; }
+            elif [ "$feature_mode" = "one-to-many" ]; then
+                grep -q "PASS one-to-many:" "$client_log" || { echo "$description: client did not verify two associations and association-ID routing." >&2; return 1; }
+                grep -q "PASS kernel one-to-many:" "$server_log" || { echo "$description: kernel peer did not verify two associations and association-ID routing." >&2; return 1; }
             elif [ "$feature_mode" = "auth" ]; then
                 grep -q "PASS SCTP-AUTH:" "$client_log" || { echo "$description: usrsctp client did not verify peer AUTH support." >&2; return 1; }
                 grep -q "PASS kernel SCTP-AUTH:" "$server_log" || { echo "$description: kernel peer did not verify peer AUTH support." >&2; return 1; }
@@ -488,6 +496,7 @@ run_scenario "sctp_interop_client client stream reset IPv4" "$FEATURE_CLIENT" --
     5118 9902 127.0.0.1 5118 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client client stream reset IPv6" "$FEATURE_CLIENT" --ip6 \
     5119 9902 ::1 5119 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client one-to-many IPv4" "$FEATURE_CLIENT" --ip4 \\\n    5124 9902 127.0.0.1 5124 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv4" "$FEATURE_CLIENT" --ip4 \
     5122 9902 127.0.0.1 5122 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv6" "$FEATURE_CLIENT" --ip6 \

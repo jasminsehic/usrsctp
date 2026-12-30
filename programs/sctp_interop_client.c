@@ -1395,12 +1395,237 @@ out:
     return rc;
 }
 
+
+static int
+run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
+{
+    struct socket *s = NULL;
+    struct sctp_initmsg init;
+    struct sctp_udpencaps enc;
+    struct sctp_event event;
+    struct sctp_assoc_value context;
+    struct sockaddr_in peers[2];
+    sctp_assoc_t assoc_ids[2] = {0, 0};
+    int assoc_up[2] = {0, 0};
+    int data_seen[2] = {0, 0};
+    unsigned int assoc_up_count = 0;
+    unsigned int data_count = 0;
+    unsigned int i;
+    int rc = 1;
+
+    memset(peers, 0, sizeof(peers));
+    for (i = 0; i < 2; i++) {
+        peers[i].sin_family = AF_INET;
+        peers[i].sin_port = htons(port);
+        peers[i].sin_addr.s_addr = htonl(i == 0 ? INADDR_LOOPBACK :
+                                                 INADDR_LOOPBACK + 1U);
+    }
+
+    usrsctp_init(local_udp, NULL, debug_printf_stack);
+    usrsctp_sysctl_set_sctp_blackhole(2);
+    usrsctp_sysctl_set_sctp_no_csum_on_loopback(0);
+    s = usrsctp_socket(AF_INET, SOCK_SEQPACKET, IPPROTO_SCTP,
+                       NULL, NULL, 0, NULL);
+    if (s == NULL) {
+        perror("usrsctp one-to-many socket");
+        goto out;
+    }
+
+    memset(&init, 0, sizeof(init));
+    init.sinit_num_ostreams = 4;
+    init.sinit_max_instreams = 16;
+    init.sinit_max_attempts = 5;
+    init.sinit_max_init_timeo = 4000;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INITMSG,
+                           &init, sizeof(init)) < 0) {
+        perror("one-to-many SCTP_INITMSG");
+        goto out;
+    }
+
+    context.assoc_id = SCTP_FUTURE_ASSOC;
+    context.assoc_value = CLIENT_CONTEXT;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_CONTEXT,
+                           &context, sizeof(context)) < 0) {
+        perror("one-to-many SCTP_CONTEXT");
+        goto out;
+    }
+    {
+        int on = 1;
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_RECVRCVINFO,
+                               &on, sizeof(on)) < 0) {
+            perror("one-to-many SCTP_RECVRCVINFO");
+            goto out;
+        }
+    }
+    memset(&event, 0, sizeof(event));
+    event.se_assoc_id = SCTP_FUTURE_ASSOC;
+    event.se_type = SCTP_ASSOC_CHANGE;
+    event.se_on = 1;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT,
+                           &event, sizeof(event)) < 0) {
+        perror("one-to-many SCTP_EVENT");
+        goto out;
+    }
+    memset(&enc, 0, sizeof(enc));
+    enc.sue_address.ss_family = AF_INET;
+    enc.sue_port = htons(remote_udp);
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
+                           &enc, sizeof(enc)) < 0) {
+        perror("one-to-many SCTP_REMOTE_UDP_ENCAPS_PORT");
+        goto out;
+    }
+
+    for (i = 0; i < 2; i++) {
+        uint8_t message[SIZE];
+        struct sctp_sndinfo si;
+
+        make_message(message, 1, (uint16_t)i, (uint16_t)(800U + i), 0);
+        memset(&si, 0, sizeof(si));
+        si.snd_sid = (uint16_t)i;
+        si.snd_ppid = htonl(MAGIC);
+        si.snd_context = CLIENT_CONTEXT + i;
+        if (usrsctp_sendv(s, message, sizeof(message),
+                          (struct sockaddr *)&peers[i], 1,
+                          &si, sizeof(si), SCTP_SENDV_SNDINFO, 0) != SIZE) {
+            perror("usrsctp_sendv one-to-many association message");
+            goto out;
+        }
+        fprintf(stderr, "queued one-to-many message for peer 127.0.0.%u\n",
+                i + 1U);
+    }
+
+    while (assoc_up_count < 2 || data_count < 2) {
+        uint8_t received[256];
+        struct sctp_rcvinfo ri;
+        socklen_t info_length = sizeof(ri);
+        unsigned int info_type = SCTP_RECVV_RCVINFO;
+        int message_flags = 0;
+        ssize_t length;
+
+        memset(&ri, 0, sizeof(ri));
+        length = usrsctp_recvv(s, received, sizeof(received), NULL, NULL,
+                               &ri, &info_length, &info_type, &message_flags);
+        if (length < 0) {
+            perror("usrsctp_recvv one-to-many");
+            goto out;
+        }
+        if (message_flags & MSG_NOTIFICATION) {
+            union sctp_notification *notification;
+            if ((size_t)length < sizeof(struct sctp_tlv)) {
+                fprintf(stderr, "truncated one-to-many notification\n");
+                goto out;
+            }
+            notification = (union sctp_notification *)received;
+            if (notification->sn_header.sn_type != SCTP_ASSOC_CHANGE ||
+                (size_t)length < sizeof(struct sctp_assoc_change) ||
+                notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
+                notification->sn_assoc_change.sac_assoc_id == 0) {
+                fprintf(stderr, "unexpected one-to-many association notification type=%u state=%u\n",
+                        (unsigned int)notification->sn_header.sn_type,
+                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                        (unsigned int)notification->sn_assoc_change.sac_state : 0U);
+                goto out;
+            }
+            for (i = 0; i < 2; i++) {
+                if (assoc_up[i] && assoc_ids[i] ==
+                    notification->sn_assoc_change.sac_assoc_id) {
+                    fprintf(stderr, "duplicate one-to-many COMM_UP association ID\n");
+                    goto out;
+                }
+            }
+            if (assoc_up_count >= 2) {
+                fprintf(stderr, "unexpected third one-to-many association\n");
+                goto out;
+            }
+            assoc_ids[assoc_up_count] =
+                notification->sn_assoc_change.sac_assoc_id;
+            assoc_up[assoc_up_count] = 1;
+            assoc_up_count++;
+            fprintf(stderr, "one-to-many COMM_UP association=%u\n",
+                    (unsigned int)notification->sn_assoc_change.sac_assoc_id);
+            continue;
+        }
+        if (length != SIZE || !(message_flags & MSG_EOR) ||
+            info_type != SCTP_RECVV_RCVINFO || ri.rcv_assoc_id == 0) {
+            fprintf(stderr, "invalid one-to-many data receive length=%ld flags=0x%x info=%u assoc=%u\n",
+                    (long)length, message_flags, info_type,
+                    (unsigned int)ri.rcv_assoc_id);
+            goto out;
+        }
+        {
+            uint32_t magic;
+            uint16_t stream, sequence;
+            int index = -1;
+            memcpy(&magic, received, 4);
+            memcpy(&stream, received + 6, 2);
+            memcpy(&sequence, received + 8, 2);
+            for (i = 0; i < 2; i++) {
+                if (assoc_ids[i] == ri.rcv_assoc_id) index = (int)i;
+            }
+            if (index < 0 || data_seen[index] ||
+                ntohl(magic) != MAGIC || received[4] != 1 ||
+                received[5] != 2 || ntohs(stream) != (uint16_t)index ||
+                ntohs(sequence) != (uint16_t)(800U + (unsigned int)index) ||
+                ri.rcv_sid != (uint16_t)index ||
+                ri.rcv_ppid != htonl(MAGIC) ||
+                ri.rcv_context != CLIENT_CONTEXT ||
+                memcmp(received + HEADER, "SCTPTEST", 8) != 0) {
+                fprintf(stderr, "one-to-many response association/metadata mismatch\n");
+                goto out;
+            }
+            data_seen[index] = 1;
+            data_count++;
+            fprintf(stderr, "one-to-many response routed to association=%u stream=%u\n",
+                    (unsigned int)ri.rcv_assoc_id, (unsigned int)ri.rcv_sid);
+        }
+    }
+
+    {
+        uint32_t association_count = 0;
+        socklen_t option_length = sizeof(association_count);
+        union {
+            uint32_t alignment;
+            uint8_t bytes[sizeof(uint32_t) + 2U * sizeof(sctp_assoc_t)];
+        } ids_storage;
+        struct sctp_assoc_ids *ids =
+            (struct sctp_assoc_ids *)ids_storage.bytes;
+        memset(&ids_storage, 0, sizeof(ids_storage));
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_ASSOC_NUMBER,
+                               &association_count, &option_length) < 0 ||
+            association_count != 2) {
+            fprintf(stderr, "SCTP_GET_ASSOC_NUMBER did not report two associations (count=%u)\n",
+                    association_count);
+            goto out;
+        }
+        option_length = sizeof(ids_storage.bytes);
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_ASSOC_ID_LIST,
+                               ids, &option_length) < 0 ||
+            ids->gaids_number_of_ids != 2) {
+            perror("SCTP_GET_ASSOC_ID_LIST");
+            goto out;
+        }
+        for (i = 0; i < 2; i++) {
+            if (ids->gaids_assoc_id[i] != assoc_ids[0] &&
+                ids->gaids_assoc_id[i] != assoc_ids[1]) {
+                fprintf(stderr, "association ID list contains an unknown association\n");
+                goto out;
+            }
+        }
+    }
+    puts("PASS one-to-many: one SOCK_SEQPACKET socket maintained two associations and routed replies by association ID");
+    rc = 0;
+out:
+    if (s != NULL) usrsctp_close(s);
+    while (usrsctp_finish() != 0) sleep(1);
+    return rc;
+}
+
 int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only [--skip-idata]\n", argv[0]); return 2; }
+    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0, one_to_many = 0;
+    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only|--one-to-many-only [--skip-idata]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_stream_add = 1; test_kernel_reset = 1; test_client_reset = 1; }
     else if (strcmp(argv[5], "--stream-add-only") == 0) { test_reconfig = 1; test_stream_add = 1; }
@@ -1409,11 +1634,13 @@ main(int argc, char **argv)
     else if (strcmp(argv[5], "--auth-only") == 0) { test_reconfig = 1; test_kernel_reset = 1; test_auth = 1; }
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
     else if (strcmp(argv[5], "--pr-sctp-rtx-only") == 0) { test_pr_sctp = 1; test_pr_sctp_rtx = 1; }
+    else if (strcmp(argv[5], "--one-to-many-only") == 0) one_to_many = 1;
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
     if (argc == 7) {
         if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\n", argv[6]); return 2; }
         skip_idata = 1;
     }
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
+    if (one_to_many) return run_one_to_many(port, local_udp, remote_udp);
     return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp, test_pr_sctp_rtx);
 }

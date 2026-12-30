@@ -1214,3 +1214,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both platforms passed the six baseline scenarios, stream addition over IPv4/IPv6, kernel-originated and usrsctp-originated stream reset over IPv4/IPv6, AUTH over IPv4/IPv6, and PR-SCTP TTL/RTX over IPv4/IPv6. FreeBSD also passed actual I-DATA data transfer over both families. Linux I-DATA negotiation passed but the data exchange remains explicitly skipped.
 - The AUTH relay summary confirmed authenticated chunks in both directions for all four platform/address-family AUTH scenarios. PR-SCTP relay summaries confirmed the selected DATA drop and FORWARD-TSN in all eight platform/address-family/policy scenarios.
 - Marked RFC 4895 complete and corrected the matrix counts. Remaining work includes multihoming/ADD-IP, path selection/failover, one-to-many sockets, broader impairment, scheduler comparison, Linux I-DATA investigation and final diff review.
+
+
+### Commit 145 - add one-to-many socket coverage (initial implementation)
+
+- Added an initial `SOCK_SEQPACKET` one-to-many scenario using the existing feature client and native kernel server. A single usrsctp socket sends to two loopback peer addresses, creating two associations without adding another client executable or server process.
+- The native kernel peer binds a one-to-many SCTP socket, receives both associations on that socket, and routes each echo using the received `sctp_rcvinfo.rcv_assoc_id` copied into `sctp_sndinfo.snd_assoc_id`.
+- The client verifies two distinct COMM_UP notifications, two distinct receive association IDs, stream/PPID/context/payload metadata, `SCTP_GET_ASSOC_NUMBER`, and `SCTP_GET_ASSOC_ID_LIST`. The server independently verifies distinct association IDs and per-association message metadata.
+- This first scenario is IPv4-only and tests two local destination addresses (127.0.0.1 and 127.0.0.2). It is not marked complete until Linux and FreeBSD CI validate the address setup, UDP encapsulation defaults, socket API compatibility and association routing.
