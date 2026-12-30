@@ -488,6 +488,16 @@ run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \
     5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \
     5111 9902 ::1 5111 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client I-DATA scheduler default IPv4" "$FEATURE_CLIENT" --ip4 \
+    5130 9902 127.0.0.1 5130 9902 "$KERNEL_UDP_PORT" --scheduler=0
+run_scenario "sctp_interop_client I-DATA scheduler round-robin IPv4" "$FEATURE_CLIENT" --ip4 \
+    5131 9902 127.0.0.1 5131 9902 "$KERNEL_UDP_PORT" --scheduler=1
+run_scenario "sctp_interop_client I-DATA scheduler priority IPv4" "$FEATURE_CLIENT" --ip4 \
+    5132 9902 127.0.0.1 5132 9902 "$KERNEL_UDP_PORT" --scheduler=3
+run_scenario "sctp_interop_client I-DATA scheduler fair-bandwidth IPv4" "$FEATURE_CLIENT" --ip4 \
+    5133 9902 127.0.0.1 5133 9902 "$KERNEL_UDP_PORT" --scheduler=4
+run_scenario "sctp_interop_client I-DATA scheduler first-come IPv4" "$FEATURE_CLIENT" --ip4 \
+    5134 9902 127.0.0.1 5134 9902 "$KERNEL_UDP_PORT" --scheduler=5
 run_scenario "sctp_interop_client stream addition IPv4" "$FEATURE_CLIENT" --ip4 \
     5120 9902 127.0.0.1 5120 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client stream addition IPv6" "$FEATURE_CLIENT" --ip6 \
@@ -516,7 +526,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, one one-to-many, two SCTP-AUTH, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, one one-to-many, two SCTP-AUTH, four PR-SCTP, two I-DATA negotiation and five additional scheduler-selection scenarios completed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All twenty-one kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
+    echo "All twenty-six kernel SCTP interoperability scenarios passed on FreeBSD, including RFC 8260 under all six usrsctp schedulers, both RFC 6525 reset directions and PR-SCTP on separate associations."
 fi

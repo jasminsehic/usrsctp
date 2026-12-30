@@ -1354,4 +1354,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added an optional `--scheduler=0..5` argument to the existing feature client, retaining round-robin-packet (2) as the default so all existing scenarios are unchanged.
 - The client now reads back `SCTP_PLUGGABLE_SS` on the established association and fails if the selected scheduler was not retained.
 - The usrsctp implementation defines six scheduler algorithms: default, round-robin, round-robin-packet, priority, fair-bandwidth and first-come. The native kernel is not expected to expose this sender-side usrsctp option; it validates the resulting SCTP delivery.
-- Next add one IPv4 scenario per scheduler selection to the existing runner, with Linux explicitly negotiation-only and FreeBSD exercising full I-DATA data transfer.
+- Added five additional IPv4 runner scenarios for the scheduler values other than the existing round-robin-packet baseline. Linux remains negotiation-only for I-DATA; FreeBSD exercises full data transfer under each scheduler. Runtime verification is pending.
+
+
+### Commit 165 - add repeatable cross-platform scheduler scenarios
+
+- Added five named IPv4 scheduler scenarios to the existing shell runner, covering default, round-robin, priority, fair-bandwidth and first-come. The existing I-DATA scenarios continue to cover round-robin-packet over IPv4 and IPv6.
+- Each scenario uses the same two-stream competing partial-message workload and the same native kernel feature server. The client fails if `SCTP_PLUGGABLE_SS` read-back differs from the requested value.
+- Linux runs the scheduler setup/negotiation path but still skips unverified I-DATA data transfer; FreeBSD executes and validates the actual I-DATA exchange for every scheduler. No new workflow was added.
+- The next CI run must verify compilation, all six scheduler values, and the updated scenario totals on both platforms.
