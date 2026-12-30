@@ -43,6 +43,8 @@
 #define RESET_CLIENT_STREAM 3
 #define ADDED_STREAM_SEQUENCE 15
 
+static uint32_t requested_scheduler = SCTP_SS_ROUND_ROBIN_PACKET;
+
 static void
 make_message(uint8_t *p, uint8_t type, uint16_t sid, uint16_t seq, uint16_t flags)
 {
@@ -856,8 +858,12 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                     perror("getsockopt SCTP_PLUGGABLE_SS current association");
                     return -1;
                 }
-                fprintf(stderr, "usrsctp association scheduler=%u\n",
-                        option.assoc_value);
+                fprintf(stderr, "usrsctp association scheduler=%u expected=%u\\n",
+                        option.assoc_value, requested_scheduler);
+                if (option.assoc_value != requested_scheduler) {
+                    fprintf(stderr, "usrsctp association scheduler read-back mismatch\\n");
+                    return -1;
+                }
                 option.assoc_id = SCTP_CURRENT_ASSOC;
                 if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
                                        &option, &option_length) < 0) {
@@ -880,7 +886,7 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
 }
 
 static int
-run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp, int test_pr_sctp_rtx)
+run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int test_idata, int skip_idata, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp, int test_pr_sctp_rtx, uint32_t scheduler)
 {
     struct sockaddr_storage peer;
     socklen_t peerlen;
@@ -1019,8 +1025,8 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 1;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED, &option, sizeof(option)) < 0) { perror("SCTP_INTERLEAVING_SUPPORTED"); goto out; }
         }
-            option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 2;
-            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS round-robin-packet"); goto out; }
+            option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = scheduler;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS selected scheduler"); goto out; }
             if (test_idata) {
                 option.assoc_id = SCTP_FUTURE_ASSOC;
                 option.assoc_value = 1;
@@ -1726,7 +1732,9 @@ main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
     int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0, one_to_many = 0;
-    if (argc < 6 || argc > 7) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only|--one-to-many-only [--skip-idata]\n", argv[0]); return 2; }
+    uint32_t scheduler = SCTP_SS_ROUND_ROBIN_PACKET;
+    int argi;
+    if (argc < 6 || argc > 8) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only|--one-to-many-only [--skip-idata] [--scheduler=0..5]\\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_stream_add = 1; test_kernel_reset = 1; test_client_reset = 1; }
     else if (strcmp(argv[5], "--stream-add-only") == 0) { test_reconfig = 1; test_stream_add = 1; }
@@ -1737,11 +1745,24 @@ main(int argc, char **argv)
     else if (strcmp(argv[5], "--pr-sctp-rtx-only") == 0) { test_pr_sctp = 1; test_pr_sctp_rtx = 1; }
     else if (strcmp(argv[5], "--one-to-many-only") == 0) one_to_many = 1;
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
-    if (argc == 7) {
-        if (!test_idata || strcmp(argv[6], "--skip-idata") != 0) { fprintf(stderr, "invalid optional feature argument: %s\n", argv[6]); return 2; }
-        skip_idata = 1;
+    for (argi = 6; argi < argc; argi++) {
+        if (strcmp(argv[argi], "--skip-idata") == 0 && test_idata && !skip_idata) {
+            skip_idata = 1;
+        } else if (strncmp(argv[argi], "--scheduler=", 12) == 0 && test_idata) {
+            char *end;
+            unsigned long value = strtoul(argv[argi] + 12, &end, 10);
+            if (*end != '\0' || value > SCTP_SS_FIRST_COME) {
+                fprintf(stderr, "invalid stream scheduler: %s\\n", argv[argi] + 12);
+                return 2;
+            }
+            scheduler = (uint32_t)value;
+        } else {
+            fprintf(stderr, "invalid optional feature argument: %s\\n", argv[argi]);
+            return 2;
+        }
     }
+    requested_scheduler = scheduler;
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
     if (one_to_many) return run_one_to_many(port, local_udp, remote_udp);
-    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp, test_pr_sctp_rtx);
+    return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp, test_pr_sctp_rtx, scheduler);
 }

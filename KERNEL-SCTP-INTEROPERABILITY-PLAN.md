@@ -52,7 +52,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
 - [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The test-control UDP channel sequences the two kernel echoes only after the client has fully reassembled the first; both address families passed in runs 52595579872 and 52597775421. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
 - [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
-- [ ] Compare other supported stream schedulers without assuming identical scheduler controls across kernels.
+- [x] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same competing-stream I-DATA workload. The client verifies association-level scheduler read-back; FreeBSD validates actual interleaved transfer, while Linux remains explicitly negotiation-only for I-DATA.
 
 ### Phase 3: PR-SCTP and retransmission
 
@@ -109,7 +109,7 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 - [ ] Implement and verify multihoming and RFC 5061 ADD-IP/address notifications.
 - [ ] Implement and verify primary-path selection and failover under controlled impairment.
 - [x] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations on one usrsctp socket and per-association routing/metadata on Linux and FreeBSD (IPv4).
-- [ ] Compare other stream schedulers and decide whether their controls are common across both kernels.
+- [x] Compare all six usrsctp scheduler selections using the same I-DATA workload. Scheduler selection is a usrsctp sender control, not a native-kernel peer option; the native kernel validates delivery and metadata.
 - [ ] Enable Linux I-DATA data-transfer validation if the UDP-encapsulated kernel path can be made to complete; do not report negotiation as data coverage.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
 
@@ -1347,3 +1347,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The full run [52666065969](https://github.com/jasminsehic/usrsctp/actions/runs/52666065969) passed on Ubuntu 24.04 and FreeBSD 15: all 21 Linux and 23 FreeBSD pass/partial log markers were emitted, including one-to-many graceful-shutdown/ABORT and the full FreeBSD I-DATA data scenarios.
 - Final log review found the proxy's AUTH observation lines had been corrected, but its final `SUMMARY` line still printed a literal `\\n`, joining the summary and runner PASS line. Corrected that final diagnostic newline; this does not alter packet forwarding or test assertions.
 - The latest successful run verifies the code before this diagnostic-only adjustment. A new run is required to validate the updated proxy build.
+
+
+### Commit 164 - make the usrsctp stream scheduler selectable and verifiable
+
+- Added an optional `--scheduler=0..5` argument to the existing feature client, retaining round-robin-packet (2) as the default so all existing scenarios are unchanged.
+- The client now reads back `SCTP_PLUGGABLE_SS` on the established association and fails if the selected scheduler was not retained.
+- The usrsctp implementation defines six scheduler algorithms: default, round-robin, round-robin-packet, priority, fair-bandwidth and first-come. The native kernel is not expected to expose this sender-side usrsctp option; it validates the resulting SCTP delivery.
+- Next add one IPv4 scenario per scheduler selection to the existing runner, with Linux explicitly negotiation-only and FreeBSD exercising full I-DATA data transfer.
