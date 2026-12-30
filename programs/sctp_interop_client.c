@@ -1023,6 +1023,14 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             perror("SCTP_PARTIAL_DELIVERY_POINT");
             goto out;
         }
+        {
+            int nodelay = 1;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_NODELAY,
+                                   &nodelay, sizeof(nodelay)) < 0) {
+                perror("SCTP_NODELAY I-DATA");
+                goto out;
+            }
+        }
     }
     {
         struct sctp_assoc_value option;
@@ -1185,6 +1193,20 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             }
             fprintf(stderr, "queued complete I-DATA message stream=%u bytes=%u\n",
                     si.snd_sid, (unsigned int)LARGE_SIZE);
+        }
+        {
+            struct sctp_status status;
+            socklen_t status_length = sizeof(status);
+            memset(&status, 0, sizeof(status));
+            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                                   &status, &status_length) == 0) {
+                fprintf(stderr,
+                        "I-DATA send status: unacknowledged=%u pending=%u rwnd=%u\n",
+                        status.sstat_unackdata, status.sstat_penddata,
+                        status.sstat_rwnd);
+            } else {
+                perror("SCTP_STATUS after I-DATA queue");
+            }
         }
     }
 

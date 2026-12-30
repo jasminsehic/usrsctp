@@ -1713,3 +1713,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52715359892](https://github.com/jasminsehic/usrsctp/actions/runs/52715359892) passed the baseline message exchange far enough to enter the I-DATA receive phase, but the kernel server received no complete large messages before timeout. The client queued both 64 KiB messages, and the capture showed a client I-DATA packet followed by a kernel SACK; the exchange then made no visible forward progress.
 - With the progress-ordering race now fixed, removed `SCTP_MAX_BURST=1` again to test whether the one-packet cap is preventing continued output after the first acknowledged I-DATA packet. This run is the first one that tests the burst-cap change without the earlier progress-message ordering failure.
 - The next CI run must verify actual fragment delivery and interleaving. No claim is made yet that the burst cap is the cause.
+
+
+### Commit 207 - force I-DATA sends and inspect transmit queue state
+
+- Run [52715871927](https://github.com/jasminsehic/usrsctp/actions/runs/52715871927) entered the I-DATA phase after the baseline barrier, but the kernel server still received no progress or large messages. The client read-back showed the default burst value of 4; the packet capture contained only heartbeat traffic. Removing the explicit burst cap therefore did not restore transmission.
+- Enabled `SCTP_NODELAY` for the I-DATA client to remove Nagle coalescing as a possible blocker. Added a temporary `SCTP_STATUS` read-back after queuing the two messages to distinguish pending application data from data already sent but unacknowledged.
+- This is a diagnostic experiment. Once the transmit-queue behavior is identified, remove temporary status logging and retain only socket settings that are required for deterministic interoperability.
