@@ -81,6 +81,12 @@ case "$(uname -s)" in
             echo "Linux kernel did not enable RFC 8260 I-DATA." >&2
             exit 1
         }
+        sysctl -w net.sctp.addip_enable=1
+        addip_enabled=$(sysctl -n net.sctp.addip_enable)
+        [ "$addip_enabled" = "1" ] || {
+            echo "Linux kernel did not enable RFC 5061 ADD-IP." >&2
+            exit 1
+        }
         sysctl -w net.sctp.auth_enable=1
         auth_enabled=$(sysctl -n net.sctp.auth_enable)
         [ "$auth_enabled" = "1" ] || { echo "Linux kernel SCTP-AUTH could not be enabled." >&2; exit 1; }
@@ -110,6 +116,12 @@ case "$(uname -s)" in
         configured_port=$(sysctl -n net.inet.sctp.udp_tunneling_port)
         [ "$configured_port" = "$KERNEL_UDP_PORT" ] || {
             echo "FreeBSD kernel did not retain UDP tunnelling port $KERNEL_UDP_PORT." >&2
+            exit 1
+        }
+        sysctl net.inet.sctp.asconf_enable=1
+        asconf_enabled=$(sysctl -n net.inet.sctp.asconf_enable)
+        [ "$asconf_enabled" = "1" ] || {
+            echo "FreeBSD kernel did not enable RFC 5061 address configuration." >&2
             exit 1
         }
         sysctl net.inet.sctp.auth_enable=1
