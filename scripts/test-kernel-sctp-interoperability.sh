@@ -493,8 +493,10 @@ run_scenario()
         cat "$client_log" >&2
         echo "$description: packet capture around failed exchange:" >&2
         tcpdump -nn -vv -r "$pcap" "udp port $KERNEL_UDP_PORT or udp port $local_udp_port" 2>/dev/null | tail -n 100 >&2 || true
-        echo "$description: first client-to-kernel I-DATA chunks:" >&2
-        tcpdump -nn -vv -X -r "$pcap" "udp dst port $KERNEL_UDP_PORT and udp[20] = 64" 2>/dev/null | head -n 100 >&2 || true
+        echo "$description: final client-to-kernel I-DATA chunks:" >&2
+        tcpdump -nn -vv -X -r "$pcap" "udp dst port $KERNEL_UDP_PORT and udp[20] = 64" 2>/dev/null | tail -n 160 >&2 || true
+        echo "$description: kernel-to-client I-DATA chunks:" >&2
+        tcpdump -nn -vv -X -r "$pcap" "udp src port $KERNEL_UDP_PORT and udp[20] = 64" 2>/dev/null | tail -n 160 >&2 || true
     fi
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2

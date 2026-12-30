@@ -1758,3 +1758,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The only remaining failure in the default packet-round-robin case is `interleaved=0`. The client queues stream 2's complete message before stream 3's, and with the default burst value the first send can drain the first message before the second stream is eligible for scheduling.
 - Restored `SCTP_MAX_BURST=1` for I-DATA scenarios. This is intended to make the first send return with fragments still outstanding, allowing the second stream to enter the scheduler before subsequent packets are emitted. It does not relax the interleaving assertion.
 - The next run must demonstrate fragments from both streams before either message completes. The one-packet burst setting is now supported by observed scheduling behavior rather than an unverified assumption.
+
+
+### Commit 213 - capture both directions of the I-DATA exchange
+
+- Run [52718580168](https://github.com/jasminsehic/usrsctp/actions/runs/52718580168) failed on both platforms after the one-packet burst setting was restored.
+- Ubuntu's native server received the stream-2 message but did not receive stream 3 before timeout. The usrsctp client received only 15 of the expected 16 partial-delivery fragments from the kernel's stream-2 echo, then stalled before the final fragment and therefore never acknowledged the first echo. The kernel server consequently waited for the test-control acknowledgement and never sent the stream-3 echo.
+- FreeBSD's kernel aborted the association before delivering the I-DATA messages; both endpoints reported the peer abort. This is a distinct failure from the Ubuntu missing-final-fragment behavior.
+- The current packet diagnostic dumps only the first 100 client-to-kernel I-DATA lines, which are dominated by earlier baseline traffic and do not show the failing I-DATA phase. Changed it to retain the final client-to-kernel I-DATA packets and also dump kernel-to-client I-DATA packets. The next run will expose both sender-side FSN sequences and the final fragment/abort cause.
+- Do not treat the burst cap as a fix. It is under investigation and will be adjusted only after the bidirectional packet traces establish its effect.
