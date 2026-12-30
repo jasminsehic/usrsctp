@@ -1421,3 +1421,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - This change does not claim ADD-IP coverage. It makes the intended kernel capability explicit and causes the job to fail early with a clear diagnostic if the host kernel cannot enable it.
 - Next implementation step: create a focused single-association ADD-IP scenario using explicit local address binding and address-change notifications, then validate peer-address state on both endpoints. Do not conflate SCTP multihoming with the separate UDP encapsulation socket's local address selection.
 - Fresh Linux/FreeBSD CI verification is required before treating these sysctl prerequisites as portable.
+
+
+
+### Commit 173 - verify RFC 5061 kernel prerequisites on both CI platforms
+
+- Run [52677608873](https://github.com/jasminsehic/usrsctp/actions/runs/52677608873) passed on Ubuntu 24.04 and FreeBSD 15 for head `b9955763ad090dc54720654d5c143fd709268ee1`.
+- Inspected both complete job logs. Linux read back `net.sctp.addip_enable=1`; FreeBSD read back `net.inet.sctp.asconf_enable=1`. The new prerequisite checks therefore work on the current hosted runner images.
+- All existing scenario invocations passed on both platforms. FreeBSD validated I-DATA data transfer; Linux still reports I-DATA negotiation-only and skips data transfer. The successful run does not yet demonstrate ADD-IP/ASCONF behavior because no address-reconfiguration scenario exists.
+- Next: implement a narrowly scoped IPv4 multihoming/ADD-IP scenario. Preserve separate assertions for advertised SCTP peer addresses and the outer UDP encapsulation path; do not infer multihoming from a single UDP loopback flow. Enable and inspect peer-address notifications and address-state queries on both endpoints before adding path-failure assertions.
