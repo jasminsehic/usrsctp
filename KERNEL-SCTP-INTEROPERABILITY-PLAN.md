@@ -1734,3 +1734,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52716681158](https://github.com/jasminsehic/usrsctp/actions/runs/52716681158) shows 25 unacknowledged chunks and no pending data at the post-send status snapshot. The packet summary shows multiple client-to-kernel UDP datagrams and kernel-to-client SACK-sized datagrams, but the server application still receives no complete large messages.
 - Added a narrowly filtered, first-100-line hex dump of client-to-kernel UDP packets whose first SCTP chunk is I-DATA (chunk type 64). This exposes the first fragment's TSN, stream ID, MID, PPID and subsequent fragment sequence fields without dumping unrelated packets.
 - This diagnostic is temporary. It is intended to determine whether the first I-DATA fragment is well-formed and whether the kernel receives a contiguous fragment sequence; remove it after the issue is resolved.
+
+
+### Commit 210 - correct the first I-DATA middle-fragment sequence number
+
+- The I-DATA packet dump from run [52717186417](https://github.com/jasminsehic/usrsctp/actions/runs/52717186417) confirms that the first large I-DATA chunk is well-formed: B flag set, stream 2, MID 2, and PPID `0x53544350`. The Linux kernel acknowledges the transmitted chunks at the SCTP level but never completes reassembly for the application.
+- Cross-checked Linux's I-DATA reassembly in `net/sctp/stream_interleave.c`: after the beginning fragment, the receiver initializes the expected FSN to 0 and accepts middle fragments in sequence from FSN 0. The usrsctp sender initializes `sp->fsn` to 0, uses the first fragment for PPID, increments it, then writes the incremented value into the second fragment. This makes the first middle fragment FSN 1, leaving the receiver waiting forever for FSN 0.
+- Corrected the sender to write `sp->fsn - 1` for middle/last fragments. The first fragment continues to carry PPID, and subsequent fragments now start at FSN 0 and increase monotonically. This is the first concrete protocol-level defect identified in the Linux I-DATA path.
+- The next Linux and FreeBSD run must verify reassembly, message completion, and scheduler interleaving. Temporary status and packet diagnostics remain until this is verified.

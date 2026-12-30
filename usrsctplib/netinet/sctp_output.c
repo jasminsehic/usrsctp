@@ -8269,7 +8269,7 @@ one_more_time:
 		if (sp->fsn == 0)
 			ndchkh->dp.ppid_fsn.ppid = chk->rec.data.ppid;
 		else
-			ndchkh->dp.ppid_fsn.fsn = htonl(sp->fsn);
+			ndchkh->dp.ppid_fsn.fsn = htonl(sp->fsn - 1);
 		sp->fsn++;
 		ndchkh->ch.chunk_length = htons(chk->send_size);
 	}
