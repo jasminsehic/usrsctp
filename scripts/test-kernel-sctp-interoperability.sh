@@ -475,6 +475,9 @@ run_scenario()
     if [ "$feature_mode" = "addip" ]; then
         echo "$description: observed outer UDP source-to-destination tuple counts:"
         awk '/ UDP, length / { print $3 " -> " $5 }' "$packet_log" | sort | uniq -c
+        echo "$description: packet headers involving the secondary SCTP addresses:"
+        tcpdump -nn -tt -vv -X -s 128 -r "$pcap" \
+            'udp and (host 127.0.0.2 or host 192.0.2.3)' 2>/dev/null || true
     fi
     if [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
         if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
