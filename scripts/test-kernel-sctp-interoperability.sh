@@ -154,21 +154,6 @@ case "$(uname -s)" in
         ;;
 esac
 
-case "$(uname -s)" in
-    Linux)
-        if ! ip -4 address show dev lo | grep -q '127\.0\.0\.2/'; then
-            ip address add 127.0.0.2/8 dev lo
-            ADDIP_ADDRESS_CONFIGURED=1
-        fi
-        ;;
-    FreeBSD)
-        if ! ifconfig lo0 | grep -q 'inet 127.0.0.2 '; then
-            ifconfig lo0 alias 127.0.0.2 netmask 255.255.255.255
-            ADDIP_ADDRESS_CONFIGURED=1
-        fi
-        ;;
-esac
-
 TMP_DIR=$(mktemp -d /tmp/usrsctp-kernel-test.XXXXXX)
 SERVER="$TMP_DIR/test_kernel_sctp_server"
 cc -std=c99 -Wall -Wextra -Werror \
@@ -202,6 +187,22 @@ run_scenario()
             *"one-to-many"*) feature_mode=one-to-many ;;
             *"RFC 5061 ADD-IP"*) feature_mode=addip ;;
             *) echo "Unknown feature scenario: $description" >&2; return 1 ;;
+        esac
+    fi
+    if [ "$feature_mode" = "addip" ]; then
+        case "$(uname -s)" in
+            Linux)
+                if ! ip -4 address show dev lo | grep -q '127\.0\.0\.2/'; then
+                    ip address add 127.0.0.2/8 dev lo
+                    ADDIP_ADDRESS_CONFIGURED=1
+                fi
+                ;;
+            FreeBSD)
+                if ! ifconfig lo0 | grep -q 'inet 127.0.0.2 '; then
+                    ifconfig lo0 alias 127.0.0.2 netmask 255.255.255.255
+                    ADDIP_ADDRESS_CONFIGURED=1
+                fi
+                ;;
         esac
     fi
     echo "=== $description ==="
@@ -520,6 +521,13 @@ run_scenario()
         echo "PARTIAL: $description (RFC 8260 I-DATA data transfer skipped; negotiation verified)"
     else
         echo "PASS: $description (captured $packet_count UDP packets in both directions)"
+    fi
+    if [ "$feature_mode" = "addip" ] && [ "$ADDIP_ADDRESS_CONFIGURED" = "1" ]; then
+        case "$(uname -s)" in
+            Linux) ip address del 127.0.0.2/8 dev lo ;;
+            FreeBSD) ifconfig lo0 -alias 127.0.0.2 ;;
+        esac
+        ADDIP_ADDRESS_CONFIGURED=0
     fi
 }
 

@@ -1500,3 +1500,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both jobs failed only because the runner's generic feature-client check still required the multistream PASS marker for every feature except one-to-many. Added an explicit ADD-IP branch that checks the RFC 5061 PASS marker instead.
 - Removed temporary client teardown/bindx diagnostic prints. The runner retains failure-log output so future failures show the relevant server/client context.
 - This verifies the first one-direction authenticated ADD-IP operation on both platforms. Reciprocal ADD-IP, path-state/primary-path verification, failover, and broader impairment coverage remain outstanding.
+
+
+
+### Commit 182 - scope the secondary loopback address to the ADD-IP scenario
+
+- Run [52685152099](https://github.com/jasminsehic/usrsctp/actions/runs/52685152099) passed the new ADD-IP scenario on Ubuntu and FreeBSD. Ubuntu then passed the rest of the matrix; FreeBSD failed in the following SCTP-AUTH scenario during association setup.
+- The ADD-IP runner had configured 127.0.0.2 globally for the entire job. That extra interface address can affect subsequent usrsctp associations on FreeBSD. Moved alias creation/removal into the ADD-IP scenario so unrelated tests run with their original interface topology. Cleanup still removes the alias on early failure through the exit trap.
+- This is a suspected cross-scenario contamination fix; the next dual-platform run must verify that FreeBSD SCTP-AUTH returns to green after ADD-IP.
