@@ -1571,3 +1571,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Moved the kernel's reciprocal address to 192.0.2.3 on a dedicated interface: a Linux dummy interface (`sctp-addip`) or a FreeBSD secondary loopback interface (`lo1`). The client now requires the peer-address notification for 192.0.2.3. The original 127.0.0.2 usrsctp-added address and the kernel-side active-path check remain unchanged.
 - The runner creates and removes the secondary interface only during the ADD-IP scenario, including cleanup on failure. This is not yet verified; the next CI run must confirm that the address is absent from the kernel socket's initial local list and that `sctp_bindx()` sends the reciprocal ASCONF.
 - The reciprocal path-active check remains partial because the shared network namespace does not yet provide independent outer UDP source-address selection. This interface change addresses local-address uniqueness, not the separate encapsulation-routing limitation.
+
+
+
+### Commit 190 - correct reciprocal ADD-IP ordering and FreeBSD interface placement
+
+- Run [52693124308](https://github.com/jasminsehic/usrsctp/actions/runs/52693124308) passed on Ubuntu. The new 192.0.2.3 address was accepted by the kernel and the client received `SCTP_ADDR_ADDED`; its path remained explicitly PARTIAL in the single-host UDP-encapsulation topology.
+- The same run exposed two implementation details: the kernel feature server contained an old second bindx block for 127.0.0.3 after the new 192.0.2.3 block, and FreeBSD rejected 192.0.2.3 when assigned to a newly created `lo1` interface. Removed the duplicate bindx, moved the diagnostic before the one reciprocal add, and assigned 192.0.2.3 as an alias on FreeBSD's existing `lo0` instead. Linux retains the dedicated dummy interface.
+- This commit is not yet CI-verified. It should leave one reciprocal bindx operation on each platform and ensure FreeBSD's SCTP stack recognizes the added address as a local interface address.
