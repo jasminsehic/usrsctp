@@ -472,6 +472,10 @@ run_scenario()
         echo "$description: could not read packet capture." >&2
         return 1
     }
+    if [ "$feature_mode" = "addip" ]; then
+        echo "$description: observed outer UDP source-to-destination tuple counts:"
+        awk '/ UDP, length / { print $3 " -> " $5 }' "$packet_log" | sort | uniq -c
+    fi
     if [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
         if ! grep 'UDP' "$packet_log" | grep -F ".$local_udp_port >" |
             grep -F ".$PROXY_UDP_PORT:" >/dev/null ||
