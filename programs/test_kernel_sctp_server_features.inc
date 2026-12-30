@@ -972,16 +972,21 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
     (void)remote_udp;
 #endif
     {
-        struct sockaddr_in local;
-        memset(&local, 0, sizeof(local));
+        struct sockaddr_in local_addresses[2];
+        memset(local_addresses, 0, sizeof(local_addresses));
+        local_addresses[0].sin_family = AF_INET;
+        local_addresses[0].sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        local_addresses[1].sin_family = AF_INET;
+        local_addresses[1].sin_addr.s_addr = htonl(INADDR_LOOPBACK + 1U);
+        local_addresses[0].sin_port = htons(port);
+        local_addresses[1].sin_port = htons(port);
 #if defined(__FreeBSD__)
-        local.sin_len = sizeof(local);
+        local_addresses[0].sin_len = sizeof(local_addresses[0]);
+        local_addresses[1].sin_len = sizeof(local_addresses[1]);
 #endif
-        local.sin_family = AF_INET;
-        local.sin_addr.s_addr = htonl(INADDR_ANY);
-        local.sin_port = htons(port);
-        if (bind(fd, (struct sockaddr *)&local, sizeof(local)) < 0) {
-            perror("one-to-many kernel bind");
+        if (sctp_bindx(fd, (struct sockaddr *)local_addresses, 2,
+                       SCTP_BINDX_ADD_ADDR) < 0) {
+            perror("one-to-many kernel sctp_bindx");
             goto out;
         }
     }
@@ -1023,7 +1028,15 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
                 (size_t)length < sizeof(struct sctp_assoc_change) ||
                 notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
                 notification->sn_assoc_change.sac_assoc_id == 0) {
-                fprintf(stderr, "invalid one-to-many kernel notification\n");
+                fprintf(stderr, "invalid one-to-many kernel notification type=%u state=%u error=%u assoc=%u length=%ld\\n",
+                        (unsigned int)notification->sn_header.sn_type,
+                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                        (unsigned int)notification->sn_assoc_change.sac_state : 0U,
+                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                        (unsigned int)notification->sn_assoc_change.sac_error : 0U,
+                        notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                        (unsigned int)notification->sn_assoc_change.sac_assoc_id : 0U,
+                        (long)length);
                 goto out;
             }
             fprintf(stderr, "kernel one-to-many COMM_UP association=%u\n",

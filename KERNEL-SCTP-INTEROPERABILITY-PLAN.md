@@ -1264,3 +1264,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review found that the generic feature-client result check still required the `PASS multistream:` marker before it reached the one-to-many-specific assertion. The one-to-many client intentionally reports `PASS one-to-many:` instead.
 - Added a mode-specific client marker check while retaining the multistream marker for all other feature scenarios. Updated the platform summary counts to include the new one-to-many scenario.
 - The current CI run was superseded by this correction; the next run will verify the complete scenario and the runner assertion.
+
+
+### Commit 152 - bind both loopback destination addresses on the one-to-many kernel endpoint
+
+- Run [52653689295](https://github.com/jasminsehic/usrsctp/actions/runs/52653689295) built successfully and reached the one-to-many test. The first association to 127.0.0.1 completed, but the second association to 127.0.0.2 produced `SCTP_CANT_STR_ASSOC` notifications at both endpoints. The packet capture showed the kernel peer was bound to a wildcard address and did not establish the second association using the intended local destination address.
+- Changed the native one-to-many server to bind both 127.0.0.1 and 127.0.0.2 explicitly on the same SCTP port with `sctp_bindx()`. The runner now ensures 127.0.0.2 is configured on the loopback interface on Linux and FreeBSD, and removes only the alias it added during cleanup. Linux links the native SCTP helper library required for `sctp_bindx`; FreeBSD uses its native API.
+- Expanded association-failure diagnostics to include notification state, error and association ID. The two-association scenario remains unverified pending a fresh CI run.
