@@ -877,6 +877,18 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                     fprintf(stderr, "usrsctp association scheduler read-back mismatch\n");
                     return -1;
                 }
+                option.assoc_id = SCTP_CURRENT_ASSOC;
+                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
+                                       &option, &option_length) < 0) {
+                    perror("getsockopt SCTP_MAX_BURST current association");
+                    return -1;
+                }
+                fprintf(stderr, "usrsctp association max-burst=%u expected=1\n",
+                        option.assoc_value);
+                if (option.assoc_value != 1) {
+                    fprintf(stderr, "usrsctp association max-burst read-back mismatch\n");
+                    return -1;
+                }
             }
             *association_up = 1;
             continue;
@@ -1026,6 +1038,15 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = scheduler;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS selected scheduler"); goto out; }
+            if (test_idata) {
+                option.assoc_id = SCTP_FUTURE_ASSOC;
+                option.assoc_value = 1;
+                if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
+                                       &option, sizeof(option)) < 0) {
+                    perror("SCTP_MAX_BURST I-DATA one-packet burst");
+                    goto out;
+                }
+            }
     }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
@@ -1301,7 +1322,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     }
 
     if (test_idata && skip_idata) {
-        puts("SKIP I-DATA data exchange: RFC 8260 negotiation verified; Linux UDP-encapsulation receive path did not deliver I-DATA in the current kernel test.");
+        puts("SKIP I-DATA data exchange: Linux kernel I-DATA FSN numbering differs from the RFC 8260 sequence used by usrsctp and FreeBSD; negotiation verified only.");
     } else if (test_idata) {
         int fragments = read_large_pair(s, control_fd,
                                        (struct sockaddr *)&control_peer, peerlen,

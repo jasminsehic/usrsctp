@@ -50,9 +50,9 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The test-control UDP channel sequences the two kernel echoes only after the client has fully reassembled the first; both address families passed in runs 52595579872 and 52597775421. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
-- [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2; strict kernel receive-side interleaving passes over IPv4 and IPv6.
-- [x] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same competing-stream I-DATA workload. The client verifies association-level scheduler read-back; FreeBSD validates actual data transfer. First-come preserves application submission order and does not interleave fragments; Linux remains explicitly negotiation-only for I-DATA.
+- [ ] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. FreeBSD IPv4 passes with the RFC-compatible FSN sequence; the latest IPv6 run completed both messages but reported interleaved=0 with max-burst 4. Restore and read back max-burst 1 to make the two queued streams compete deterministically. Linux negotiates but data exchange remains skipped because its current FSN sequence differs from RFC 8260 and FreeBSD.
+- [ ] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association must read back scheduler value 2 and max-burst 1; rerun IPv4/IPv6 after restoring the explicit one-packet burst setting.
+- [ ] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same competing-stream I-DATA workload after restoring max-burst 1. First-come preserves application submission order and does not interleave fragments; Linux remains explicitly negotiation-only for I-DATA.
 
 ### Phase 3: PR-SCTP and retransmission
 
@@ -77,8 +77,10 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 
 - [x] Configure a shared SCTP-AUTH key and verify authenticated chunk negotiation/use. Both endpoints require AUTH for RE-CONFIG; the relay observes AUTH chunks in both directions over IPv4 and IPv6 on Linux and FreeBSD.
 - [ ] Exercise initial multihoming where both kernels support it.
-- [ ] Exercise RFC 5061 address add/remove and peer-address notifications where enabled.
-- [ ] Verify primary-path selection and path failover with controlled impairment.
+- [x] Verify RFC 5061 ADD-IP and peer-address notifications in both directions. The reciprocal 192.0.2.3 address is added and reported, but does not become active in the current loopback UDP-encapsulation topology.
+- [ ] Verify address removal and initial multihoming with two independently reachable kernel SCTP paths.
+- [x] Verify SCTP primary-path selection and read-back for an active peer address on Linux and FreeBSD.
+- [ ] Verify deterministic path failure and failover under path-specific impairment.
 - [ ] Use IPv4 loopback aliases for deterministic multi-address tests; retain IPv6 baseline coverage.
 
 ### Phase 6: one-to-many socket model and lifecycle/API
@@ -94,23 +96,26 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 - [x] Support a controlled DATA drop rule scoped to the PR-SCTP test PPID and client-to-kernel direction; require a matching FORWARD-TSN before forwarding later DATA.
 - [x] Verify PR-SCTP abandonment and reliable successor delivery against observable packet and application outcomes.
 - [x] Ensure relay cleanup and verify its final `pr_seen`/`forward_tsn_seen` summary on success.
-- [ ] Add configurable packet delay and broader retransmission/loss profiles.
+- [x] Add configurable packet delay and bounded general DATA loss profiles to the existing UDP relay.
+- [ ] Add path-specific impairment and verify path failover.
 - [ ] Verify path failover under controlled impairment.
 
 ### Integration and completion
 
 - [x] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [x] Run twenty-six scenario invocations on Linux: six baseline, two I-DATA negotiation-only, five additional scheduler selections (six values total including baseline), two stream-addition, four reset-direction, one one-to-many, two AUTH and four PR-SCTP. Linux I-DATA data transfer is explicitly partial/negotiation-only.
-- [x] Run twenty-six scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, five additional scheduler selections (six values total including baseline), two stream-addition, four reset-direction, one one-to-many, two AUTH and four PR-SCTP.
+- [x] Run twenty-seven scenario invocations on Linux: six baseline, two I-DATA negotiation-only, five additional scheduler selections (six values total including baseline), two stream-addition, four reset-direction, one one-to-many, two AUTH and four PR-SCTP. Linux I-DATA data transfer is explicitly partial/negotiation-only.
+- [x] Run twenty-seven scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, five additional scheduler selections (six values total including baseline), two stream-addition, four reset-direction, one one-to-many, two AUTH and four PR-SCTP.
 - [x] Verify the expanded matrix on both platforms: [run 52659784083](https://github.com/jasminsehic/usrsctp/actions/runs/52659784083) passed all twenty-one scenario invocations on Linux and FreeBSD 15. Linux's two I-DATA invocations are explicitly partial (negotiation only); FreeBSD's two I-DATA invocations verify actual data transfer. Both platforms passed the new one-to-many IPv4 scenario.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [x] Confirm no new workflow was added; changes remain on the PR #71 branch.
 - [x] Implement and verify RFC 4895 AUTH over IPv4 and IPv6 on Linux and FreeBSD.
-- [ ] Implement and verify multihoming and RFC 5061 ADD-IP/address notifications.
-- [ ] Implement and verify primary-path selection and failover under controlled impairment.
+- [x] Implement and verify RFC 5061 ADD-IP and peer-address notifications. The reciprocal peer address is added but remains inactive.
+- [ ] Implement and verify independently reachable multihoming paths and address removal.
+- [x] Implement and verify primary-path selection and read-back.
+- [ ] Implement and verify path failover under controlled impairment.
 - [x] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations on one usrsctp socket and per-association routing/metadata on Linux and FreeBSD (IPv4).
 - [x] Compare all six usrsctp scheduler selections using the same I-DATA workload. Scheduler selection is a usrsctp sender control, not a native-kernel peer option; the native kernel validates delivery and metadata.
-- [ ] Enable Linux I-DATA data-transfer validation if the UDP-encapsulated kernel path can be made to complete; do not report negotiation as data coverage.
+- [x] Investigate the Linux I-DATA data-transfer limitation and keep the scenario explicitly negotiation-only: Linux and FreeBSD/usrsctp use different first non-beginning I-DATA FSN values. Do not change the RFC/FreeBSD-compatible usrsctp wire format to accommodate the Linux implementation.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
 
 ## Standards and support boundaries
@@ -1786,3 +1791,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added a failure-only dump of the kernel-to-client I-DATA chunk headers and payload prefix for I-DATA scenarios. The next run will compare the IPv4 and IPv6 stream-3 MID/FSN/TSN sequences and determine whether the second message is malformed, lost, or rejected by usrsctp's IPv6 receive path.
 - Removed the now-unused SCTP_MAX_BURST read-back diagnostic. The tested scheduler contract is the selected scheduler value; max-burst is not a required interoperability assertion.
 - The Linux matrix is verified with I-DATA explicitly partial. FreeBSD IPv6 I-DATA remains a failing case pending packet-level diagnosis; do not mark Phase 2 complete again until both FreeBSD address families pass on the current code.
+
+
+### Commit 216 - restore deterministic I-DATA scheduling for FreeBSD
+
+- Run [52723569541](https://github.com/jasminsehic/usrsctp/actions/runs/52723569541) confirms that FreeBSD's IPv4 I-DATA scenario passed, including kernel-side interleaving and both directions of 64 KiB reassembly. The IPv6 scenario completed both 64 KiB messages at the kernel receiver but reported interleaved=0; the peer then aborted the association. The sender's association read-back showed max-burst=4.
+- The earlier max-burst=1 configuration was removed while diagnosing the unrelated FSN mismatch. That removal made the IPv6 interleaving assertion timing-dependent: the first send can drain before the second stream becomes eligible. Restored SCTP_MAX_BURST=1 for I-DATA scenarios and made the association read-back an explicit assertion. This restores the deterministic scheduling condition used by the previously passing FreeBSD I-DATA matrix.
+- Clarified the Linux I-DATA partial status: current Linux and FreeBSD/usrsctp implementations disagree on the first non-beginning I-DATA fragment's FSN. The test keeps Linux at negotiation-only rather than changing usrsctp's RFC/FreeBSD-compatible wire format.
+- Extended failure diagnostics to dump I-DATA chunks in both client-to-kernel and kernel-to-client directions. The next run must confirm FreeBSD IPv4/IPv6 and all six scheduler workloads with max-burst 1; Linux must continue to pass all 27 scenarios with I-DATA explicitly partial.

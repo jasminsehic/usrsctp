@@ -1951,7 +1951,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
     }
     } else if (enable_idata) {
-        puts("SKIP kernel I-DATA data exchange: negotiation-only Linux scenario.");
+        puts("SKIP kernel I-DATA data exchange: Linux I-DATA FSN compatibility limitation; negotiation-only scenario.");
     }
     if (test_stream_add && feature_wait_for_added_stream(conn) < 0) goto out;
     if (test_kernel_reset && feature_kernel_stream_reset(conn) < 0) goto out;
