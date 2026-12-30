@@ -1332,7 +1332,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             perror("ADD-IP waiting for notification"); goto out;
         }
         if (!(msg.msg_flags & MSG_NOTIFICATION) ||
-            (size_t)length < sizeof(struct sctp_tlv)) {
+            (size_t)length < 8U) {
             fprintf(stderr, "unexpected data before ADD-IP confirmation\\n"); goto out;
         }
         {

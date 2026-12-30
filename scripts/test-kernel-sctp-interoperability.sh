@@ -156,7 +156,7 @@ esac
 
 case "$(uname -s)" in
     Linux)
-        if ! ip -4 address show dev lo | grep -q '127\\.0\\.0\\.2/'; then
+        if ! ip -4 address show dev lo | grep -q '127\.0\.0\.2/'; then
             ip address add 127.0.0.2/8 dev lo
             ADDIP_ADDRESS_CONFIGURED=1
         fi

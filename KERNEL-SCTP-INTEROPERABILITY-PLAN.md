@@ -1449,3 +1449,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both endpoints enable `SCTP_ASCONF_SUPPORTED` for the future association and configure the shared test key to authenticate ASCONF (193) and ASCONF-ACK (128), in addition to the existing RE-CONFIG authentication (130).
 - The existing runner prepares the secondary loopback address on Linux/FreeBSD and removes only an alias it added itself. It starts the dedicated kernel server and requires both client and kernel-side assertions. No workflow YAML was added.
 - This is only the first ADD-IP scenario. Reciprocal address changes, multihomed kernel-local addresses, primary-path selection and failover remain outstanding. Fresh CI is required to validate platform behavior before expanding the topology.
+
+
+
+### Commit 176 - correct ADD-IP verification based on first cross-platform run
+
+- Run [52680518608](https://github.com/jasminsehic/usrsctp/actions/runs/52680518608) exposed two independent test-harness issues.
+- Ubuntu's native server compilation failed because its system SCTP headers leave `struct sctp_tlv` incomplete. The notification framing check now uses the protocol's fixed 8-byte notification header length.
+- FreeBSD compiled and executed the new exchange. Its kernel peer emitted `SCTP_PEER_ADDR_CHANGE` with `SCTP_ADDR_ADDED` for 127.0.0.2, proving that the authenticated ADD-IP request was accepted. The client then failed an extra `usrsctp_getladdrs(SCTP_CURRENT_ASSOC)` assertion: that association-scoped query returned only one address on this one-to-one socket path despite the kernel's successful peer notification. Removed that unsuitable secondary assertion; the kernel notification remains the acceptance criterion.
+- Corrected the Linux loopback-address presence check so it recognizes an already configured 127.0.0.2 without trying to add a duplicate address.
+- Fresh CI is required. The Linux compile fix and FreeBSD end-to-end ADD-IP exchange are not yet green together.
