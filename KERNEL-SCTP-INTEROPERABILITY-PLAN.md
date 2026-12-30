@@ -1430,3 +1430,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Inspected both complete job logs. Linux read back `net.sctp.addip_enable=1`; FreeBSD read back `net.inet.sctp.asconf_enable=1`. The new prerequisite checks therefore work on the current hosted runner images.
 - All existing scenario invocations passed on both platforms. FreeBSD validated I-DATA data transfer; Linux still reports I-DATA negotiation-only and skips data transfer. The successful run does not yet demonstrate ADD-IP/ASCONF behavior because no address-reconfiguration scenario exists.
 - Next: implement a narrowly scoped IPv4 multihoming/ADD-IP scenario. Preserve separate assertions for advertised SCTP peer addresses and the outer UDP encapsulation path; do not infer multihoming from a single UDP loopback flow. Enable and inspect peer-address notifications and address-state queries on both endpoints before adding path-failure assertions.
+
+
+
+### Commit 174 - define the authenticated RFC 5061 test contract
+
+- Reviewed RFC 5061 and the Linux/FreeBSD SCTP socket interfaces before implementing ADD-IP. ASCONF and ASCONF-ACK are required to be carried in authenticated SCTP packets; a sysctl enabling ADD-IP alone is not sufficient.
+- The dedicated ADD-IP association must enable `SCTP_ASCONF_SUPPORTED` before association setup and configure a shared endpoint-pair key plus AUTH coverage for both ASCONF (chunk 193) and ASCONF-ACK (chunk 128) on both peers. This is separate from the existing test's AUTH coverage for RE-CONFIG (chunk 130).
+- The client must bind a primary local IPv4 address before connect, then add a second address on the established association using `usrsctp_bindx(..., SCTP_BINDX_ADD_ADDR)`. The native kernel peer must subscribe to `SCTP_PEER_ADDR_CHANGE` and require the expected `SCTP_ADDR_ADDED` notification for the second address; a successful bindx return alone is not evidence that the peer accepted it.
+- FreeBSD's `sctp_bindx(3)` documentation confirms the address-list binding API and the relationship between adding addresses and ASCONF. Linux `sctp(7)` documents `SCTP_ASCONF_SUPPORTED` as the per-socket control, defaulting from `net.sctp.addip_enable`.
+- No test code is claimed by this design checkpoint. Next implementation must include the AUTH negotiation/key setup and the native peer notification assertion in the same scenario; do not send unauthenticated ASCONF or treat the successful sysctl setup as feature coverage.
