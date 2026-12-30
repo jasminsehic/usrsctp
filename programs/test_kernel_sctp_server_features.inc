@@ -1450,13 +1450,13 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     added.sin_len = sizeof(added);
 #endif
     added.sin_family = AF_INET;
-    added.sin_addr.s_addr = htonl(0x7f000003U);
+    added.sin_addr.s_addr = htonl(0xc0000203U);
     added.sin_port = htons(port);
     if (sctp_bindx(conn, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
         perror("kernel reciprocal sctp_bindx ADD-IP");
         goto out;
     }
-    puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
+    puts("kernel initiated reciprocal ADD-IP for 192.0.2.3");
     fflush(stdout);
     feature_log_local_addresses(conn);
     memset(&added, 0, sizeof(added));

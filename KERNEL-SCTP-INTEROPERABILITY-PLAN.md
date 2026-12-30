@@ -1562,3 +1562,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Disabled automatic ASCONF address management in both kernel test environments (`net.sctp.default_auto_asconf=0` on Linux and `net.inet.sctp.auto_asconf=0` on FreeBSD) so this scenario tests explicit RFC 5061 address operations rather than platform-dependent automatic interface-address inclusion.
 - Retained the kernel-side active-state check for the usrsctp-added 127.0.0.2 path. The reciprocal 127.0.0.3 address-added notification remains a required assertion, but its active-state result is now reported as PARTIAL rather than failing the whole scenario when the loopback UDP-encapsulation topology does not validate the path. This does not claim path failover coverage.
 - The new sysctl setup and changed pass/partial reporting are not yet CI-verified. The local-address diagnostic remains for one run to confirm the Linux bind list is now only the explicitly bound primary address before reciprocal bindx.
+
+
+
+### Commit 189 - place the reciprocal ADD-IP address on a separate interface
+
+- Run [52692436111](https://github.com/jasminsehic/usrsctp/actions/runs/52692436111) confirmed that Linux still reported 127.0.0.3 as a local SCTP address before the explicit add, even after automatic ASCONF was disabled. FreeBSD reported only 127.0.0.1 and accepted the reciprocal add. This shows the loopback address arrangement is not a portable way to guarantee a previously unbound local address on Linux.
+- Moved the kernel's reciprocal address to 192.0.2.3 on a dedicated interface: a Linux dummy interface (`sctp-addip`) or a FreeBSD secondary loopback interface (`lo1`). The client now requires the peer-address notification for 192.0.2.3. The original 127.0.0.2 usrsctp-added address and the kernel-side active-path check remain unchanged.
+- The runner creates and removes the secondary interface only during the ADD-IP scenario, including cleanup on failure. This is not yet verified; the next CI run must confirm that the address is absent from the kernel socket's initial local list and that `sctp_bindx()` sends the reciprocal ASCONF.
+- The reciprocal path-active check remains partial because the shared network namespace does not yet provide independent outer UDP source-address selection. This interface change addresses local-address uniqueness, not the separate encapsulation-routing limitation.

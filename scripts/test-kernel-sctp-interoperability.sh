@@ -17,6 +17,7 @@ CLIENT_PID=
 PROXY_PID=
 ADDIP_ADDRESS_CONFIGURED=0
 ADDIP_PEER_ADDRESS_CONFIGURED=0
+ADDIP_PEER_INTERFACE_CREATED=0
 
 usage()
 {
@@ -38,8 +39,14 @@ cleanup()
     fi
     if [ "$ADDIP_PEER_ADDRESS_CONFIGURED" = "1" ]; then
         case "$(uname -s)" in
-            Linux) ip address del 127.0.0.3/8 dev lo 2>/dev/null || true ;;
-            FreeBSD) ifconfig lo0 -alias 127.0.0.3 2>/dev/null || true ;;
+            Linux) ip address del 192.0.2.3/32 dev sctp-addip 2>/dev/null || true ;;
+            FreeBSD) ifconfig lo1 -alias 192.0.2.3 2>/dev/null || true ;;
+        esac
+    fi
+    if [ "$ADDIP_PEER_INTERFACE_CREATED" = "1" ]; then
+        case "$(uname -s)" in
+            Linux) ip link del sctp-addip 2>/dev/null || true ;;
+            FreeBSD) ifconfig lo1 destroy 2>/dev/null || true ;;
         esac
     fi
     if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
@@ -223,18 +230,27 @@ run_scenario()
                     ip address add 127.0.0.2/8 dev lo
                     ADDIP_ADDRESS_CONFIGURED=1
                 fi
-                if ! ip -4 address show dev lo | grep -q '127\.0\.0\.3/'; then
-                    ip address add 127.0.0.3/8 dev lo
+                if ! ip link show sctp-addip >/dev/null 2>&1; then
+                    ip link add sctp-addip type dummy
+                    ADDIP_PEER_INTERFACE_CREATED=1
+                fi
+                if ! ip -4 address show dev sctp-addip | grep -q '192\.0\.2\.3/32'; then
+                    ip address add 192.0.2.3/32 dev sctp-addip
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
                 fi
+                ip link set sctp-addip up
                 ;;
             FreeBSD)
                 if ! ifconfig lo0 | grep -q 'inet 127.0.0.2 '; then
                     ifconfig lo0 alias 127.0.0.2 netmask 255.255.255.255
                     ADDIP_ADDRESS_CONFIGURED=1
                 fi
-                if ! ifconfig lo0 | grep -q 'inet 127.0.0.3 '; then
-                    ifconfig lo0 alias 127.0.0.3 netmask 255.255.255.255
+                if ! ifconfig lo1 >/dev/null 2>&1; then
+                    ifconfig lo1 create
+                    ADDIP_PEER_INTERFACE_CREATED=1
+                fi
+                if ! ifconfig lo1 | grep -q 'inet 192.0.2.3 '; then
+                    ifconfig lo1 inet 192.0.2.3 netmask 255.255.255.255 up
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
                 fi
                 ;;
@@ -569,10 +585,17 @@ run_scenario()
         fi
         if [ "$ADDIP_PEER_ADDRESS_CONFIGURED" = "1" ]; then
             case "$(uname -s)" in
-                Linux) ip address del 127.0.0.3/8 dev lo ;;
-                FreeBSD) ifconfig lo0 -alias 127.0.0.3 ;;
+                Linux) ip address del 192.0.2.3/32 dev sctp-addip ;;
+                FreeBSD) ifconfig lo1 -alias 192.0.2.3 ;;
             esac
             ADDIP_PEER_ADDRESS_CONFIGURED=0
+        fi
+        if [ "$ADDIP_PEER_INTERFACE_CREATED" = "1" ]; then
+            case "$(uname -s)" in
+                Linux) ip link del sctp-addip ;;
+                FreeBSD) ifconfig lo1 destroy ;;
+            esac
+            ADDIP_PEER_INTERFACE_CREATED=0
         fi
     fi
 }
