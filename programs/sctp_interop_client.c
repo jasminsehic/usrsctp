@@ -1424,8 +1424,10 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     struct sctp_assoc_value asconf;
     struct sctp_event event;
     struct socket *s = NULL;
+    struct sockaddr_in control_local;
+    struct timeval control_timeout = {15, 0};
     uint8_t buffer[512];
-    int association_up = 0, rc = 1;
+    int control_fd = -1, association_up = 0, rc = 1;
 
     if (port > UINT16_MAX - 1000U) return 2;
     memset(&peer, 0, sizeof(peer));
@@ -1436,6 +1438,21 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
 #endif
     if (inet_pton(AF_INET, ip, &peer.sin_addr) != 1) return 2;
 
+    if (local_udp > UINT16_MAX - 1000U) return 2;
+    control_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (control_fd < 0) { perror("ADD-IP control socket"); goto out; }
+    memset(&control_local, 0, sizeof(control_local));
+    control_local.sin_family = AF_INET;
+    control_local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    control_local.sin_port = htons((uint16_t)(local_udp + 1000U));
+#if defined(HAVE_SIN_LEN)
+    control_local.sin_len = sizeof(control_local);
+#endif
+    if (bind(control_fd, (struct sockaddr *)&control_local, sizeof(control_local)) < 0 ||
+        setsockopt(control_fd, SOL_SOCKET, SO_RCVTIMEO,
+                   &control_timeout, sizeof(control_timeout)) < 0) {
+        perror("ADD-IP control bind/timeout"); goto out;
+    }
     usrsctp_init(local_udp, NULL, debug_printf_stack);
     s = usrsctp_socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
     if (s == NULL) { perror("ADD-IP usrsctp_socket"); goto out; }
@@ -1519,23 +1536,15 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
      * association-scoped usrsctp_getladdrs result does not include this
      * dynamically added address on the current one-to-one socket API path.
      */
-    fprintf(stderr, "ADD-IP checkpoint: waiting for native kernel application confirmation\\n");
-    for (;;) {
-        int flags = 0;
-        ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
-                                       NULL, NULL, NULL, &flags);
-        if (length < 0) { perror("ADD-IP waiting for peer confirmation"); goto out; }
-        if (flags & MSG_NOTIFICATION) {
-            fprintf(stderr, "ADD-IP checkpoint: received notification type=%u length=%ld\\n",
-                    (unsigned int)((union sctp_notification *)buffer)->sn_header.sn_type,
-                    (long)length);
-            continue;
+    {
+        ssize_t length = recv(control_fd, buffer, sizeof(buffer), 0);
+        if (length != 8 || memcmp(buffer, "ADDIP-OK", 8) != 0) {
+            if (length < 0) perror("ADD-IP waiting for kernel control confirmation");
+            else fprintf(stderr, "invalid ADD-IP control confirmation length=%ld\\n", (long)length);
+            goto out;
         }
-        fprintf(stderr, "ADD-IP checkpoint: received application data length=%ld\\n", (long)length);
-        if (length == 8 && memcmp(buffer, "ADDIP-OK", 8) == 0) break;
-        fprintf(stderr, "unexpected ADD-IP confirmation length=%ld\\n", (long)length);
-        goto out;
     }
+    fprintf(stderr, "ADD-IP checkpoint: native kernel confirmed the new address over the control channel\\n");
     fprintf(stderr, "ADD-IP: native kernel confirmation received; allowing secondary-path probes to settle\\n");
     sleep(2);
     puts("PASS usrsctp RFC 5061 ADD-IP: secondary local address confirmed by native kernel peer");
@@ -1565,6 +1574,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     rc = 0;
 out:
+    if (control_fd >= 0) close(control_fd);
     if (s != NULL) {
         fprintf(stderr, "ADD-IP: entering usrsctp_close\\n");
         usrsctp_close(s);

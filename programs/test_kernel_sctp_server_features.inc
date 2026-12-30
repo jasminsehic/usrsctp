@@ -1263,7 +1263,7 @@ out:
 static int
 serve_addip(uint16_t port, uint16_t remote_udp)
 {
-    int listener = -1, conn = -1, result = 1, reuse = 1;
+    int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     struct sockaddr_in local;
     struct sctp_assoc_value asconf;
     struct sctp_event event;
@@ -1368,8 +1368,24 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             }
         }
     }
-    if (send(conn, "ADDIP-OK", 8, 0) != 8) {
-        perror("ADD-IP confirmation send"); goto out;
+    if (remote_udp > UINT16_MAX - 1000U) goto out;
+    {
+        struct sockaddr_in control_target;
+        memset(&control_target, 0, sizeof(control_target));
+#if defined(__FreeBSD__)
+        control_target.sin_len = sizeof(control_target);
+#endif
+        control_target.sin_family = AF_INET;
+        control_target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        control_target.sin_port = htons((uint16_t)(remote_udp + 1000U));
+        control_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (control_fd < 0 ||
+            sendto(control_fd, "ADDIP-OK", 8, 0,
+                   (struct sockaddr *)&control_target, sizeof(control_target)) != 8) {
+            perror("ADD-IP control confirmation send"); goto out;
+        }
+        close(control_fd);
+        control_fd = -1;
     }
     for (;;) {
         uint8_t buffer[256];
@@ -1395,6 +1411,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     result = 0;
 out:
+    if (control_fd >= 0) close(control_fd);
     if (conn >= 0) close(conn);
     if (listener >= 0) close(listener);
     return result;

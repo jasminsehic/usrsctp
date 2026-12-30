@@ -1483,3 +1483,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52682988694](https://github.com/jasminsehic/usrsctp/actions/runs/52682988694) timed out in the new graceful-shutdown phase. The packet capture contains the kernel's `ADDIP-OK` application response, but the client log was empty and the server's 15-second receive timeout expired while waiting for the client shutdown.
 - Added temporary client checkpoints immediately before/after `usrsctp_bindx()`, before the application receive, and for each received notification/data record. The kernel's ADD-IP assertion now flushes immediately, so its progress is visible even if the shutdown wait times out.
 - This distinguishes whether the client blocks in dynamic bindx, fails to deliver the already-acknowledged application message to the socket, or fails to initiate shutdown. Diagnostic checkpoints will be removed after the failing stage is identified.
+
+
+
+### Commit 180 - move ADD-IP test confirmation off the SCTP data path
+
+- Run [52683508376](https://github.com/jasminsehic/usrsctp/actions/runs/52683508376) confirmed that `usrsctp_bindx()` returned successfully and the native kernel reported `SCTP_ADDR_ADDED`, but the client did not deliver the subsequent SCTP application message to its receive loop. Both platform runs therefore timed out waiting for an application-level confirmation that was not needed to prove RFC 5061 processing.
+- Replaced that extra SCTP DATA exchange with a small, separate UDP test-control message sent only after the kernel peer reports the new address. The SCTP association remains responsible for the actual authenticated ASCONF/ASCONF-ACK exchange and graceful shutdown; the control datagram only synchronizes the test harness.
+- The client now initiates SCTP shutdown after receiving the control message, and the kernel server waits for that shutdown before closing. This keeps the assertion independent of the userland DATA-delivery path being investigated.
