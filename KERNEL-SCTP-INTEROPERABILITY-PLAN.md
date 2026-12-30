@@ -1588,3 +1588,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both jobs then failed because the client spent up to 15 seconds waiting for the new path to become active, while the native server's receive timeout for the shutdown handshake is 10 seconds. The server timed out before the client could complete its orderly shutdown. This is a harness timeout mismatch, not an ADD-IP exchange failure.
 - Reduced the best-effort reciprocal path-state observation window to five seconds. The address-added notification remains mandatory; failure to reach `SCTP_ACTIVE` remains explicitly PARTIAL and does not masquerade as path-failover coverage.
 - This timing adjustment is not yet CI-verified.
+
+
+
+### Commit 192 - match the reciprocal ADD-IP notification to the configured address
+
+- Run [52695220667](https://github.com/jasminsehic/usrsctp/actions/runs/52695220667) failed on both Ubuntu 24.04 and FreeBSD 15 in the reciprocal ADD-IP scenario. The native server successfully initiated ADD-IP for 192.0.2.3, but the client was still matching the earlier 127.0.0.3 address. The client therefore never completed its reciprocal notification wait, and the server's shutdown receive timed out.
+- Updated the client notification predicate and heartbeat diagnostic to use 192.0.2.3, matching the address configured by the native server and the subsequent peer-address state query.
+- No success criteria were relaxed. The next run must verify that both kernels deliver the matching address-added notification and complete the existing active-state observation and shutdown path.

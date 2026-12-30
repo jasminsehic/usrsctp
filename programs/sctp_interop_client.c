@@ -1609,7 +1609,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                     change->spc_aaddr.ss_family == AF_INET) {
                     const struct sockaddr_in *address =
                         (const struct sockaddr_in *)&change->spc_aaddr;
-                    if (address->sin_addr.s_addr == htonl(0x7f000003U)) {
+                    if (address->sin_addr.s_addr == htonl(0xc0000203U)) {
                         reciprocal_address_added = 1;
                     }
                 }
@@ -1624,7 +1624,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     peer_secondary.sin_len = sizeof(peer_secondary);
 #endif
     if (set_peer_address_heartbeat(s, &peer_secondary) < 0) {
-        perror("usrsctp enable heartbeat for peer address 127.0.0.3");
+        perror("usrsctp enable heartbeat for peer address 192.0.2.3");
         goto out;
     }
     puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 192.0.2.3 and usrsctp received SCTP_ADDR_ADDED");
