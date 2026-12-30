@@ -1615,6 +1615,28 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             }
         }
     }
+    /*
+     * Keep both associations alive until the peer has independently received
+     * the association-ID list and count. The native peer exits only after it
+     * receives one acknowledgement on each association.
+     */
+    for (i = 0; i < 2; i++) {
+        uint8_t acknowledgement[SIZE];
+        struct sctp_sndinfo si;
+        make_message(acknowledgement, 3, (uint16_t)i,
+                     (uint16_t)(900U + i), 0);
+        memset(&si, 0, sizeof(si));
+        si.snd_sid = (uint16_t)i;
+        si.snd_ppid = htonl(MAGIC);
+        si.snd_context = CLIENT_CONTEXT + i;
+        si.snd_assoc_id = assoc_ids[i];
+        if (usrsctp_sendv(s, acknowledgement, sizeof(acknowledgement),
+                          NULL, 0, &si, sizeof(si),
+                          SCTP_SENDV_SNDINFO, 0) != SIZE) {
+            perror("usrsctp_sendv one-to-many association acknowledgement");
+            goto out;
+        }
+    }
     puts("PASS one-to-many: one SOCK_SEQPACKET socket maintained two associations and routed replies by association ID");
     rc = 0;
 out:

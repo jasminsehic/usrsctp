@@ -917,6 +917,8 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
 {
     int fd = -1, reuse = 1, result = 1;
     unsigned int received_count = 0;
+    unsigned int acknowledgement_count = 0;
+    int acknowledgement_seen[2] = {0, 0};
     sctp_assoc_t association_ids[2] = {0, 0};
 
     fd = socket(AF_INET, SOCK_SEQPACKET, IPPROTO_SCTP);
@@ -991,7 +993,7 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
            (unsigned int)port, (unsigned int)remote_udp);
     fflush(stdout);
 
-    while (received_count < 2) {
+    while (received_count < 2 || acknowledgement_count < 2) {
         uint8_t data[128];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
         struct iovec iov;
@@ -1049,15 +1051,31 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
             memcpy(&stream, data + 6, 2);
             memcpy(&sequence, data + 8, 2);
             stream_index = (unsigned int)ntohs(stream);
-            if (stream_index >= 2 || association_ids[stream_index] != 0 ||
-                ntohl(magic) != FEATURE_MAGIC ||
-                data[4] != 1 || data[5] != 1 ||
-                ntohs(sequence) != (uint16_t)(800U + stream_index) ||
+            if (stream_index >= 2 ||
+                ntohl(magic) != FEATURE_MAGIC || data[4] != 1 ||
                 ri->rcv_sid != stream_index ||
                 ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
                 ri->rcv_context != SERVER_CONTEXT ||
                 memcmp(data + 12, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "one-to-many kernel request validation failed\n");
+                fprintf(stderr, "one-to-many kernel message validation failed\n");
+                goto out;
+            }
+            if (data[5] == 3) {
+                if (association_ids[stream_index] != ri->rcv_assoc_id ||
+                    acknowledgement_seen[stream_index] ||
+                    ntohs(sequence) != (uint16_t)(900U + stream_index)) {
+                    fprintf(stderr, "one-to-many association acknowledgement mismatch\n");
+                    goto out;
+                }
+                acknowledgement_seen[stream_index] = 1;
+                acknowledgement_count++;
+                fprintf(stderr, "kernel received acknowledgement on association=%u\n",
+                        (unsigned int)ri->rcv_assoc_id);
+                continue;
+            }
+            if (data[5] != 1 || association_ids[stream_index] != 0 ||
+                ntohs(sequence) != (uint16_t)(800U + stream_index)) {
+                fprintf(stderr, "one-to-many kernel request sequence or association mismatch\n");
                 goto out;
             }
             association_ids[stream_index] = ri->rcv_assoc_id;

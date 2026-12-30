@@ -1243,3 +1243,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52652374960](https://github.com/jasminsehic/usrsctp/actions/runs/52652374960) compiled the client and native server on Linux, then completed all earlier scenarios. The one-to-many server printed its usage and did not start.
 - Inspection of the committed shell script showed the new scenario line contained a literal backslash-n sequence rather than a shell line continuation followed by a real newline. Corrected the scenario invocation to use a normal POSIX shell continuation. The native server argument parser itself was not the cause.
 - The new scenario remains pending runtime verification. The FreeBSD job from that run is being checked independently.
+
+
+### Commit 149 - keep one-to-many associations alive through association-list verification
+
+- Static review identified a lifecycle race in the initial one-to-many exchange: the native server closed its one-to-many socket immediately after sending two echoes, while the client queried `SCTP_GET_ASSOC_NUMBER` and `SCTP_GET_ASSOC_ID_LIST`. Closing the server endpoint could remove associations before those queries completed.
+- Added one explicit acknowledgement per association. The client first validates the association count and ID list, then sends acknowledgements with the corresponding `snd_assoc_id`; the server remains alive until it has received both acknowledgements on the expected associations.
+- This makes the association-list/status assertions deterministic instead of depending on scheduling between peer close and client getsockopt calls. Runtime verification remains pending.
