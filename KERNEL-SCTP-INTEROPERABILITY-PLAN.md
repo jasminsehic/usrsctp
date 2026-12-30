@@ -86,7 +86,7 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 - [x] Exercise `SOCK_SEQPACKET` one-to-many operation over IPv4 on Linux and FreeBSD.
 - [x] Establish at least two associations on one usrsctp socket and route messages by association ID.
 - [x] Verify per-association metadata, COMM_UP notifications, association count/ID list, and routed replies.
-- [ ] Verify graceful shutdown and ABORT behavior without confusing the two outcomes.
+- [x] Verify graceful shutdown and ABORT behavior without confusing the two outcomes: the client and native kernel peer independently observed `SCTP_SHUTDOWN_COMP` on association 1 and `SCTP_COMM_LOST` on association 2.
 
 ### Phase 7: deterministic network impairment
 
@@ -1213,7 +1213,7 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52650007429](https://github.com/jasminsehic/usrsctp/actions/runs/52650007429) completed successfully on both Ubuntu 24.04 and FreeBSD 15.
 - Both platforms passed the six baseline scenarios, stream addition over IPv4/IPv6, kernel-originated and usrsctp-originated stream reset over IPv4/IPv6, AUTH over IPv4/IPv6, and PR-SCTP TTL/RTX over IPv4/IPv6. FreeBSD also passed actual I-DATA data transfer over both families. Linux I-DATA negotiation passed but the data exchange remains explicitly skipped.
 - The AUTH relay summary confirmed authenticated chunks in both directions for all four platform/address-family AUTH scenarios. PR-SCTP relay summaries confirmed the selected DATA drop and FORWARD-TSN in all eight platform/address-family/policy scenarios.
-- Marked RFC 4895 complete and corrected the matrix counts. Remaining work includes multihoming/ADD-IP, path selection/failover, explicit one-to-many shutdown/ABORT lifecycle, broader impairment, scheduler comparison, Linux I-DATA investigation and final diff review.
+- Marked RFC 4895 complete and corrected the matrix counts. Remaining work includes multihoming/ADD-IP, path selection/failover, broader impairment profiles, scheduler comparison, Linux I-DATA investigation and final diff review.
 
 
 ### Commit 145 - add one-to-many socket coverage (initial implementation)
@@ -1326,3 +1326,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52662409130](https://github.com/jasminsehic/usrsctp/actions/runs/52662409130) exposed a test-harness portability issue before any lifecycle packet exchange: the usrsctp userspace socket rejected `SO_RCVTIMEO` with `EINVAL` on Linux. The native kernel server's receive timeout is separate and remains enabled.
 - Removed the unsupported timeout option from the usrsctp client. The existing runner already enforces a 60-second process deadline for one-to-many scenarios and terminates a client that does not complete, so the test remains bounded without relying on a socket option not supported by this userspace API.
 - The lifecycle assertions remain pending a fresh Linux/FreeBSD run.
+
+
+### Commit 161 - record verified one-to-many shutdown and ABORT lifecycle
+
+- Run [52662862612](https://github.com/jasminsehic/usrsctp/actions/runs/52662862612) passed on Ubuntu 24.04 and FreeBSD 15 after removing the unsupported usrsctp `SO_RCVTIMEO` option.
+- Both endpoints independently observed `SCTP_SHUTDOWN_COMP` on the gracefully closed association and `SCTP_COMM_LOST` on the association terminated with ABORT. This confirms the two outcomes are not conflated and completes the one-to-many lifecycle task.
+- All 21 scenario invocations passed on each platform, including baseline IPv4/IPv6, FreeBSD I-DATA transfer, Linux I-DATA negotiation-only, stream addition/reset, one-to-many, AUTH and PR-SCTP TTL/RTX.
