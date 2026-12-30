@@ -1579,3 +1579,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52693124308](https://github.com/jasminsehic/usrsctp/actions/runs/52693124308) passed on Ubuntu. The new 192.0.2.3 address was accepted by the kernel and the client received `SCTP_ADDR_ADDED`; its path remained explicitly PARTIAL in the single-host UDP-encapsulation topology.
 - The same run exposed two implementation details: the kernel feature server contained an old second bindx block for 127.0.0.3 after the new 192.0.2.3 block, and FreeBSD rejected 192.0.2.3 when assigned to a newly created `lo1` interface. Removed the duplicate bindx, moved the diagnostic before the one reciprocal add, and assigned 192.0.2.3 as an alias on FreeBSD's existing `lo0` instead. Linux retains the dedicated dummy interface.
 - This commit is not yet CI-verified. It should leave one reciprocal bindx operation on each platform and ensure FreeBSD's SCTP stack recognizes the added address as a local interface address.
+
+
+
+### Commit 191 - keep reciprocal path diagnostics within the shutdown window
+
+- Run [52694197564](https://github.com/jasminsehic/usrsctp/actions/runs/52694197564) confirmed the single reciprocal `sctp_bindx()` now succeeds on Linux and FreeBSD with 192.0.2.3, and the kernel's pre-add local address list contains only 127.0.0.1 on both systems.
+- Both jobs then failed because the client spent up to 15 seconds waiting for the new path to become active, while the native server's receive timeout for the shutdown handshake is 10 seconds. The server timed out before the client could complete its orderly shutdown. This is a harness timeout mismatch, not an ADD-IP exchange failure.
+- Reduced the best-effort reciprocal path-state observation window to five seconds. The address-added notification remains mandatory; failure to reach `SCTP_ACTIVE` remains explicitly PARTIAL and does not masquerade as path-failover coverage.
+- This timing adjustment is not yet CI-verified.

@@ -1434,7 +1434,7 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 {
     int attempt;
 
-    for (attempt = 0; attempt < 15; attempt++) {
+    for (attempt = 0; attempt < 5; attempt++) {
         struct sctp_paddrinfo info;
         socklen_t length = sizeof(info);
 
