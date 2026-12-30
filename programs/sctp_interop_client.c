@@ -1042,6 +1042,15 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = scheduler;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS selected scheduler"); goto out; }
+            if (test_idata) {
+                option.assoc_id = SCTP_FUTURE_ASSOC;
+                option.assoc_value = 1;
+                if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
+                                       &option, sizeof(option)) < 0) {
+                    perror("SCTP_MAX_BURST one-packet burst");
+                    goto out;
+                }
+            }
     }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;

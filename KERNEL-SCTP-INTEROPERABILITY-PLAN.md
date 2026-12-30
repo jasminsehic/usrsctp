@@ -1750,3 +1750,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Linux's I-DATA receive path populates `rcv_ppid` only when the B (beginning) flag is set. For middle and last fragments, the corresponding I-DATA field carries FSN, not PPID; Linux therefore does not repeat the PPID in each partial-delivery `sctp_rcvinfo`.
 - Updated the kernel test server to validate PPID only on the first received fragment of each large message. It continues to validate receive context and ordered delivery on every fragment, and still checks message length, EOR, payload integrity, and interleaving.
 - This is a correction to the test's metadata assumptions, not a relaxation of protocol validation. The next run must verify complete reassembly on Linux and FreeBSD.
+
+
+### Commit 212 - limit each I-DATA output burst to one packet
+
+- Run [52718305359](https://github.com/jasminsehic/usrsctp/actions/runs/52718305359) confirms that Linux now receives and reassembles both 64 KiB I-DATA messages completely: 45 fragments per stream, full payload integrity, and the progress message all passed.
+- The only remaining failure in the default packet-round-robin case is `interleaved=0`. The client queues stream 2's complete message before stream 3's, and with the default burst value the first send can drain the first message before the second stream is eligible for scheduling.
+- Restored `SCTP_MAX_BURST=1` for I-DATA scenarios. This is intended to make the first send return with fragments still outstanding, allowing the second stream to enter the scheduler before subsequent packets are emitted. It does not relax the interleaving assertion.
+- The next run must demonstrate fragments from both streams before either message completes. The one-packet burst setting is now supported by observed scheduling behavior rather than an unverified assumption.
