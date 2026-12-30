@@ -308,9 +308,8 @@ run_scenario()
     fi
 
     if [ "$feature_mode" = "idata" ]; then
-        if [ "$(uname -s)" = "Linux" ]; then
-            "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
-        elif [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
+        if [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ] &&
+           [ "$(uname -s)" = "FreeBSD" ]; then
             "$SERVER" --feature-idata-fcfs "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         else
             "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
@@ -357,11 +356,7 @@ run_scenario()
             *"scheduler fair-bandwidth"*) scheduler_option=--scheduler=4 ;;
             *"scheduler first-come"*) scheduler_option=--scheduler=5 ;;
         esac
-        if [ "$(uname -s)" = "Linux" ]; then
-            "$client" "$1" "$2" "$3" "$4" --idata-only --skip-idata $scheduler_option >"$client_log" 2>&1 &
-        else
-            "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
-        fi
+        "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-add" ]; then
         "$client" "$@" --stream-add-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-kernel" ]; then
@@ -567,9 +562,7 @@ run_scenario()
             ;;
     esac
     packet_count=$(grep -c 'UDP' "$packet_log" || true)
-    if [ "$feature_mode" = "idata" ] && [ "$(uname -s)" = "Linux" ]; then
-        echo "PARTIAL: $description (RFC 8260 I-DATA data transfer skipped; negotiation verified)"
-    elif [ "$feature_mode" = "addip" ] && grep -q "PARTIAL: usrsctp peer address" "$client_log"; then
+    if [ "$feature_mode" = "addip" ] && grep -q "PARTIAL: usrsctp peer address" "$client_log"; then
         echo "PARTIAL: $description (reciprocal ADD-IP exchange verified; new peer path did not become active in the loopback UDP-encapsulation topology)"
     else
         echo "PASS: $description (captured $packet_count UDP packets in both directions)"
@@ -659,7 +652,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, one one-to-many, one RFC 5061 ADD-IP, two SCTP-AUTH, four PR-SCTP, two I-DATA negotiation and five additional scheduler-selection scenarios completed on Linux; I-DATA data transfer remains unverified."
+    echo "All twenty-seven kernel SCTP interoperability scenarios passed on Linux, including RFC 8260 I-DATA data transfer under six usrsctp schedulers, RFC 6525 stream reset, RFC 5061 ADD-IP, SCTP-AUTH and PR-SCTP."
 else
     echo "All twenty-seven kernel SCTP interoperability scenarios passed on FreeBSD, including RFC 8260 under all six usrsctp schedulers, both RFC 6525 reset directions and PR-SCTP on separate associations."
 fi

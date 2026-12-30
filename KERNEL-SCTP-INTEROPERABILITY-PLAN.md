@@ -1652,3 +1652,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both platform logs also confirm the reciprocal 192.0.2.3 address notification, while correctly reporting that the reciprocal peer path did not become active in the current loopback UDP-encapsulation topology. The run therefore verifies primary-path selection on the active 127.0.0.2 path, not failover to the inactive reciprocal path.
 - The full 27-scenario matrix passed on both platforms. Linux I-DATA remains negotiation-only/partial; FreeBSD I-DATA data transfer remains verified. The AUTH scenario's bounded one-DATA loss and 2 ms delay also passed on both.
 - Remaining work: make the reciprocal path genuinely reachable using distinct outer UDP address tuples; test primary-path changes and deterministic failure/failover; extend the proxy with path-specific impairment; continue investigating Linux I-DATA data-transfer limitations. Do not count the current single-host reciprocal-address PARTIAL as multihoming/failover coverage.
+
+
+
+### Commit 199 - attempt full Linux I-DATA data-transfer coverage
+
+- The current runner explicitly skipped the RFC 8260 large-message I-DATA exchange on Linux even though the Linux kernel source implements I-DATA transmit, receive, reassembly and I-FORWARD-TSN handling. This left the Linux I-DATA scenarios at negotiation-only/partial and prevented the matrix from testing the data path.
+- Removed the Linux-only `--skip-idata` client argument and `--feature-idata-skip` server mode from the runner. Linux now executes the same two-stream interleaved large-message exchange and six scheduler selections as FreeBSD; the existing Linux-specific server scheduler setup remains in effect.
+- The Linux success summary now requires the full 27-scenario matrix, including actual I-DATA data transfer. This is an experiment, not a claim that Linux data transfer works: the next CI run must reveal whether the current failure is in negotiation, encapsulation, fragment delivery/reassembly, stream scheduling or test expectations. If it fails, inspect both endpoint logs and packet traces before changing assertions or restoring a justified partial classification.
+- No workflow YAML was added or changed.
