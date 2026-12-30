@@ -46,14 +46,6 @@ jobs:
           prepare: pkg install -y cmake gmake
           run: |
             set -eux
-            uname -a
-            sysctl -a | grep -E "^(kern\.ipc\.maxsockbuf|net\.inet\.udp\.(maxdgram|recvspace)|net\.inet\.ip\.intr_queue_maxlen|net\.inet6\.ip6\.)" || true
-            ifconfig lo0
-            echo "UDP statistics before integration tests"
-            netstat -s -p udp
-            echo "IPv6 UDP statistics before integration tests"
-            netstat -s -6 -p udp
-            trap 'echo "UDP statistics after integration tests"; netstat -s -p udp || true; echo "IPv6 UDP statistics after integration tests"; netstat -s -6 -p udp || true; echo "IPv6 statistics after integration tests"; netstat -s -p ip6 || true; echo "Loopback interface after integration tests"; ifconfig lo0 || true' EXIT
-            cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS=-DSCTP_INTEGRATION_TRACE -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+            cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
             cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client sctp_udp_impairment_proxy
             sh scripts/test-kernel-sctp-interoperability.sh --build-dir build-freebsd-kernel

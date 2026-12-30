@@ -3252,11 +3252,9 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 			ssize_t sent = sendmsg(SCTP_BASE_VAR(userspace_udpsctp), &msg_hdr, MSG_DONTWAIT);
 			if (sent < 0)
 				*result = errno;
-			if (sent > 1000 || sent < 0) {
-				SCTP_INTEGRATION_LOG("IPv4 UDP send fd=%d destination=%s:%u iovecs=%d bytes=%ld result=%d",
-				                     SCTP_BASE_VAR(userspace_udpsctp), inet_ntoa(dst.sin_addr),
-				                     (unsigned int)ntohs(dst.sin_port), iovcnt, (long)sent, *result);
-			}
+			SCTP_INTEGRATION_LOG("IPv4 UDP send fd=%d destination=%s:%u iovecs=%d bytes=%ld result=%d",
+			                     SCTP_BASE_VAR(userspace_udpsctp), inet_ntoa(dst.sin_addr),
+			                     (unsigned int)ntohs(dst.sin_port), iovcnt, (long)sent, *result);
 		}
 	}
 #else
@@ -3403,11 +3401,9 @@ void sctp_userspace_ip6_output(int *result, struct mbuf *o_pak,
 				*result = errno;
 			if (inet_ntop(AF_INET6, &dst.sin6_addr, destination, sizeof(destination)) == NULL)
 				strcpy(destination, "<unknown>");
-			if (sent > 1000 || sent < 0) {
-				SCTP_INTEGRATION_LOG("IPv6 UDP send fd=%d destination=[%s]:%u iovecs=%d bytes=%ld result=%d",
-				                     SCTP_BASE_VAR(userspace_udpsctp6), destination,
-				                     (unsigned int)ntohs(dst.sin6_port), iovcnt, (long)sent, *result);
-			}
+			SCTP_INTEGRATION_LOG("IPv6 UDP send fd=%d destination=[%s]:%u iovecs=%d bytes=%ld result=%d",
+			                     SCTP_BASE_VAR(userspace_udpsctp6), destination,
+			                     (unsigned int)ntohs(dst.sin6_port), iovcnt, (long)sent, *result);
 		}
 	}
 #else

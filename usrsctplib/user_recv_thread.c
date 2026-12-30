@@ -439,6 +439,12 @@ recv_function_raw(void *arg)
 		src.sin_addr = iphdr->ip_src;
 		src.sin_port = sh->src_port;
 
+#if defined(SCTP_INTEGRATION_TRACE)
+{
+			SCTP_INTEGRATION_LOG("IPv4 UDP destination metadata family=%d address=%u.%u.%u.%u",
+			                     dst.sin_family, ((const unsigned char *)&dst.sin_addr)[0], ((const unsigned char *)&dst.sin_addr)[1], ((const unsigned char *)&dst.sin_addr)[2], ((const unsigned char *)&dst.sin_addr)[3]);
+		}
+#endif
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN_MULTICAST(ntohl(dst.sin_addr.s_addr))) {
 			m_freem(recvmbuf[0]);
@@ -629,6 +635,16 @@ recv_function_raw6(void *arg)
 			}
 		}
 
+#if defined(SCTP_INTEGRATION_TRACE)
+{
+			SCTP_INTEGRATION_LOG("IPv6 UDP destination metadata family=%d address=%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x",
+			                     dst.sin6_family,
+			                     ((const unsigned char *)&dst.sin6_addr)[0], ((const unsigned char *)&dst.sin6_addr)[1], ((const unsigned char *)&dst.sin6_addr)[2], ((const unsigned char *)&dst.sin6_addr)[3],
+			                     ((const unsigned char *)&dst.sin6_addr)[4], ((const unsigned char *)&dst.sin6_addr)[5], ((const unsigned char *)&dst.sin6_addr)[6], ((const unsigned char *)&dst.sin6_addr)[7],
+			                     ((const unsigned char *)&dst.sin6_addr)[8], ((const unsigned char *)&dst.sin6_addr)[9], ((const unsigned char *)&dst.sin6_addr)[10], ((const unsigned char *)&dst.sin6_addr)[11],
+			                     ((const unsigned char *)&dst.sin6_addr)[12], ((const unsigned char *)&dst.sin6_addr)[13], ((const unsigned char *)&dst.sin6_addr)[14], ((const unsigned char *)&dst.sin6_addr)[15]);
+		}
+#endif
 		/* SCTP does not allow broadcasts or multicasts */
 		if (IN6_IS_ADDR_MULTICAST(&dst.sin6_addr)) {
 			m_freem(recvmbuf6[0]);
@@ -787,7 +803,7 @@ recv_function_udp(void *arg)
 		ncounter = (unsigned int)res;
 		n = (int)res;
 #if defined(SCTP_INTEGRATION_TRACE)
-if (n > 1000) {
+{
 			SCTP_INTEGRATION_LOG("IPv4 UDP recvmsg fd=%d bytes=%d source=%u.%u.%u.%u:%u flags=0x%x control_length=%zu",
 			                     SCTP_BASE_VAR(userspace_udpsctp), n,
 			                     ((const unsigned char *)&src.sin_addr)[0],
@@ -1022,7 +1038,7 @@ recv_function_udp6(void *arg)
 		ncounter = (unsigned int)res;
 		n = (int)res;
 #if defined(SCTP_INTEGRATION_TRACE)
-if (n > 1000) {
+{
 			SCTP_INTEGRATION_LOG("IPv6 UDP recvmsg fd=%d bytes=%d source=[%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x]:%u flags=0x%x control_length=%zu",
 			                     SCTP_BASE_VAR(userspace_udpsctp6), n,
 			                     ((const unsigned char *)&src.sin6_addr)[0], ((const unsigned char *)&src.sin6_addr)[1],
@@ -1160,32 +1176,12 @@ setReceiveBufferSize(int sfd, int new_size)
 #endif
 {
 	int ch = new_size;
-	int set_result;
-	int set_error;
 
-	set_result = setsockopt(sfd, SOL_SOCKET, SO_RCVBUF, (void *)&ch, sizeof(ch));
+	if (setsockopt (sfd, SOL_SOCKET, SO_RCVBUF, (void*)&ch, sizeof(ch)) < 0) {
 #if defined(_WIN32)
-	set_error = (set_result < 0) ? WSAGetLastError() : 0;
+		SCTPDBG(SCTP_DEBUG_USR, "Can't set recv-buffers size (errno = %d).\n", WSAGetLastError());
 #else
-	set_error = (set_result < 0) ? errno : 0;
-#endif
-#if defined(__FreeBSD__) && defined(SCTP_INTEGRATION_TRACE)
-	{
-		int actual_size = 0;
-		socklen_t actual_size_length = sizeof(actual_size);
-		int get_result = getsockopt(sfd, SOL_SOCKET, SO_RCVBUF,
-		                            &actual_size, &actual_size_length);
-		int get_error = (get_result < 0) ? errno : 0;
-		SCTP_INTEGRATION_LOG("SO_RCVBUF fd=%d requested=%d set_result=%d set_errno=%d actual=%d get_result=%d get_errno=%d",
-		                     sfd, new_size, set_result, set_error,
-		                     actual_size, get_result, get_error);
-	}
-#endif
-	if (set_result < 0) {
-#if defined(_WIN32)
-		SCTPDBG(SCTP_DEBUG_USR, "Can't set recv-buffers size (errno = %d).\n", set_error);
-#else
-		SCTPDBG(SCTP_DEBUG_USR, "Can't set recv-buffers size (errno = %d).\n", set_error);
+		SCTPDBG(SCTP_DEBUG_USR, "Can't set recv-buffers size (errno = %d).\n", errno);
 #endif
 	}
 	return;

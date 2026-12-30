@@ -391,19 +391,6 @@ run_scenario()
     fi
 
     CLIENT_PID=$!
-    SOCKET_MONITOR_PID=
-    if [ "$(uname -s)" = "FreeBSD" ] && [ "$feature_mode" = "idata" ] && [ "$description" = "sctp_interop_client I-DATA IPv6" ]; then
-        socket_log="$TMP_DIR/$safe_name.sockets.log"
-        (
-            while kill -0 "$CLIENT_PID" 2>/dev/null; do
-                echo "=== $(date -u '+%Y-%m-%dT%H:%M:%SZ') IPv6 UDP sockets on port $local_udp_port ==="
-                sockstat -6 -A -P udp -p "$local_udp_port" || true
-                netstat -s -6 -p udp | awk '/datagrams received|dropped due to no socket|dropped due to full socket buffers|delivered/ { print }'
-                sleep 5
-            done
-        ) >"$socket_log" 2>&1 &
-        SOCKET_MONITOR_PID=$!
-    fi
     client_timeout=40
     if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ] || [ "$feature_mode" = "one-to-many" ] || [ "$feature_mode" = "addip" ]; then
         client_timeout=60
@@ -423,11 +410,6 @@ run_scenario()
     done
     if wait "$CLIENT_PID"; then client_status=0; else client_status=$?; fi
     CLIENT_PID=
-    if [ -n "$SOCKET_MONITOR_PID" ]; then
-        wait "$SOCKET_MONITOR_PID" || true
-        SOCKET_MONITOR_PID=
-        cat "$socket_log"
-    fi
     cat "$client_log"
 
     attempt=0
