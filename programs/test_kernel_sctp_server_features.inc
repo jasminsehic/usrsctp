@@ -1293,6 +1293,10 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
         perror("ADD-IP peer address event"); goto out;
     }
+    event.se_type = SCTP_SHUTDOWN_EVENT;
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("ADD-IP shutdown event"); goto out;
+    }
 #if defined(__FreeBSD__)
     if (set_remote_encapsulation(listener, AF_INET, remote_udp, 1) < 0) {
         perror("ADD-IP UDP encapsulation"); goto out;
@@ -1365,6 +1369,28 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     if (send(conn, "ADDIP-OK", 8, 0) != 8) {
         perror("ADD-IP confirmation send"); goto out;
+    }
+    for (;;) {
+        uint8_t buffer[256];
+        struct iovec iov;
+        struct msghdr msg;
+        ssize_t length;
+        memset(&msg, 0, sizeof(msg));
+        iov.iov_base = buffer;
+        iov.iov_len = sizeof(buffer);
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        length = recvmsg(conn, &msg, 0);
+        if (length < 0) {
+            if (errno == EINTR) continue;
+            perror("ADD-IP waiting for client shutdown"); goto out;
+        }
+        if (length == 0) break;
+        if ((msg.msg_flags & MSG_NOTIFICATION) &&
+            (size_t)length >= 8U &&
+            ((union sctp_notification *)buffer)->sn_header.sn_type == SCTP_SHUTDOWN_EVENT) {
+            break;
+        }
     }
     result = 0;
 out:

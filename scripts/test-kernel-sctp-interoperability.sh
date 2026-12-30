@@ -442,6 +442,10 @@ run_scenario()
     fi
 
     if [ "$server_status" -ne 0 ] || [ "$client_status" -ne 0 ]; then
+        echo "$description: server output:" >&2
+        cat "$server_log" >&2
+        echo "$description: client output:" >&2
+        cat "$client_log" >&2
         echo "$description: packet capture around failed exchange:" >&2
         tcpdump -nn -vv -X -r "$pcap" 2>/dev/null | tail -n 100 >&2 || true
     fi

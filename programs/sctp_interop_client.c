@@ -1461,6 +1461,10 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
         perror("ADD-IP SCTP_EVENT"); goto out;
     }
+    event.se_type = SCTP_SHUTDOWN_EVENT;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("ADD-IP SCTP_SHUTDOWN_EVENT"); goto out;
+    }
     memset(&enc, 0, sizeof(enc));
     enc.sue_address.ss_family = AF_INET;
     enc.sue_port = htons(remote_udp);
@@ -1527,6 +1531,29 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     sleep(2);
     puts("PASS usrsctp RFC 5061 ADD-IP: secondary local address confirmed by native kernel peer");
     fflush(stdout);
+    if (usrsctp_shutdown(s, SHUT_WR) < 0) {
+        perror("ADD-IP graceful shutdown");
+        goto out;
+    }
+    for (;;) {
+        int flags = 0;
+        ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
+                                       NULL, NULL, NULL, &flags);
+        if (length < 0) {
+            perror("ADD-IP waiting for shutdown completion");
+            goto out;
+        }
+        if (length == 0) break;
+        if (flags & MSG_NOTIFICATION) {
+            union sctp_notification *notification = (union sctp_notification *)buffer;
+            if (notification->sn_header.sn_type == SCTP_SHUTDOWN_EVENT ||
+                (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+                 (size_t)length >= sizeof(struct sctp_assoc_change) &&
+                 notification->sn_assoc_change.sac_state == SCTP_SHUTDOWN_COMP)) {
+                break;
+            }
+        }
+    }
     rc = 0;
 out:
     if (s != NULL) {

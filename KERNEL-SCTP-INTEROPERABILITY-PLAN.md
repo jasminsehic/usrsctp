@@ -1467,3 +1467,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52681364126](https://github.com/jasminsehic/usrsctp/actions/runs/52681364126) compiled on both platforms and both native kernel peers reported `SCTP_ADDR_ADDED` for 127.0.0.2. The clients then exited with signal 11 during the ADD-IP scenario, so the end-to-end test is not yet passing.
 - The packet capture shows the kernel probing the newly added path after the application acknowledgement. The failed run's capture includes an ICMP port-unreachable response to UDP destination 127.0.0.2:9902, consistent with the userland endpoint closing its UDP encapsulation socket before the secondary-path probe completes.
 - Added a short settling interval and explicit temporary teardown checkpoints around `usrsctp_close()` and `usrsctp_finish()`. The next run will establish whether the fault is in receive processing, socket close, or stack finalization and whether allowing the secondary-path probe to complete changes the result. Remove diagnostic checkpoints after the cause is established.
+
+
+
+### Commit 178 - make ADD-IP teardown orderly and expose client diagnostics
+
+- Run [52682133506](https://github.com/jasminsehic/usrsctp/actions/runs/52682133506) still failed with signal 11 after the native kernel peer accepted the address. A two-second delay did not remove the failure. The capture no longer showed the earlier ICMP port-unreachable response, so the immediate close-before-probe hypothesis is not sufficient.
+- Changed the dedicated exchange to use an explicit shutdown handshake: the client initiates SCTP shutdown after the kernel confirmation; the kernel server waits for the peer shutdown notification before closing. Both sides subscribe to the shutdown event.
+- The runner now prints the actual client and server logs before the packet trace when a scenario fails. This is temporary diagnostic visibility needed to locate the signal-11 point; remove or narrow it after diagnosis.
