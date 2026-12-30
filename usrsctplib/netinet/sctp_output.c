@@ -8869,11 +8869,6 @@ again_one_more_time:
 					}
 					net->last_sent_time = *now;
 					hbflag = 0;
-					if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-						SCTP_ADDIP_LOG("HEARTBEAT_ACK output attempt net=%p state=0x%x remote_udp_port=%u mtu=%u size=%u",
-						               (void *)net, (unsigned int)net->dest_state,
-						               (unsigned int)ntohs(net->port), mtu, to_out);
-					}
 					if ((error = sctp_lowlevel_chunk_output(inp, stcb, net,
 					                                        (struct sockaddr *)&net->ro._l_addr,
 					                                        outchain, auth_offset, auth,
@@ -9167,6 +9162,11 @@ again_one_more_time:
 						}
 						net->last_sent_time = *now;
 						hbflag = 0;
+					}
+					if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
+						SCTP_ADDIP_LOG("HEARTBEAT_ACK output attempt net=%p state=0x%x remote_udp_port=%u mtu=%u size=%u",
+						               (void *)net, (unsigned int)net->dest_state,
+						               (unsigned int)ntohs(net->port), mtu, to_out);
 					}
 					if ((error = sctp_lowlevel_chunk_output(inp, stcb, net,
 					                                        (struct sockaddr *)&net->ro._l_addr,
