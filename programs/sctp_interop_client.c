@@ -1406,6 +1406,7 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
     struct sctp_assoc_value context;
     struct sockaddr_in peers[2];
     sctp_assoc_t assoc_ids[2] = {0, 0};
+    sctp_assoc_t stream_assoc_ids[2] = {0, 0};
     int assoc_up[2] = {0, 0};
     int data_seen[2] = {0, 0};
     unsigned int assoc_up_count = 0;
@@ -1576,6 +1577,7 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
                 fprintf(stderr, "one-to-many response association/metadata mismatch\n");
                 goto out;
             }
+            stream_assoc_ids[index] = ri.rcv_assoc_id;
             data_seen[index] = 1;
             data_count++;
             fprintf(stderr, "one-to-many response routed to association=%u stream=%u\n",
@@ -1629,7 +1631,7 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         si.snd_sid = (uint16_t)i;
         si.snd_ppid = htonl(MAGIC);
         si.snd_context = CLIENT_CONTEXT + i;
-        si.snd_assoc_id = assoc_ids[i];
+        si.snd_assoc_id = stream_assoc_ids[i];
         if (usrsctp_sendv(s, acknowledgement, sizeof(acknowledgement),
                           NULL, 0, &si, sizeof(si),
                           SCTP_SENDV_SNDINFO, 0) != SIZE) {

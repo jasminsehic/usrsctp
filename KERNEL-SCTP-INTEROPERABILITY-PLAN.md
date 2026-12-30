@@ -1250,3 +1250,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review identified a lifecycle race in the initial one-to-many exchange: the native server closed its one-to-many socket immediately after sending two echoes, while the client queried `SCTP_GET_ASSOC_NUMBER` and `SCTP_GET_ASSOC_ID_LIST`. Closing the server endpoint could remove associations before those queries completed.
 - Added one explicit acknowledgement per association. The client first validates the association count and ID list, then sends acknowledgements with the corresponding `snd_assoc_id`; the server remains alive until it has received both acknowledgements on the expected associations.
 - This makes the association-list/status assertions deterministic instead of depending on scheduling between peer close and client getsockopt calls. Runtime verification remains pending.
+
+
+### Commit 150 - route one-to-many acknowledgements by the data association mapping
+
+- Static review found that COMM_UP notification order is independent of the order in which the two destination addresses were sent. Although response validation had already stopped assuming matching order, the new lifecycle acknowledgements still used the notification-order array to select an association for stream 0 or 1.
+- Added an explicit stream-to-association mapping from each validated response's `rcv_assoc_id`, and use that mapping for the acknowledgement sent on each stream. The association ID list is still cross-checked against the two COMM_UP IDs.
+- This removes the remaining event-order dependency from the one-to-many request/response/acknowledgement exchange. CI verification is pending.
