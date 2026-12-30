@@ -1691,3 +1691,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Corrected the preceding edit to retain the `SCTP_PARTIAL_DELIVERY_POINT` socket option. Only the stale `SCTP_EXPLICIT_EOR` setting is removed; the receive-side partial-delivery threshold remains configured at the intended 4 KiB value.
 - No CI run was considered valid for commit 202 because its edit had also removed the partial-delivery option. The next run validates the corrected state.
+
+
+### Commit 204 - remove the one-packet burst cap from I-DATA sends
+
+- Run [52714434691](https://github.com/jasminsehic/usrsctp/actions/runs/52714434691) built successfully but failed in the first Linux I-DATA exchange. The capture shows a large client packet followed by a kernel SACK, then only HEARTBEAT traffic; the server never received both complete messages. The client had explicitly set `SCTP_MAX_BURST=1`.
+- Removed the artificial one-packet burst cap while retaining the selected stream scheduler and full-message I-DATA stimulus. The packet scheduler should still interleave eligible streams, while the stack can send a normal burst and continue after acknowledgements. The association's read-back remains diagnostic only; it does not require a particular default burst value.
+- This is a targeted experiment, not a confirmed root cause. The next Linux/FreeBSD run will show whether removing the burst cap restores continued DATA transmission and I-DATA reassembly.
