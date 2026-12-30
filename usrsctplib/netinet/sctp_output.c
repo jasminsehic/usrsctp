@@ -8746,12 +8746,6 @@ again_one_more_time:
 			if (chk->rec.chunk_id.id != SCTP_ASCONF) {
 				continue;
 			}
-			if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-				SCTP_ADDIP_LOG("HEARTBEAT_ACK control scan chunk=%p whoTo=%p net=%p state=0x%x sent=%d size=%d mtu=%u",
-				               (void *)chk, (void *)chk->whoTo, (void *)net,
-				               (unsigned int)net->dest_state, chk->sent,
-				               chk->send_size, mtu);
-			}
 			if (chk->whoTo == NULL) {
 				if (asoc->alternate == NULL) {
 					if (asoc->primary_destination != net) {
@@ -8969,6 +8963,12 @@ again_one_more_time:
 		/************************/
 		/* Now first lets go through the control queue */
 		TAILQ_FOREACH_SAFE(chk, &asoc->control_send_queue, sctp_next, nchk) {
+			if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
+				SCTP_ADDIP_LOG("HEARTBEAT_ACK control scan chunk=%p whoTo=%p net=%p state=0x%x sent=%d size=%d mtu=%u",
+				               (void *)chk, (void *)chk->whoTo, (void *)net,
+				               (unsigned int)net->dest_state, chk->sent,
+				               chk->send_size, mtu);
+			}
 			if ((sack_goes_to) &&
 			    (chk->rec.chunk_id.id == SCTP_ECN_ECHO) &&
 			    (chk->whoTo != sack_goes_to)) {
