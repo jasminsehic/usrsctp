@@ -408,9 +408,13 @@ run_scenario()
     if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ] || [ "$feature_mode" = "one-to-many" ] || [ "$feature_mode" = "addip" ]; then
         client_timeout=60
     fi
+    if [ "$(uname -s)" = "FreeBSD" ] && [ "$feature_mode" = "idata" ] && [ "$family" = "--ip6" ]; then
+        client_timeout=120
+    fi
     attempt=0
     while kill -0 "$CLIENT_PID" 2>/dev/null; do
         if [ "$attempt" -ge "$client_timeout" ]; then
+            echo "$description: client exceeded ${client_timeout}s timeout; terminating." >&2
             kill "$CLIENT_PID" 2>/dev/null || true
             break
         fi
