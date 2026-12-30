@@ -308,8 +308,7 @@ run_scenario()
     fi
 
     if [ "$feature_mode" = "idata" ]; then
-        if [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ] &&
-           [ "$(uname -s)" = "FreeBSD" ]; then
+        if [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
             "$SERVER" --feature-idata-fcfs "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         else
             "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
