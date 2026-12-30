@@ -1624,3 +1624,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Enabled a 2 ms forwarding delay and a one-packet DATA loss profile in the existing SCTP-AUTH scenario. The runner now requires the proxy to log the configured delay and exactly one profile drop, while still requiring AUTH chunks in both directions and successful client/server completion. This exercises retransmission under a generic DATA loss profile without changing the PR-SCTP-specific FORWARD-TSN test.
 - The loss profile is deliberately bounded to avoid turning the test into an unbounded outage. This does not yet model address-specific loss, per-path impairment, reordering, jitter, or failover.
 - This commit is not yet CI-verified. Both Linux and FreeBSD must demonstrate that the dropped reliable DATA is retransmitted and the AUTH scenario still completes.
+
+
+
+### Commit 196 - verify bounded DATA loss and packet delay in the AUTH proxy scenario
+
+- Run [52704879101](https://github.com/jasminsehic/usrsctp/actions/runs/52704879101) passed on Ubuntu 24.04 and FreeBSD 15.
+- Both platform logs show the AUTH proxy applied the configured 2 ms delay and dropped exactly one client-to-server DATA datagram. The association recovered through SCTP retransmission, both peers' AUTH chunks were observed, and both IPv4/IPv6 AUTH scenarios completed.
+- The existing PR-SCTP TTL/RTX scenarios remained green and retained their separate FORWARD-TSN assertions. The bounded generic loss profile did not replace or weaken PR-SCTP-specific coverage.
+- This verifies symmetric delay support and bounded every-Nth DATA loss in the proxy. It does not verify path-specific impairment, loss bursts, reordering, jitter, or failover; those remain open.
