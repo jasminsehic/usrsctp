@@ -90,6 +90,13 @@ command -v cc >/dev/null 2>&1 || {
     exit 1
 }
 
+echo "Kernel runtime: $(uname -srm)"
+echo "Kernel build: $(uname -v)"
+if [ -r /etc/os-release ]; then
+    os_release=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release | head -n 1 | tr -d '"')
+    [ -z "$os_release" ] || echo "Operating system: $os_release"
+fi
+
 case "$(uname -s)" in
     Linux)
         modprobe sctp 2>/dev/null || true

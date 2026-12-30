@@ -1807,3 +1807,79 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD IPv4 I-DATA passed with max-burst 1. In IPv6, the client read back max-burst 1, sent both messages, and received the first kernel echo. The server received the test-control acknowledgement and queued the second echo, but the client then received an association-change notification before the second echo was delivered. The kernel-to-client capture contains the second echo's UDP datagrams, so this is now isolated to reverse-direction SCTP delivery, not client-to-kernel scheduling.
 - The previous failure diagnostic filtered for UDP packets whose first SCTP chunk was I-DATA. It produced no hex output even though the packet summary showed the kernel-to-client datagrams; a packet may begin with a different chunk before an I-DATA chunk. Replaced that filter with a 96-byte snap-length dump of all UDP packets in both directions, preserving the SCTP common header and first chunk header without dumping entire 16 KiB payloads.
 - The next run must identify whether the second echo carries DATA or I-DATA, and compare its stream ID, MID, B/E flags, and FSN with the first echo. Do not relax the two-message or partial-delivery assertions.
+
+
+## Side quest: Linux SCTP RFC 8260 I-DATA FSN interoperability investigation
+
+
+
+**Status:** Open investigation. The current PR suite intentionally runs Linux I-DATA negotiation only. No Linux kernel defect report has been filed, and the source-code discrepancy is not yet treated as a conclusively proven defect.
+
+### Objective
+
+Establish whether Linux SCTP's I-DATA Fragment Sequence Number (FSN) handling violates RFC 8260 Section 2.1, whether the behavior is present across released and current kernels, and whether a small independent reproducer can demonstrate the interoperability failure. If confirmed, prepare a detailed, evidence-backed report suitable for the Linux SCTP maintainers. Do not submit or publish that report without the user's explicit approval.
+
+### Current evidence and working hypothesis
+
+- RFC 8260 Section 2.1 describes the beginning fragment as having an implicit FSN of zero. The first subsequent fragment should therefore carry FSN 1, followed by 2, 3, and so on. Verify this interpretation against the full normative text and any published errata before drafting a defect report.
+- FreeBSD 15's I-DATA receive path rejects FSN zero on a non-beginning fragment and accepts the usrsctp sequence whose first non-beginning fragment carries FSN 1.
+- Linux `net/sctp/stream_interleave.c` in each of the following source tags currently has the same relevant pattern: transmit-side `cfsn` initialized to zero and assigned with `hdr->fsn = htonl(cfsn++)`; receive-side reassembly initializes `next_fsn` to zero. The source comparison covered Linux `v6.1`, `v6.6`, `v6.8`, `v6.12`, `v6.18`, and `master`. This indicates that simply moving from the Ubuntu runner kernel to a newer released kernel is unlikely to remove the observed behavior, but runtime testing is still required.
+- In the CI experiment, changing usrsctp to emit FSN zero allowed the Linux receiver to complete the client-to-kernel I-DATA messages, but FreeBSD 15 aborted the association. Restoring usrsctp's original FSN 1 behavior preserved FreeBSD compatibility. This is a useful differential observation, not yet a minimal, independently reproduced proof.
+- Linux I-DATA is currently negotiated but data exchange is skipped in PR #71. The skip must remain explicit and must never be counted as data-transfer coverage.
+- The exact runtime kernel release was not previously printed by the CI runner. The runner now prints `uname -srm`, `uname -v`, and the operating-system pretty name so subsequent results identify the actual runtime rather than relying on a runner-image manifest.
+
+### Required investigation tasks
+
+1. **Capture exact runtime environment**
+   - [ ] Record `uname -r`, `uname -v`, `uname -a`, distribution release, architecture, and SCTP module version for every Linux reproduction.
+   - [ ] Record kernel configuration relevant to SCTP/I-DATA, including `CONFIG_IP_SCTP`, module/built-in status, and the runtime value of `net.sctp.intl_enable`.
+   - [ ] Preserve the exact GitHub runner image version and job log for the Ubuntu 24.04 CI reproduction.
+2. **Verify the normative interpretation**
+   - [ ] Quote and interpret RFC 8260 Section 2.1 precisely, including the B/E flags, implicit beginning-fragment FSN, and numbering of subsequent fragments.
+   - [ ] Check the RFC Editor errata database and relevant IETF TSVWG discussion for any clarification or accepted alternative interpretation.
+   - [ ] Cross-check FreeBSD 15's sender and receiver behavior, not only its receiver rejection path.
+3. **Build a minimal reproducible example**
+   - [ ] Reduce the existing test to one association, I-DATA negotiation, two streams, and one payload large enough to require at least three I-DATA fragments.
+   - [ ] First reproduce usrsctp-to-Linux receive failure with the RFC-compatible FSN sequence (beginning fragment implicit FSN 0; first middle fragment FSN 1).
+   - [ ] Test Linux-to-usrsctp separately and decode the Linux sender's first non-beginning FSN.
+   - [ ] Repeat with the experimental FSN-zero sequence only as a diagnostic control; record the Linux/FreeBSD differential and do not retain this sequence in usrsctp production code.
+   - [ ] Run without the impairment proxy first. Then repeat over the PR's UDP-encapsulation topology to show that the result is not a relay artefact.
+   - [ ] Include a native SCTP transport control if the environment permits it, to distinguish SCTP I-DATA handling from UDP encapsulation.
+   - [ ] Publish source for a minimal client/server reproducer, exact build/run commands, expected output, actual output, and a packet capture with decoded SCTP common and I-DATA chunk headers.
+4. **Test kernel-version coverage**
+   - [ ] Run the reproducer on Linux 6.1, 6.6, 6.8, 6.12, 6.18, and the exact GitHub Ubuntu runner kernel recorded at runtime.
+   - [ ] Test a current mainline kernel build from a pinned commit, not a floating image label.
+   - [ ] Record kernel commit IDs, configuration, compiler, architecture, and test result for each run.
+   - [ ] If any version differs, bisect the relevant SCTP source history and identify the introducing or fixing commit.
+5. **Capture protocol evidence**
+   - [ ] Decode the I-DATA B/E flags, TSN, stream ID, MID, PPID on the beginning fragment, and FSN on subsequent fragments in both directions.
+   - [ ] Correlate each captured packet with endpoint receive counts, partial-delivery notifications, EOR, payload integrity, and association state.
+   - [ ] Retain unfiltered pcap files and a concise text decode; document UDP and inner SCTP ports and address tuples.
+   - [ ] Demonstrate that the receiver is not merely waiting for a missing TSN, suffering packet loss, or failing due to partial-delivery limits.
+6. **Prepare a potential Linux defect report**
+   - [ ] State the RFC requirement, Linux actual behavior, affected versions, exact reproducer, packet-level evidence, and FreeBSD/usrsctp comparison.
+   - [ ] Separate confirmed observations from interpretation and hypotheses.
+   - [ ] Include a proposed correction only after tracing Linux's sender and receiver state machines and their test coverage.
+   - [ ] Identify the appropriate Linux SCTP maintainer / mailing-list route and prepare a draft report for user review. Do not send it.
+7. **Close-out decision**
+   - [ ] If Linux is corrected upstream or a newer kernel passes the reproducer, re-enable Linux I-DATA data-transfer coverage in PR #71 and verify both address families.
+   - [ ] If the discrepancy remains, retain the explicit negotiation-only Linux status and link the detailed report/reproducer from this plan after user approval.
+   - [ ] If the RFC interpretation proves different from the current hypothesis, correct the plan and the interoperability expectations instead of filing a defect.
+
+### Reproduction acceptance criteria
+
+The investigation is not complete until the reproducer independently demonstrates the same result outside the full PR matrix, records the exact kernel build, captures the relevant I-DATA chunks in both directions, and has its FSN interpretation checked against the normative RFC text. A source-code pattern alone is not sufficient to declare a kernel defect.
+
+### Source files to revisit
+
+- Linux: `net/sctp/stream_interleave.c` at tags `v6.1`, `v6.6`, `v6.8`, `v6.12`, `v6.18`, and a pinned `master` commit.
+- FreeBSD 15: `sys/netinet/sctp_indata.c` and `sys/netinet/sctp_output.c`.
+- usrsctp: `usrsctplib/netinet/sctp_output.c` and the I-DATA test paths in `programs/sctp_interop_client.c` / `programs/test_kernel_sctp_server_features.inc`.
+- Normative reference: [RFC 8260, Section 2.1](https://www.rfc-editor.org/rfc/rfc8260.html#section-2.1).
+- Relevant CI evidence: [run 52725539271](https://github.com/jasminsehic/usrsctp/actions/runs/52725539271) and the earlier diagnostic run [52718580168](https://github.com/jasminsehic/usrsctp/actions/runs/52718580168).
+
+### Progress entry
+
+- Linux source comparison completed for tags v6.1, v6.6, v6.8, v6.12, v6.18, and current master; all inspected versions show the same initial FSN-zero sender/receiver state.
+- Added runtime kernel and OS identification to the existing interoperability runner. The next run will provide direct evidence of the actual Ubuntu kernel version.
+- The Ubuntu job in run 52725539271 passed with Linux I-DATA explicitly negotiation-only. FreeBSD job was still running when this entry was prepared; its final result must be recorded separately.
