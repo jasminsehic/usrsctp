@@ -392,12 +392,13 @@ run_scenario()
 
     CLIENT_PID=$!
     SOCKET_MONITOR_PID=
-    if [ "$(uname -s)" = "FreeBSD" ] && [ "$feature_mode" = "idata" ] && [ "$family" = "IPv6" ]; then
+    if [ "$(uname -s)" = "FreeBSD" ] && [ "$feature_mode" = "idata" ] && [ "$description" = "sctp_interop_client I-DATA IPv6" ]; then
         socket_log="$TMP_DIR/$safe_name.sockets.log"
         (
             while kill -0 "$CLIENT_PID" 2>/dev/null; do
-                echo "=== IPv6 UDP sockets on port $local_udp_port ==="
+                echo "=== $(date -u '+%Y-%m-%dT%H:%M:%SZ') IPv6 UDP sockets on port $local_udp_port ==="
                 sockstat -6 -A -P udp -p "$local_udp_port" || true
+                netstat -s -6 -p udp | awk '/datagrams received|dropped due to no socket|dropped due to full socket buffers|delivered/ { print }'
                 sleep 5
             done
         ) >"$socket_log" 2>&1 &
