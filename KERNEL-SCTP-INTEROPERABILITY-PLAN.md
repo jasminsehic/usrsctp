@@ -1411,3 +1411,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Reviewed the UDP impairment proxy: it currently supports PR-SCTP DATA dropping until FORWARD-TSN and bidirectional AUTH chunk observation. It does not yet support configurable delay, arbitrary loss profiles, or path-specific impairment.
 - Remaining implementation is not complete. The next work must add initial multihoming and RFC 5061 address reconfiguration with explicit endpoint address sets, validate peer-address notifications and primary-path selection, and then add a deterministic path-failure scenario. The current single-address UDP relay cannot validate a multihomed path change without being extended to preserve and classify the distinct UDP source/destination address tuples.
 - No code behavior or coverage is changed by this review commit. The existing green matrix remains the verified baseline for the next phase.
+
+
+
+### Commit 172 - enable kernel RFC 5061 address reconfiguration prerequisites
+
+- The 26-scenario baseline remains verified by run [52671239600](https://github.com/jasminsehic/usrsctp/actions/runs/52671239600); the intervening plan-only review commit has no new runtime evidence.
+- Enabled and read-back-checked Linux `net.sctp.addip_enable` and FreeBSD `net.inet.sctp.asconf_enable` in the existing test runner. These are prerequisites for exercising RFC 5061 ASCONF/ADD-IP against the native kernel peer; setting the UDP encapsulation port alone does not enable dynamic address reconfiguration.
+- This change does not claim ADD-IP coverage. It makes the intended kernel capability explicit and causes the job to fail early with a clear diagnostic if the host kernel cannot enable it.
+- Next implementation step: create a focused single-association ADD-IP scenario using explicit local address binding and address-change notifications, then validate peer-address state on both endpoints. Do not conflate SCTP multihoming with the separate UDP encapsulation socket's local address selection.
+- Fresh Linux/FreeBSD CI verification is required before treating these sysctl prerequisites as portable.
