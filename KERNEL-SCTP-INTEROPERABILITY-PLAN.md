@@ -1606,3 +1606,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both platforms report the reciprocal 192.0.2.3 path as PARTIAL because it does not become active in the current single-host UDP-encapsulation topology. The primary 127.0.0.2 path is confirmed active at the kernel endpoint. No path failover is claimed.
 - The full 27-scenario matrix passed on both platforms. FreeBSD also passed all I-DATA data-transfer cases; Linux remains negotiation-only/partial for I-DATA data transfer.
 - The next substantive gap is real multihoming path reachability: make distinct outer UDP source/destination tuples reachable, then verify primary-path selection and deterministic path failure/failover. The current impairment proxy still only supports PR-SCTP DATA dropping and AUTH observation, so it must be extended for address/path-aware forwarding and configurable delay/loss before claiming failover coverage.
+
+
+
+### Commit 194 - re-run the complete matrix after recording reciprocal ADD-IP
+
+- Run [52702443786](https://github.com/jasminsehic/usrsctp/actions/runs/52702443786) passed on Ubuntu 24.04 and FreeBSD 15 with the plan update at the branch head.
+- Both jobs independently confirm the reciprocal ADD-IP exchange and complete all 27 scenario invocations. Linux I-DATA remains negotiation-only/partial; FreeBSD's I-DATA transfer matrix passes.
+- The path-state distinction is unchanged: 127.0.0.2 is active at the kernel endpoint, while the new 192.0.2.3 peer path is reported PARTIAL on both platforms because the current single-host UDP-encapsulation topology does not establish that path.
+- This green run validates the plan-recording commit only; it does not add primary-path selection, path failover, or broader impairment coverage.
