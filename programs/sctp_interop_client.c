@@ -1523,11 +1523,20 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         fprintf(stderr, "unexpected ADD-IP confirmation length=%ld\\n", (long)length);
         goto out;
     }
+    fprintf(stderr, "ADD-IP: native kernel confirmation received; allowing secondary-path probes to settle\\n");
+    sleep(2);
     puts("PASS usrsctp RFC 5061 ADD-IP: secondary local address confirmed by native kernel peer");
+    fflush(stdout);
     rc = 0;
 out:
-    if (s != NULL) usrsctp_close(s);
+    if (s != NULL) {
+        fprintf(stderr, "ADD-IP: entering usrsctp_close\\n");
+        usrsctp_close(s);
+        fprintf(stderr, "ADD-IP: usrsctp_close returned\\n");
+    }
+    fprintf(stderr, "ADD-IP: entering usrsctp_finish\\n");
     while (usrsctp_finish() != 0) sleep(1);
+    fprintf(stderr, "ADD-IP: usrsctp_finish returned\\n");
     return rc;
 }
 

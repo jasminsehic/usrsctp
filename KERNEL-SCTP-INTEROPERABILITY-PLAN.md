@@ -1459,3 +1459,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD compiled and executed the new exchange. Its kernel peer emitted `SCTP_PEER_ADDR_CHANGE` with `SCTP_ADDR_ADDED` for 127.0.0.2, proving that the authenticated ADD-IP request was accepted. The client then failed an extra `usrsctp_getladdrs(SCTP_CURRENT_ASSOC)` assertion: that association-scoped query returned only one address on this one-to-one socket path despite the kernel's successful peer notification. Removed that unsuitable secondary assertion; the kernel notification remains the acceptance criterion.
 - Corrected the Linux loopback-address presence check so it recognizes an already configured 127.0.0.2 without trying to add a duplicate address.
 - Fresh CI is required. The Linux compile fix and FreeBSD end-to-end ADD-IP exchange are not yet green together.
+
+
+
+### Commit 177 - isolate ADD-IP client teardown failure
+
+- Run [52681364126](https://github.com/jasminsehic/usrsctp/actions/runs/52681364126) compiled on both platforms and both native kernel peers reported `SCTP_ADDR_ADDED` for 127.0.0.2. The clients then exited with signal 11 during the ADD-IP scenario, so the end-to-end test is not yet passing.
+- The packet capture shows the kernel probing the newly added path after the application acknowledgement. The failed run's capture includes an ICMP port-unreachable response to UDP destination 127.0.0.2:9902, consistent with the userland endpoint closing its UDP encapsulation socket before the secondary-path probe completes.
+- Added a short settling interval and explicit temporary teardown checkpoints around `usrsctp_close()` and `usrsctp_finish()`. The next run will establish whether the fault is in receive processing, socket close, or stack finalization and whether allowing the secondary-path probe to complete changes the result. Remove diagnostic checkpoints after the cause is established.
