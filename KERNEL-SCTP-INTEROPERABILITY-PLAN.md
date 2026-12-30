@@ -1297,3 +1297,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review of the two-port one-to-many server found a protocol deadlock: it handled the first association's request, sent its echo, and then waited for that association's acknowledgement before servicing the second listener. The client deliberately waits for both echoes before sending either acknowledgement.
 - Split native server handling into a request/reply phase and an acknowledgement phase. It now services both association sockets and sends both replies first, then waits for the per-association acknowledgements. This preserves the client-side test ordering and avoids relying on scheduling or timeouts.
 - Runtime verification remains pending.
+
+
+### Commit 157 - initialize FreeBSD sockaddr length for one-to-many destinations
+
+- The latest FreeBSD 15 run reached the one-to-many client and failed locally in the first `usrsctp_sendv()` with `EINVAL`; the packet capture was empty. Ubuntu passed the same scenario.
+- Traced the failure to the FreeBSD-specific address validation in `sctp_lower_sosend()` (`usrsctplib/netinet/sctp_output.c`): when `HAVE_SIN_LEN` is enabled, IPv4 destinations must have `sin_len == sizeof(struct sockaddr_in)`. The new one-to-many client populated family, address and port but omitted `sin_len`. Existing scenario setup already initializes this field on FreeBSD.
+- Added the conditional `sin_len` initialization to both one-to-many peer addresses. This is a test-client portability defect, not a FreeBSD kernel SCTP interoperability difference or a protocol-stack defect. Awaiting CI confirmation.

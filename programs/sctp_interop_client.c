@@ -1416,6 +1416,9 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
 
     memset(peers, 0, sizeof(peers));
     for (i = 0; i < 2; i++) {
+#if defined(HAVE_SIN_LEN)
+        peers[i].sin_len = sizeof(peers[i]);
+#endif
         peers[i].sin_family = AF_INET;
         peers[i].sin_port = htons((uint16_t)(port + i));
         peers[i].sin_addr.s_addr = htonl(INADDR_LOOPBACK);
