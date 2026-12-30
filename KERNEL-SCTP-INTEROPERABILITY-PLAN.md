@@ -1284,3 +1284,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52654694828](https://github.com/jasminsehic/usrsctp/actions/runs/52654694828) showed that binding the kernel one-to-many socket to both loopback addresses did not resolve the second association. The client sent INIT to 127.0.0.2, but the Linux UDP-encapsulated kernel endpoint still returned INIT-ACK from its primary 127.0.0.1 address; the client then did not receive a valid second association. The kernel server eventually timed out waiting for that association's data.
 - Changed the test topology to create the two client associations to the same kernel loopback address but different SCTP destination ports (base port and base port + 1). The native peer uses two one-to-many `SOCK_SEQPACKET` listener sockets in the same server process, one per port. The client still uses exactly one usrsctp `SOCK_SEQPACKET` socket and verifies two distinct association IDs, metadata, replies, association count/list and per-association acknowledgements.
 - Removed the loopback alias and `sctp_bindx` dependency. This isolates one-to-many socket association management from kernel source-address selection during UDP encapsulation. Runtime verification remains pending.
+
+
+### Commit 155 - target both one-to-many associations at the same kernel address
+
+- Corrected the client destination address after changing the test topology to use two SCTP ports. Both associations now target 127.0.0.1; only the destination SCTP port differs. This avoids accidentally retaining the second loopback address from the earlier topology.
+- Runtime verification remains pending.
