@@ -1338,6 +1338,41 @@ feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
 
 
 static int
+feature_set_primary_address(int fd, const struct sockaddr_in *address)
+{
+    struct sctp_setprim primary;
+    struct sctp_status status;
+    const struct sockaddr_in *selected;
+    socklen_t length = sizeof(status);
+
+    memset(&primary, 0, sizeof(primary));
+    memcpy(&primary.ssp_addr, address, sizeof(*address));
+    primary.ssp_assoc_id = 0;
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
+                   &primary, sizeof(primary)) < 0) {
+        return (-1);
+    }
+    memset(&status, 0, sizeof(status));
+    if (getsockopt(fd, IPPROTO_SCTP, SCTP_STATUS,
+                   &status, &length) < 0) {
+        return (-1);
+    }
+    if (status.sstat_primary.spinfo_address.ss_family != AF_INET) {
+        errno = EPROTO;
+        return (-1);
+    }
+    selected = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
+    if (selected->sin_addr.s_addr != address->sin_addr.s_addr ||
+        selected->sin_port != address->sin_port ||
+        status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
+        errno = EADDRNOTAVAIL;
+        return (-1);
+    }
+    return (0);
+}
+
+
+static int
 serve_addip(uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
@@ -1463,6 +1498,11 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         goto out;
     }
     puts("PASS kernel RFC 5061 ADD-IP: usrsctp peer address 127.0.0.2 became active");
+    if (feature_set_primary_address(conn, &added) < 0) {
+        perror("kernel SCTP_PRIMARY_ADDR for active peer 127.0.0.2");
+        goto out;
+    }
+    puts("PASS kernel SCTP_PRIMARY_ADDR: selected and queried active peer path 127.0.0.2");
     fflush(stdout);
     memset(&added, 0, sizeof(added));
 #if defined(__FreeBSD__)

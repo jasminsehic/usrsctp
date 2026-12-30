@@ -1633,3 +1633,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both platform logs show the AUTH proxy applied the configured 2 ms delay and dropped exactly one client-to-server DATA datagram. The association recovered through SCTP retransmission, both peers' AUTH chunks were observed, and both IPv4/IPv6 AUTH scenarios completed.
 - The existing PR-SCTP TTL/RTX scenarios remained green and retained their separate FORWARD-TSN assertions. The bounded generic loss profile did not replace or weaken PR-SCTP-specific coverage.
 - This verifies symmetric delay support and bounded every-Nth DATA loss in the proxy. It does not verify path-specific impairment, loss bursts, reordering, jitter, or failover; those remain open.
+
+
+
+### Commit 197 - verify impairment profiles and add native primary-path selection
+
+- Run [52706099868](https://github.com/jasminsehic/usrsctp/actions/runs/52706099868) passed on Ubuntu 24.04 and FreeBSD 15. Both logs confirm that the AUTH proxy applied a 2 ms delay, dropped exactly one reliable DATA datagram, observed AUTH chunks in both directions, and completed the association after retransmission. The remaining PR-SCTP tests also passed.
+- Added a native kernel primary-path assertion to the ADD-IP scenario. After the kernel confirms that the usrsctp-added 127.0.0.2 peer path is active, the server requests it as the association primary using `SCTP_PRIMARY_ADDR`, then reads `SCTP_STATUS` and requires the reported primary address and state to match the selected active path.
+- This uses the platform-provided `struct sctp_setprim` layout and does not infer path selection from packet order. The new primary-path assertion is not yet CI-verified.
+- Deterministic path failure/failover and path-specific impairment remain open. The current secondary 192.0.2.3 path remains PARTIAL and is not used as the selected primary.
