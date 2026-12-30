@@ -913,11 +913,11 @@ feature_client_stream_reset(int fd, int control_fd, int family, uint16_t remote_
 
 
 static int
-serve_one_to_many_association(int fd, unsigned int expected_stream)
+serve_one_to_many_exchange(int fd, unsigned int expected_stream,
+                           sctp_assoc_t *association_id_out)
 {
     int association_up = 0;
     int request_seen = 0;
-    int acknowledgement_seen = 0;
     sctp_assoc_t association_id = 0;
 
     while (!request_seen) {
@@ -1024,6 +1024,16 @@ serve_one_to_many_association(int fd, unsigned int expected_stream)
                 expected_stream, (unsigned int)association_id);
         request_seen = 1;
     }
+
+    *association_id_out = association_id;
+    return 0;
+}
+
+static int
+serve_one_to_many_ack(int fd, unsigned int expected_stream,
+                      sctp_assoc_t association_id)
+{
+    int acknowledgement_seen = 0;
 
     while (!acknowledgement_seen) {
         uint8_t data[128];
@@ -1162,8 +1172,18 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
            (unsigned int)remote_udp);
     fflush(stdout);
 
-    for (i = 0; i < 2; i++) {
-        if (serve_one_to_many_association(fd[i], i) < 0) goto out;
+    {
+        sctp_assoc_t association_ids[2] = {0, 0};
+        for (i = 0; i < 2; i++) {
+            if (serve_one_to_many_exchange(fd[i], i, &association_ids[i]) < 0) {
+                goto out;
+            }
+        }
+        for (i = 0; i < 2; i++) {
+            if (serve_one_to_many_ack(fd[i], i, association_ids[i]) < 0) {
+                goto out;
+            }
+        }
     }
     puts("PASS kernel one-to-many: two SOCK_SEQPACKET associations received and replies routed by association ID");
     result = 0;

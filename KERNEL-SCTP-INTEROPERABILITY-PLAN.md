@@ -1290,3 +1290,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Corrected the client destination address after changing the test topology to use two SCTP ports. Both associations now target 127.0.0.1; only the destination SCTP port differs. This avoids accidentally retaining the second loopback address from the earlier topology.
 - Runtime verification remains pending.
+
+
+### Commit 156 - avoid serializing one-to-many reply and acknowledgement phases
+
+- Static review of the two-port one-to-many server found a protocol deadlock: it handled the first association's request, sent its echo, and then waited for that association's acknowledgement before servicing the second listener. The client deliberately waits for both echoes before sending either acknowledgement.
+- Split native server handling into a request/reply phase and an acknowledgement phase. It now services both association sockets and sends both replies first, then waits for the per-association acknowledgements. This preserves the client-side test ordering and avoids relying on scheduling or timeouts.
+- Runtime verification remains pending.
