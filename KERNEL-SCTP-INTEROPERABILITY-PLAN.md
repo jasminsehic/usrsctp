@@ -1363,3 +1363,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Each scenario uses the same two-stream competing partial-message workload and the same native kernel feature server. The client fails if `SCTP_PLUGGABLE_SS` read-back differs from the requested value.
 - Linux runs the scheduler setup/negotiation path but still skips unverified I-DATA data transfer; FreeBSD executes and validates the actual I-DATA exchange for every scheduler. No new workflow was added.
 - The next CI run must verify compilation, all six scheduler values, and the updated scenario totals on both platforms.
+
+
+### Commit 166 - pass scheduler selection after the feature mode
+
+- Static review caught an argument-order defect in the first scheduler runner edit: `run_scenario` passes its remaining arguments before the feature-mode argument, but the client parser expects the feature mode at `argv[5]`. The scheduler option would therefore have been mistaken for the mode.
+- Changed the I-DATA launch path to reconstruct the four positional network arguments, append `--idata-only` (and Linux's `--skip-idata`) first, and append the selected scheduler option last. Existing I-DATA scenarios continue to use the default scheduler.
+- The first runner invocation for commit `5eff89a` was superseded by this correction before its final result was used. Fresh cross-platform verification is required.

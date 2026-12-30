@@ -262,10 +262,18 @@ run_scenario()
     cat "$server_log"
 
     if [ "$feature_mode" = "idata" ]; then
+        scheduler_option=
+        case "$description" in
+            *"scheduler default"*) scheduler_option=--scheduler=0 ;;
+            *"scheduler round-robin "*) scheduler_option=--scheduler=1 ;;
+            *"scheduler priority"*) scheduler_option=--scheduler=3 ;;
+            *"scheduler fair-bandwidth"*) scheduler_option=--scheduler=4 ;;
+            *"scheduler first-come"*) scheduler_option=--scheduler=5 ;;
+        esac
         if [ "$(uname -s)" = "Linux" ]; then
-            "$client" "$@" --idata-only --skip-idata >"$client_log" 2>&1 &
+            "$client" "$1" "$2" "$3" "$4" --idata-only --skip-idata $scheduler_option >"$client_log" 2>&1 &
         else
-            "$client" "$@" --idata-only >"$client_log" 2>&1 &
+            "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
         fi
     elif [ "$feature_mode" = "reconfig-add" ]; then
         "$client" "$@" --stream-add-only >"$client_log" 2>&1 &
