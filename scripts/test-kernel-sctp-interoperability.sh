@@ -325,11 +325,11 @@ run_scenario()
             fi
             return 1
         }
-        grep -q "DROP PR-SCTP DATA" "$proxy_log" || {
-            echo "$description: proxy did not drop the selected PR-SCTP DATA chunk." >&2
-            return 1
-        }
         if [ "$feature_mode" = "pr" ]; then
+            grep -q "DROP PR-SCTP DATA" "$proxy_log" || {
+                echo "$description: proxy did not drop the selected PR-SCTP DATA chunk." >&2
+                return 1
+            }
             grep -q "FORWARD_TSN forwarded" "$proxy_log" || {
                 echo "$description: proxy did not observe FORWARD-TSN." >&2
                 return 1

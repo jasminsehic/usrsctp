@@ -1199,3 +1199,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The log showed the cause: the runner started the proxy for AUTH but its cleanup block only matched `feature_mode=pr`. It therefore left the AUTH proxy process bound to UDP port 9903; the following PR-SCTP scenario failed with `Address already in use`.
 - Updated the cleanup condition to stop and wait for the proxy in both AUTH and PR-SCTP modes. Updated the proxy's final summary to report AUTH observations separately from PR-SCTP drop/Forward-TSN counters. No SCTP protocol change is involved.
 - Fresh Linux/FreeBSD verification is pending.
+
+
+### Commit 143 - separate AUTH proxy checks from PR-SCTP drop checks
+
+- Run [52649279378](https://github.com/jasminsehic/usrsctp/actions/runs/52649279378) validated the proxy lifecycle fix: Linux AUTH IPv4 completed the exchange, the proxy observed authenticated chunks in both directions, printed its `mode=auth` summary and exited cleanly.
+- The runner then failed because the shared proxy-validation block still unconditionally required a `DROP PR-SCTP DATA` log line before branching into AUTH-specific checks. That requirement is valid only for PR-SCTP scenarios.
+- Moved the DATA-drop assertion into the PR-SCTP branch. AUTH now checks only bidirectional AUTH observation; PR-SCTP checks DATA drop and subsequent FORWARD-TSN. The Linux run stopped at AUTH IPv4, so the corrected path needs a fresh complete Linux/FreeBSD run.
