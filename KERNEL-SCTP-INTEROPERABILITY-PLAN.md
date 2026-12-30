@@ -1706,3 +1706,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Moved the progress and large-message sends until after all 12 baseline replies have been validated. The kernel server must now finish its baseline receive loop before the client starts the I-DATA phase.
 - Restored `SCTP_MAX_BURST=1`. The previous run did not reach the large-message phase, so it provided no evidence that the burst cap caused the earlier lack of progress. Keeping the cap preserves the original one-packet scheduling condition for the interleaving test.
 - This change is not yet CI-verified. The next run must confirm that the progress message is accepted in the I-DATA phase and that the two 64 KiB messages are reassembled and interleaved.
+
+
+### Commit 206 - remove the burst cap after baseline ordering is fixed
+
+- Run [52715359892](https://github.com/jasminsehic/usrsctp/actions/runs/52715359892) passed the baseline message exchange far enough to enter the I-DATA receive phase, but the kernel server received no complete large messages before timeout. The client queued both 64 KiB messages, and the capture showed a client I-DATA packet followed by a kernel SACK; the exchange then made no visible forward progress.
+- With the progress-ordering race now fixed, removed `SCTP_MAX_BURST=1` again to test whether the one-packet cap is preventing continued output after the first acknowledged I-DATA packet. This run is the first one that tests the burst-cap change without the earlier progress-message ordering failure.
+- The next CI run must verify actual fragment delivery and interleaving. No claim is made yet that the burst cap is the cause.
