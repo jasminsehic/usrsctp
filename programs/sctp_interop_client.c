@@ -1416,6 +1416,20 @@ out:
 
 
 static int
+set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
+{
+    struct sctp_paddrparams params;
+
+    memset(&params, 0, sizeof(params));
+    memcpy(&params.spp_address, address, sizeof(*address));
+    params.spp_hbinterval = 1000;
+    params.spp_flags = SPP_HB_ENABLE | SPP_HB_DEMAND;
+    return usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS,
+                              &params, sizeof(params));
+}
+
+
+static int
 wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 {
     int attempt;
@@ -1609,6 +1623,10 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
 #if defined(HAVE_SIN_LEN)
     peer_secondary.sin_len = sizeof(peer_secondary);
 #endif
+    if (set_peer_address_heartbeat(s, &peer_secondary) < 0) {
+        perror("usrsctp enable heartbeat for peer address 127.0.0.3");
+        goto out;
+    }
     if (wait_peer_address_active(s, &peer_secondary) < 0) {
         perror("usrsctp peer address 127.0.0.3 did not become active");
         goto out;

@@ -1261,6 +1261,20 @@ out:
 
 
 static int
+feature_set_peer_address_heartbeat(int fd, const struct sockaddr_in *address)
+{
+    struct sctp_paddrparams params;
+
+    memset(&params, 0, sizeof(params));
+    memcpy(&params.spp_address, address, sizeof(*address));
+    params.spp_hbinterval = 1000;
+    params.spp_flags = SPP_HB_ENABLE | SPP_HB_DEMAND;
+    return setsockopt(fd, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS,
+                      &params, sizeof(params));
+}
+
+
+static int
 feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
 {
     int attempt;
@@ -1412,7 +1426,12 @@ serve_addip(uint16_t port, uint16_t remote_udp)
 #endif
     added.sin_family = AF_INET;
     added.sin_addr.s_addr = htonl(0x7f000002U);
-    added.sin_port = htons(port);
+    if (port > UINT16_MAX - 1000U) goto out;
+    added.sin_port = htons((uint16_t)(port + 1000U));
+    if (feature_set_peer_address_heartbeat(conn, &added) < 0) {
+        perror("kernel enable heartbeat for peer address 127.0.0.2");
+        goto out;
+    }
     if (feature_wait_peer_address_active(conn, &added) < 0) {
         perror("kernel peer address 127.0.0.2 did not become active");
         goto out;

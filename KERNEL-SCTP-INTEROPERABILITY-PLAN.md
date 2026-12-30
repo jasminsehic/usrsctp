@@ -1535,3 +1535,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52688453546](https://github.com/jasminsehic/usrsctp/actions/runs/52688453546) passed on Ubuntu 24.04 and FreeBSD 15. Both logs confirm the reciprocal kernel `sctp_bindx()` and the usrsctp `SCTP_ADDR_ADDED` notification for 127.0.0.3. The complete 27-scenario matrix passed on both platforms.
 - Added `SCTP_GET_PEER_ADDR_INFO` checks after the address-added notifications. The native kernel now waits for its peer address 127.0.0.2 to reach `SCTP_ACTIVE`; usrsctp waits for the reciprocal 127.0.0.3 path to become active. This separates address-list acceptance from path reachability.
 - This active-state extension is not yet CI-verified. Next tasks remain primary-path selection, deterministic path failure/failover, configurable delay/general packet-loss profiles, Linux I-DATA investigation, and final audit.
+
+
+
+### Commit 186 - correct peer-address lookup and accelerate path confirmation
+
+- Run [52689593219](https://github.com/jasminsehic/usrsctp/actions/runs/52689593219) showed that Linux rejected the kernel-side `SCTP_GET_PEER_ADDR_INFO` lookup with `EINVAL`, while FreeBSD accepted the lookup but the reciprocal 127.0.0.3 path remained unconfirmed during the 15-second wait. The address-added notifications themselves were received on both systems.
+- Corrected the kernel-side lookup address to include the usrsctp peer's SCTP port (`server_port + 1000`); the previous check incorrectly used the native server's local SCTP port. RFC 6458 defines the option's address as the peer transport address and documents that the association ID is ignored for one-to-one sockets.
+- Before checking reachability, both endpoints now enable a 1-second heartbeat interval and request an immediate heartbeat for the newly added peer path using `SCTP_PEER_ADDR_PARAMS`. This makes path verification deterministic without relying on the default heartbeat interval.
+- This is a diagnostic correction and is not yet CI-verified. The next run must verify both Linux and FreeBSD address lookups and active-state transitions.
