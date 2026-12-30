@@ -1264,7 +1264,7 @@ static int
 serve_addip(uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
-    struct sockaddr_in local;
+    struct sockaddr_in local, added;
     struct sctp_assoc_value asconf;
     struct sctp_event event;
     int association_up = 0, address_added = 0;
@@ -1368,6 +1368,19 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             }
         }
     }
+    memset(&added, 0, sizeof(added));
+#if defined(__FreeBSD__)
+    added.sin_len = sizeof(added);
+#endif
+    added.sin_family = AF_INET;
+    added.sin_addr.s_addr = htonl(0x7f000003U);
+    added.sin_port = htons(port);
+    if (sctp_bindx(conn, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
+        perror("kernel reciprocal sctp_bindx ADD-IP");
+        goto out;
+    }
+    puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
+    fflush(stdout);
     if (remote_udp > UINT16_MAX - 1000U) goto out;
     {
         struct sockaddr_in control_target;

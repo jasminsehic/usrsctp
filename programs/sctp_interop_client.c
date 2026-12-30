@@ -1482,6 +1482,10 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
         perror("ADD-IP SCTP_SHUTDOWN_EVENT"); goto out;
     }
+    event.se_type = SCTP_PEER_ADDR_CHANGE;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("ADD-IP SCTP_PEER_ADDR_CHANGE"); goto out;
+    }
     memset(&enc, 0, sizeof(enc));
     enc.sue_address.ss_family = AF_INET;
     enc.sue_port = htons(remote_udp);
@@ -1542,8 +1546,38 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             goto out;
         }
     }
-    sleep(2);
-    puts("PASS usrsctp RFC 5061 ADD-IP: secondary local address confirmed by native kernel peer");
+    {
+        int reciprocal_address_added = 0;
+        while (!reciprocal_address_added) {
+            int flags = 0;
+            ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
+                                           NULL, NULL, NULL, &flags);
+            if (length < 0) {
+                perror("ADD-IP waiting for reciprocal peer address notification");
+                goto out;
+            }
+            if (!(flags & MSG_NOTIFICATION) ||
+                (size_t)length < sizeof(struct sctp_tlv)) {
+                fprintf(stderr, "unexpected data while waiting for reciprocal ADD-IP notification\\n");
+                goto out;
+            }
+            if (((union sctp_notification *)buffer)->sn_header.sn_type ==
+                    SCTP_PEER_ADDR_CHANGE &&
+                (size_t)length >= sizeof(struct sctp_paddr_change)) {
+                const struct sctp_paddr_change *change =
+                    &((union sctp_notification *)buffer)->sn_paddr_change;
+                if (change->spc_state == SCTP_ADDR_ADDED &&
+                    change->spc_aaddr.ss_family == AF_INET) {
+                    const struct sockaddr_in *address =
+                        (const struct sockaddr_in *)&change->spc_aaddr;
+                    if (address->sin_addr.s_addr == htonl(0x7f000003U)) {
+                        reciprocal_address_added = 1;
+                    }
+                }
+            }
+        }
+    }
+    puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
     fflush(stdout);
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("ADD-IP graceful shutdown");

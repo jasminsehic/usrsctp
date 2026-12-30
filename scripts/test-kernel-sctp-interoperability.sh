@@ -16,6 +16,7 @@ CAPTURE_PID=
 CLIENT_PID=
 PROXY_PID=
 ADDIP_ADDRESS_CONFIGURED=0
+ADDIP_PEER_ADDRESS_CONFIGURED=0
 
 usage()
 {
@@ -33,6 +34,12 @@ cleanup()
         case "$(uname -s)" in
             Linux) ip address del 127.0.0.2/8 dev lo 2>/dev/null || true ;;
             FreeBSD) ifconfig lo0 -alias 127.0.0.2 2>/dev/null || true ;;
+        esac
+    fi
+    if [ "$ADDIP_PEER_ADDRESS_CONFIGURED" = "1" ]; then
+        case "$(uname -s)" in
+            Linux) ip address del 127.0.0.3/8 dev lo 2>/dev/null || true ;;
+            FreeBSD) ifconfig lo0 -alias 127.0.0.3 2>/dev/null || true ;;
         esac
     fi
     if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
@@ -156,8 +163,16 @@ esac
 
 TMP_DIR=$(mktemp -d /tmp/usrsctp-kernel-test.XXXXXX)
 SERVER="$TMP_DIR/test_kernel_sctp_server"
-cc -std=c99 -Wall -Wextra -Werror \
-    "$ROOT_DIR/programs/test_kernel_sctp_server.c" -o "$SERVER"
+case "$(uname -s)" in
+    Linux)
+        cc -std=c99 -Wall -Wextra -Werror \
+            "$ROOT_DIR/programs/test_kernel_sctp_server.c" -lsctp -o "$SERVER"
+        ;;
+    FreeBSD)
+        cc -std=c99 -Wall -Wextra -Werror \
+            "$ROOT_DIR/programs/test_kernel_sctp_server.c" -o "$SERVER"
+        ;;
+esac
 
 run_scenario()
 {
@@ -196,11 +211,19 @@ run_scenario()
                     ip address add 127.0.0.2/8 dev lo
                     ADDIP_ADDRESS_CONFIGURED=1
                 fi
+                if ! ip -4 address show dev lo | grep -q '127\.0\.0\.3/'; then
+                    ip address add 127.0.0.3/8 dev lo
+                    ADDIP_PEER_ADDRESS_CONFIGURED=1
+                fi
                 ;;
             FreeBSD)
                 if ! ifconfig lo0 | grep -q 'inet 127.0.0.2 '; then
                     ifconfig lo0 alias 127.0.0.2 netmask 255.255.255.255
                     ADDIP_ADDRESS_CONFIGURED=1
+                fi
+                if ! ifconfig lo0 | grep -q 'inet 127.0.0.3 '; then
+                    ifconfig lo0 alias 127.0.0.3 netmask 255.255.255.255
+                    ADDIP_PEER_ADDRESS_CONFIGURED=1
                 fi
                 ;;
         esac
@@ -338,7 +361,7 @@ run_scenario()
 
     CLIENT_PID=$!
     client_timeout=40
-    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ] || [ "$feature_mode" = "one-to-many" ]; then
+    if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ] || [ "$feature_mode" = "one-to-many" ] || [ "$feature_mode" = "addip" ]; then
         client_timeout=60
     fi
     attempt=0
@@ -522,12 +545,21 @@ run_scenario()
     else
         echo "PASS: $description (captured $packet_count UDP packets in both directions)"
     fi
-    if [ "$feature_mode" = "addip" ] && [ "$ADDIP_ADDRESS_CONFIGURED" = "1" ]; then
-        case "$(uname -s)" in
-            Linux) ip address del 127.0.0.2/8 dev lo ;;
-            FreeBSD) ifconfig lo0 -alias 127.0.0.2 ;;
-        esac
-        ADDIP_ADDRESS_CONFIGURED=0
+    if [ "$feature_mode" = "addip" ]; then
+        if [ "$ADDIP_ADDRESS_CONFIGURED" = "1" ]; then
+            case "$(uname -s)" in
+                Linux) ip address del 127.0.0.2/8 dev lo ;;
+                FreeBSD) ifconfig lo0 -alias 127.0.0.2 ;;
+            esac
+            ADDIP_ADDRESS_CONFIGURED=0
+        fi
+        if [ "$ADDIP_PEER_ADDRESS_CONFIGURED" = "1" ]; then
+            case "$(uname -s)" in
+                Linux) ip address del 127.0.0.3/8 dev lo ;;
+                FreeBSD) ifconfig lo0 -alias 127.0.0.3 ;;
+            esac
+            ADDIP_PEER_ADDRESS_CONFIGURED=0
+        fi
     fi
 }
 

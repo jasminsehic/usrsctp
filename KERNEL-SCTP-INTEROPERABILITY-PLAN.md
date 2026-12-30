@@ -1518,3 +1518,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - All 27 scenarios passed on both platforms. The following SCTP-AUTH and PR-SCTP scenarios also passed, confirming the secondary address no longer contaminates subsequent associations.
 - Linux I-DATA remains negotiation-only/partial; FreeBSD verifies I-DATA data transfer and interleaving under all six scheduler selections.
 - Remaining interoperability work: reciprocal ADD-IP, multiple kernel-local addresses, peer-address state and primary-path selection, deterministic path failure/failover, configurable delay/general loss profiles in the UDP impairment proxy, Linux I-DATA receive-path investigation, and final cross-platform/false-positive audit.
+
+
+
+### Commit 184 - verify reciprocal RFC 5061 ADD-IP
+
+- Run [52687165553](https://github.com/jasminsehic/usrsctp/actions/runs/52687165553) passed all 27 scenarios on both Ubuntu 24.04 and FreeBSD 15. FreeBSD completed the full I-DATA data-transfer matrix; Ubuntu's I-DATA transfer remains explicitly partial.
+- Extended the ADD-IP scenario from a one-way client address addition to a reciprocal exchange. After the kernel peer observes usrsctp's 127.0.0.2 address, it dynamically adds 127.0.0.3 using the native `sctp_bindx(SCTP_BINDX_ADD_ADDR)` API. The usrsctp client now subscribes to `SCTP_PEER_ADDR_CHANGE` and requires `SCTP_ADDR_ADDED` for 127.0.0.3 before reporting success.
+- The runner provisions and cleans both loopback aliases only for the ADD-IP scenario. Linux links the native `sctp_bindx` wrapper from libsctp; FreeBSD provides it in libc.
+- This commit introduces reciprocal ADD-IP but is not yet verified. The next CI run must establish whether both kernel implementations deliver the reciprocal peer-address notification correctly.
