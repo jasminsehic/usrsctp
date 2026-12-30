@@ -1727,3 +1727,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52716293933](https://github.com/jasminsehic/usrsctp/actions/runs/52716293933) logged `SCTP_STATUS` after the I-DATA sends: 25 unacknowledged chunks, zero pending chunks, and a large receive window. The client therefore handed data to the transmit path, but the kernel server did not acknowledge it or deliver the messages.
 - The existing failure dump used a hex-heavy `tail -n 100`, which truncated packet headers and obscured the direction/address of the data traffic. Changed the existing failure diagnostic to print concise packet summaries for the kernel and client UDP encapsulation ports. This will establish whether the 25 outstanding chunks are sent to the intended kernel endpoint or another advertised address.
 - This is diagnostic output only; it does not alter the test behavior. The temporary `SCTP_STATUS` logging will be removed after the transmit-path diagnosis.
+
+
+### Commit 209 - inspect first I-DATA chunk headers
+
+- Run [52716681158](https://github.com/jasminsehic/usrsctp/actions/runs/52716681158) shows 25 unacknowledged chunks and no pending data at the post-send status snapshot. The packet summary shows multiple client-to-kernel UDP datagrams and kernel-to-client SACK-sized datagrams, but the server application still receives no complete large messages.
+- Added a narrowly filtered, first-100-line hex dump of client-to-kernel UDP packets whose first SCTP chunk is I-DATA (chunk type 64). This exposes the first fragment's TSN, stream ID, MID, PPID and subsequent fragment sequence fields without dumping unrelated packets.
+- This diagnostic is temporary. It is intended to determine whether the first I-DATA fragment is well-formed and whether the kernel receives a contiguous fragment sequence; remove it after the issue is resolved.
