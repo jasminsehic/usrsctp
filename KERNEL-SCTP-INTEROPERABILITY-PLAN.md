@@ -1596,3 +1596,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52695220667](https://github.com/jasminsehic/usrsctp/actions/runs/52695220667) failed on both Ubuntu 24.04 and FreeBSD 15 in the reciprocal ADD-IP scenario. The native server successfully initiated ADD-IP for 192.0.2.3, but the client was still matching the earlier 127.0.0.3 address. The client therefore never completed its reciprocal notification wait, and the server's shutdown receive timed out.
 - Updated the client notification predicate and heartbeat diagnostic to use 192.0.2.3, matching the address configured by the native server and the subsequent peer-address state query.
 - No success criteria were relaxed. The next run must verify that both kernels deliver the matching address-added notification and complete the existing active-state observation and shutdown path.
+
+
+
+### Commit 193 - verify reciprocal ADD-IP exchange on Linux and FreeBSD
+
+- Run [52701250941](https://github.com/jasminsehic/usrsctp/actions/runs/52701250941) passed on Ubuntu 24.04 and FreeBSD 15 after correcting the client's reciprocal address match to 192.0.2.3.
+- Both logs confirm the native kernel accepted the usrsctp-added 127.0.0.2 address, the usrsctp client received `SCTP_ADDR_ADDED` for the kernel-added 192.0.2.3 address, and both endpoints completed the association shutdown.
+- Both platforms report the reciprocal 192.0.2.3 path as PARTIAL because it does not become active in the current single-host UDP-encapsulation topology. The primary 127.0.0.2 path is confirmed active at the kernel endpoint. No path failover is claimed.
+- The full 27-scenario matrix passed on both platforms. FreeBSD also passed all I-DATA data-transfer cases; Linux remains negotiation-only/partial for I-DATA data transfer.
+- The next substantive gap is real multihoming path reachability: make distinct outer UDP source/destination tuples reachable, then verify primary-path selection and deterministic path failure/failover. The current impairment proxy still only supports PR-SCTP DATA dropping and AUTH observation, so it must be extended for address/path-aware forwarding and configurable delay/loss before claiming failover coverage.
