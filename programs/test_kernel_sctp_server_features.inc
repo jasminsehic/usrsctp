@@ -1148,6 +1148,14 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
             perror("one-to-many SCTP_EVENT");
             goto out;
         }
+        {
+            struct timeval receive_timeout = { 15, 0 };
+            if (setsockopt(fd[i], SOL_SOCKET, SO_RCVTIMEO,
+                           &receive_timeout, sizeof(receive_timeout)) < 0) {
+                perror("one-to-many SO_RCVTIMEO");
+                goto out;
+            }
+        }
 #if defined(__FreeBSD__)
         if (set_remote_encapsulation(fd[i], AF_INET, remote_udp, 0) < 0) {
             perror("one-to-many remote UDP encapsulation");
@@ -1184,7 +1192,51 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
                 goto out;
             }
         }
+        for (i = 0; i < 2; i++) {
+            uint32_t expected_state = (i == 0) ? SCTP_SHUTDOWN_COMP : SCTP_COMM_LOST;
+            int lifecycle_seen = 0;
+            while (!lifecycle_seen) {
+                uint8_t data[256];
+                struct iovec iov;
+                struct msghdr msg;
+                ssize_t length;
+                memset(&msg, 0, sizeof(msg));
+                iov.iov_base = data;
+                iov.iov_len = sizeof(data);
+                msg.msg_iov = &iov;
+                msg.msg_iovlen = 1;
+                length = recvmsg(fd[i], &msg, 0);
+                if (length < 0) {
+                    if (errno == EINTR) continue;
+                    perror("one-to-many kernel lifecycle recvmsg");
+                    goto out;
+                }
+                if (!(msg.msg_flags & MSG_NOTIFICATION) ||
+                    (size_t)length < sizeof(struct sctp_assoc_change)) {
+                    fprintf(stderr, "unexpected one-to-many kernel lifecycle data/notification\n");
+                    goto out;
+                }
+                {
+                    union sctp_notification *notification =
+                        (union sctp_notification *)data;
+                    if (notification->sn_header.sn_type != SCTP_ASSOC_CHANGE ||
+                        notification->sn_assoc_change.sac_assoc_id != association_ids[i] ||
+                        notification->sn_assoc_change.sac_state != expected_state) {
+                        fprintf(stderr, "unexpected one-to-many kernel lifecycle type=%u assoc=%u state=%u expected=%u\n",
+                                (unsigned int)notification->sn_header.sn_type,
+                                notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                                (unsigned int)notification->sn_assoc_change.sac_assoc_id : 0U,
+                                notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                                (unsigned int)notification->sn_assoc_change.sac_state : 0U,
+                                expected_state);
+                        goto out;
+                    }
+                    lifecycle_seen = 1;
+                }
+            }
+        }
     }
+    puts("PASS kernel one-to-many lifecycle: graceful SHUTDOWN and peer ABORT notifications verified");
     puts("PASS kernel one-to-many: two SOCK_SEQPACKET associations received and replies routed by association ID");
     result = 0;
 out:

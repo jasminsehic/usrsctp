@@ -1469,6 +1469,14 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         perror("one-to-many SCTP_EVENT");
         goto out;
     }
+    {
+        struct timeval receive_timeout = { 15, 0 };
+        if (usrsctp_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO,
+                               &receive_timeout, sizeof(receive_timeout)) < 0) {
+            perror("one-to-many SO_RCVTIMEO");
+            goto out;
+        }
+    }
     memset(&enc, 0, sizeof(enc));
     enc.sue_address.ss_family = AF_INET;
     enc.sue_port = htons(remote_udp);
@@ -1645,6 +1653,74 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
             goto out;
         }
     }
+    {
+        uint8_t empty = 0;
+        struct sctp_sndinfo si;
+        memset(&si, 0, sizeof(si));
+        si.snd_assoc_id = stream_assoc_ids[0];
+        si.snd_flags = SCTP_EOF;
+        if (usrsctp_sendv(s, &empty, 0, NULL, 0, &si, sizeof(si),
+                          SCTP_SENDV_SNDINFO, 0) < 0) {
+            perror("usrsctp_sendv one-to-many graceful shutdown");
+            goto out;
+        }
+        memset(&si, 0, sizeof(si));
+        si.snd_assoc_id = stream_assoc_ids[1];
+        si.snd_flags = SCTP_ABORT;
+        if (usrsctp_sendv(s, &empty, 0, NULL, 0, &si, sizeof(si),
+                          SCTP_SENDV_SNDINFO, 0) < 0) {
+            perror("usrsctp_sendv one-to-many abort");
+            goto out;
+        }
+    }
+    {
+        int graceful_complete = 0;
+        int abort_complete = 0;
+        while (!graceful_complete || !abort_complete) {
+            uint8_t notification_data[256];
+            struct sctp_rcvinfo ri;
+            socklen_t info_length = sizeof(ri);
+            unsigned int info_type = SCTP_RECVV_RCVINFO;
+            int message_flags = 0;
+            ssize_t length;
+            length = usrsctp_recvv(s, notification_data,
+                                   sizeof(notification_data), NULL, NULL,
+                                   &ri, &info_length, &info_type, &message_flags);
+            if (length < 0) {
+                perror("usrsctp_recvv one-to-many lifecycle");
+                goto out;
+            }
+            if (!(message_flags & MSG_NOTIFICATION) ||
+                (size_t)length < sizeof(struct sctp_assoc_change)) {
+                fprintf(stderr, "unexpected one-to-many lifecycle data/notification\n");
+                goto out;
+            }
+            {
+                union sctp_notification *notification =
+                    (union sctp_notification *)notification_data;
+                if (notification->sn_header.sn_type != SCTP_ASSOC_CHANGE) {
+                    fprintf(stderr, "unexpected one-to-many lifecycle notification type=%u\n",
+                            (unsigned int)notification->sn_header.sn_type);
+                    goto out;
+                }
+                if (notification->sn_assoc_change.sac_assoc_id ==
+                    stream_assoc_ids[0] &&
+                    notification->sn_assoc_change.sac_state == SCTP_SHUTDOWN_COMP) {
+                    graceful_complete = 1;
+                } else if (notification->sn_assoc_change.sac_assoc_id ==
+                           stream_assoc_ids[1] &&
+                           notification->sn_assoc_change.sac_state == SCTP_COMM_LOST) {
+                    abort_complete = 1;
+                } else {
+                    fprintf(stderr, "unexpected one-to-many lifecycle association=%u state=%u\n",
+                            (unsigned int)notification->sn_assoc_change.sac_assoc_id,
+                            (unsigned int)notification->sn_assoc_change.sac_state);
+                    goto out;
+                }
+            }
+        }
+    }
+    puts("PASS one-to-many lifecycle: graceful SHUTDOWN completed on association 1 and ABORT reported on association 2");
     puts("PASS one-to-many: one SOCK_SEQPACKET socket maintained two associations and routed replies by association ID");
     rc = 0;
 out:

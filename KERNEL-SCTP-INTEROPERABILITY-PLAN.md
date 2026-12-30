@@ -1312,3 +1312,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Both platforms passed the complete 21-scenario matrix. The new one-to-many scenario verified that one usrsctp `SOCK_SEQPACKET` socket maintained two associations to separate SCTP destination ports, received two COMM_UP notifications, validated per-association receive metadata and association IDs, checked the association count/ID list, routed replies by association ID, and completed per-association acknowledgements. The native kernel peers independently verified both requests and acknowledgements.
 - Marked one-to-many association establishment, routing, metadata, notifications and status checks complete for IPv4 on both platforms. Explicit one-to-many graceful shutdown/ABORT lifecycle checks remain outstanding; IPv6 one-to-many is not currently part of the scope.
 - The run also reconfirmed all prior baseline, multistream, stream-reconfiguration, AUTH and PR-SCTP scenarios. Linux I-DATA remains negotiation-only; FreeBSD verifies I-DATA data transfer.
+
+
+### Commit 159 - verify one-to-many graceful shutdown and abort outcomes
+
+- Extended the one-to-many client and native kernel peers to distinguish lifecycle outcomes on separate associations. The usrsctp client initiates graceful shutdown on the first association and sends ABORT on the second; both endpoints validate the corresponding `SCTP_ASSOC_CHANGE` state and association ID.
+- Added bounded receive timeouts to the one-to-many sockets so missing lifecycle notifications fail rather than hanging CI. Existing association routing, metadata, status and acknowledgement checks remain unchanged.
+- This scenario is not considered complete until both Linux and FreeBSD confirm `SCTP_SHUTDOWN_COMP` for the graceful association and `SCTP_COMM_LOST` for the aborted association.
