@@ -299,6 +299,15 @@ main(int argc, char *argv[])
     int family;
     uint16_t sctp_port, remote_udp_port;
 
+    if (argc == 5 && strcmp(argv[1], "--feature-addip") == 0) {
+        if (strcmp(argv[2], "--ip4") != 0 ||
+            parse_port(argv[3], &sctp_port) != 0 ||
+            parse_port(argv[4], &remote_udp_port) != 0) {
+            fprintf(stderr, "Usage: %s --feature-addip --ip4 sctp-port remote-udp-port\\n", argv[0]);
+            return (2);
+        }
+        return (serve_addip(sctp_port, remote_udp_port));
+    }
     if (argc == 5 &&
         (strcmp(argv[1], "--feature-one-to-many") == 0 ||
          strcmp(argv[1], "--feature-idata") == 0 ||

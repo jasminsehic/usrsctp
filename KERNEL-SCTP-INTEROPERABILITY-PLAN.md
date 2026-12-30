@@ -1440,3 +1440,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The client must bind a primary local IPv4 address before connect, then add a second address on the established association using `usrsctp_bindx(..., SCTP_BINDX_ADD_ADDR)`. The native kernel peer must subscribe to `SCTP_PEER_ADDR_CHANGE` and require the expected `SCTP_ADDR_ADDED` notification for the second address; a successful bindx return alone is not evidence that the peer accepted it.
 - FreeBSD's `sctp_bindx(3)` documentation confirms the address-list binding API and the relationship between adding addresses and ASCONF. Linux `sctp(7)` documents `SCTP_ASCONF_SUPPORTED` as the per-socket control, defaulting from `net.sctp.addip_enable`.
 - No test code is claimed by this design checkpoint. Next implementation must include the AUTH negotiation/key setup and the native peer notification assertion in the same scenario; do not send unauthenticated ASCONF or treat the successful sysctl setup as feature coverage.
+
+
+
+### Commit 175 - add an authenticated RFC 5061 ADD-IP scenario
+
+- Added a dedicated IPv4 scenario on both Linux and FreeBSD. The usrsctp client binds a primary local address, establishes the association, then adds 127.0.0.2 with `usrsctp_bindx(SCTP_BINDX_ADD_ADDR)`. The native kernel peer must report 127.0.0.2 through `SCTP_PEER_ADDR_CHANGE` with `SCTP_ADDR_ADDED` before it sends the explicit confirmation.
+- Both endpoints enable `SCTP_ASCONF_SUPPORTED` for the future association and configure the shared test key to authenticate ASCONF (193) and ASCONF-ACK (128), in addition to the existing RE-CONFIG authentication (130).
+- The existing runner prepares the secondary loopback address on Linux/FreeBSD and removes only an alias it added itself. It starts the dedicated kernel server and requires both client and kernel-side assertions. No workflow YAML was added.
+- This is only the first ADD-IP scenario. Reciprocal address changes, multihomed kernel-local addresses, primary-path selection and failover remain outstanding. Fresh CI is required to validate platform behavior before expanding the topology.

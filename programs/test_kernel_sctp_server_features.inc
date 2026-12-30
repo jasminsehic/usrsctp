@@ -624,6 +624,18 @@ feature_configure_auth(int fd)
         perror("kernel SCTP_AUTH_CHUNK RE-CONFIG");
         return -1;
     }
+    chunk.sauth_chunk = 193; /* ASCONF */
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                   &chunk, sizeof(chunk)) < 0) {
+        perror("kernel SCTP_AUTH_CHUNK ASCONF");
+        return -1;
+    }
+    chunk.sauth_chunk = 128; /* ASCONF-ACK */
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                   &chunk, sizeof(chunk)) < 0) {
+        perror("kernel SCTP_AUTH_CHUNK ASCONF-ACK");
+        return -1;
+    }
     return 0;
 }
 
@@ -1247,6 +1259,119 @@ out:
     return result;
 }
 
+
+static int
+serve_addip(uint16_t port, uint16_t remote_udp)
+{
+    int listener = -1, conn = -1, result = 1, reuse = 1;
+    struct sockaddr_in local;
+    struct sctp_assoc_value asconf;
+    struct sctp_event event;
+    int association_up = 0, address_added = 0;
+
+    listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
+    if (listener < 0) { perror("ADD-IP kernel socket"); goto out; }
+    if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
+        set_feature_receive_timeout(listener) < 0) {
+        perror("ADD-IP listener options"); goto out;
+    }
+    if (feature_configure_auth(listener) < 0) goto out;
+    asconf.assoc_id = SCTP_FUTURE_ASSOC;
+    asconf.assoc_value = 1;
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
+                   &asconf, sizeof(asconf)) < 0) {
+        perror("kernel SCTP_ASCONF_SUPPORTED"); goto out;
+    }
+    memset(&event, 0, sizeof(event));
+    event.se_assoc_id = SCTP_FUTURE_ASSOC;
+    event.se_type = SCTP_ASSOC_CHANGE;
+    event.se_on = 1;
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("ADD-IP association event"); goto out;
+    }
+    event.se_type = SCTP_PEER_ADDR_CHANGE;
+    if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("ADD-IP peer address event"); goto out;
+    }
+#if defined(__FreeBSD__)
+    if (set_remote_encapsulation(listener, AF_INET, remote_udp, 1) < 0) {
+        perror("ADD-IP UDP encapsulation"); goto out;
+    }
+#endif
+    memset(&local, 0, sizeof(local));
+#if defined(__FreeBSD__)
+    local.sin_len = sizeof(local);
+#endif
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    local.sin_port = htons(port);
+    if (bind(listener, (struct sockaddr *)&local, sizeof(local)) < 0 ||
+        listen(listener, 1) < 0) {
+        perror("ADD-IP kernel bind/listen"); goto out;
+    }
+    printf("READY feature=addip sctp_port=%u remote_udp_port=%u\\n",
+           (unsigned int)port, (unsigned int)remote_udp);
+    fflush(stdout);
+    conn = accept(listener, NULL, NULL);
+    if (conn < 0) { perror("ADD-IP kernel accept"); goto out; }
+    if (set_feature_receive_timeout(conn) < 0 || feature_verify_auth(conn) < 0) goto out;
+
+    while (!association_up || !address_added) {
+        uint8_t buffer[512];
+        struct iovec iov;
+        struct msghdr msg;
+        ssize_t length;
+        memset(&msg, 0, sizeof(msg));
+        iov.iov_base = buffer;
+        iov.iov_len = sizeof(buffer);
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        length = recvmsg(conn, &msg, 0);
+        if (length < 0) {
+            if (errno == EINTR) continue;
+            perror("ADD-IP waiting for notification"); goto out;
+        }
+        if (!(msg.msg_flags & MSG_NOTIFICATION) ||
+            (size_t)length < sizeof(struct sctp_tlv)) {
+            fprintf(stderr, "unexpected data before ADD-IP confirmation\\n"); goto out;
+        }
+        {
+            union sctp_notification *notification = (union sctp_notification *)buffer;
+            if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+                (size_t)length >= sizeof(struct sctp_assoc_change)) {
+                if (notification->sn_assoc_change.sac_state == SCTP_COMM_UP) {
+                    association_up = 1;
+                } else if (notification->sn_assoc_change.sac_state == SCTP_COMM_LOST ||
+                           notification->sn_assoc_change.sac_state == SCTP_CANT_STR_ASSOC) {
+                    fprintf(stderr, "ADD-IP association failed state=%u error=%u\\n",
+                            notification->sn_assoc_change.sac_state,
+                            notification->sn_assoc_change.sac_error);
+                    goto out;
+                }
+            } else if (notification->sn_header.sn_type == SCTP_PEER_ADDR_CHANGE &&
+                       (size_t)length >= sizeof(struct sctp_paddr_change)) {
+                const struct sctp_paddr_change *change = &notification->sn_paddr_change;
+                if (change->spc_state == SCTP_ADDR_ADDED &&
+                    change->spc_aaddr.ss_family == AF_INET) {
+                    const struct sockaddr_in *address =
+                        (const struct sockaddr_in *)&change->spc_aaddr;
+                    if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
+                        address_added = 1;
+                        puts("PASS kernel RFC 5061 ADD-IP: peer address notification confirmed 127.0.0.2");
+                    }
+                }
+            }
+        }
+    }
+    if (send(conn, "ADDIP-OK", 8, 0) != 8) {
+        perror("ADD-IP confirmation send"); goto out;
+    }
+    result = 0;
+out:
+    if (conn >= 0) close(conn);
+    if (listener >= 0) close(listener);
+    return result;
+}
 
 static int
 serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int require_interleaving, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp)

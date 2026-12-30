@@ -15,6 +15,7 @@ SERVER_PID=
 CAPTURE_PID=
 CLIENT_PID=
 PROXY_PID=
+ADDIP_ADDRESS_CONFIGURED=0
 
 usage()
 {
@@ -28,6 +29,12 @@ cleanup()
     if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
     if [ -n "$PROXY_PID" ]; then kill -TERM "$PROXY_PID" 2>/dev/null || true; wait "$PROXY_PID" 2>/dev/null || true; fi
+    if [ "$ADDIP_ADDRESS_CONFIGURED" = "1" ]; then
+        case "$(uname -s)" in
+            Linux) ip address del 127.0.0.2/8 dev lo 2>/dev/null || true ;;
+            FreeBSD) ifconfig lo0 -alias 127.0.0.2 2>/dev/null || true ;;
+        esac
+    fi
     if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
 }
 trap cleanup 0
@@ -147,6 +154,21 @@ case "$(uname -s)" in
         ;;
 esac
 
+case "$(uname -s)" in
+    Linux)
+        if ! ip -4 address show dev lo | grep -q '127\\.0\\.0\\.2/'; then
+            ip address add 127.0.0.2/8 dev lo
+            ADDIP_ADDRESS_CONFIGURED=1
+        fi
+        ;;
+    FreeBSD)
+        if ! ifconfig lo0 | grep -q 'inet 127.0.0.2 '; then
+            ifconfig lo0 alias 127.0.0.2 netmask 255.255.255.255
+            ADDIP_ADDRESS_CONFIGURED=1
+        fi
+        ;;
+esac
+
 TMP_DIR=$(mktemp -d /tmp/usrsctp-kernel-test.XXXXXX)
 SERVER="$TMP_DIR/test_kernel_sctp_server"
 cc -std=c99 -Wall -Wextra -Werror \
@@ -178,6 +200,7 @@ run_scenario()
             *"SCTP-AUTH"*) feature_mode=auth ;;
             *"PR-SCTP"*) feature_mode=pr ;;
             *"one-to-many"*) feature_mode=one-to-many ;;
+            *"RFC 5061 ADD-IP"*) feature_mode=addip ;;
             *) echo "Unknown feature scenario: $description" >&2; return 1 ;;
         esac
     fi
@@ -252,6 +275,8 @@ run_scenario()
         "$SERVER" --feature-client-reset "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "one-to-many" ]; then
         "$SERVER" --feature-one-to-many --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+    elif [ "$feature_mode" = "addip" ]; then
+        "$SERVER" --feature-addip --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$SERVER" --feature-auth "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
@@ -297,6 +322,8 @@ run_scenario()
         "$client" "$@" --client-reset-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "one-to-many" ]; then
         "$client" "$@" --one-to-many-only >"$client_log" 2>&1 &
+    elif [ "$feature_mode" = "addip" ]; then
+        "$client" "$@" --addip-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$client" "$@" --auth-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
@@ -450,6 +477,9 @@ run_scenario()
             elif [ "$feature_mode" = "one-to-many" ]; then
                 grep -q "PASS one-to-many:" "$client_log" || { echo "$description: client did not verify two associations and association-ID routing." >&2; return 1; }
                 grep -q "PASS kernel one-to-many:" "$server_log" || { echo "$description: kernel peer did not verify two associations and association-ID routing." >&2; return 1; }
+            elif [ "$feature_mode" = "addip" ]; then
+                grep -q "PASS usrsctp RFC 5061 ADD-IP:" "$client_log" || { echo "$description: client did not receive kernel ADD-IP confirmation." >&2; return 1; }
+                grep -q "PASS kernel RFC 5061 ADD-IP:" "$server_log" || { echo "$description: kernel peer did not confirm the added address." >&2; return 1; }
             elif [ "$feature_mode" = "auth" ]; then
                 grep -q "PASS SCTP-AUTH:" "$client_log" || { echo "$description: usrsctp client did not verify peer AUTH support." >&2; return 1; }
                 grep -q "PASS kernel SCTP-AUTH:" "$server_log" || { echo "$description: kernel peer did not verify peer AUTH support." >&2; return 1; }
@@ -534,6 +564,8 @@ run_scenario "sctp_interop_client client stream reset IPv6" "$FEATURE_CLIENT" --
     5119 9902 ::1 5119 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client one-to-many IPv4" "$FEATURE_CLIENT" --ip4 \
     5124 9902 127.0.0.1 5124 9902 "$KERNEL_UDP_PORT"
+run_scenario "sctp_interop_client RFC 5061 ADD-IP IPv4" "$FEATURE_CLIENT" --ip4 \
+    5125 9902 127.0.0.1 5125 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv4" "$FEATURE_CLIENT" --ip4 \
     5122 9902 127.0.0.1 5122 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv6" "$FEATURE_CLIENT" --ip6 \
@@ -548,7 +580,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, one one-to-many, two SCTP-AUTH, four PR-SCTP, two I-DATA negotiation and five additional scheduler-selection scenarios completed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, one one-to-many, one RFC 5061 ADD-IP, two SCTP-AUTH, four PR-SCTP, two I-DATA negotiation and five additional scheduler-selection scenarios completed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All twenty-six kernel SCTP interoperability scenarios passed on FreeBSD, including RFC 8260 under all six usrsctp schedulers, both RFC 6525 reset directions and PR-SCTP on separate associations."
+    echo "All twenty-seven kernel SCTP interoperability scenarios passed on FreeBSD, including RFC 8260 under all six usrsctp schedulers, both RFC 6525 reset directions and PR-SCTP on separate associations."
 fi

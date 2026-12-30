@@ -480,6 +480,18 @@ configure_client_auth(struct socket *s)
         perror("usrsctp SCTP_AUTH_CHUNK RE-CONFIG");
         return -1;
     }
+    chunk.sauth_chunk = 193; /* ASCONF */
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                           &chunk, sizeof(chunk)) < 0) {
+        perror("usrsctp SCTP_AUTH_CHUNK ASCONF");
+        return -1;
+    }
+    chunk.sauth_chunk = 128; /* ASCONF-ACK */
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_AUTH_CHUNK,
+                           &chunk, sizeof(chunk)) < 0) {
+        perror("usrsctp SCTP_AUTH_CHUNK ASCONF-ACK");
+        return -1;
+    }
     return 0;
 }
 
@@ -1404,6 +1416,140 @@ out:
 
 
 static int
+run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
+{
+    struct sockaddr_in local, peer, added;
+    struct sctp_initmsg init;
+    struct sctp_udpencaps enc;
+    struct sctp_assoc_value asconf;
+    struct sctp_event event;
+    struct socket *s = NULL;
+    struct sockaddr *local_addresses = NULL;
+    uint8_t buffer[512];
+    int address_count, association_up = 0, address_seen = 0, rc = 1;
+
+    if (port > UINT16_MAX - 1000U) return 2;
+    memset(&peer, 0, sizeof(peer));
+    peer.sin_family = AF_INET;
+    peer.sin_port = htons(port);
+#if defined(HAVE_SIN_LEN)
+    peer.sin_len = sizeof(peer);
+#endif
+    if (inet_pton(AF_INET, ip, &peer.sin_addr) != 1) return 2;
+
+    usrsctp_init(local_udp, NULL, debug_printf_stack);
+    s = usrsctp_socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP, NULL, NULL, 0, NULL);
+    if (s == NULL) { perror("ADD-IP usrsctp_socket"); goto out; }
+    memset(&init, 0, sizeof(init));
+    init.sinit_num_ostreams = 4;
+    init.sinit_max_instreams = 16;
+    init.sinit_max_attempts = 5;
+    init.sinit_max_init_timeo = 4000;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INITMSG, &init, sizeof(init)) < 0) {
+        perror("ADD-IP SCTP_INITMSG"); goto out;
+    }
+    if (configure_client_auth(s) < 0) goto out;
+    asconf.assoc_id = SCTP_FUTURE_ASSOC;
+    asconf.assoc_value = 1;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
+                           &asconf, sizeof(asconf)) < 0) {
+        perror("SCTP_ASCONF_SUPPORTED"); goto out;
+    }
+    memset(&event, 0, sizeof(event));
+    event.se_assoc_id = SCTP_FUTURE_ASSOC;
+    event.se_type = SCTP_ASSOC_CHANGE;
+    event.se_on = 1;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
+        perror("ADD-IP SCTP_EVENT"); goto out;
+    }
+    memset(&enc, 0, sizeof(enc));
+    enc.sue_address.ss_family = AF_INET;
+    enc.sue_port = htons(remote_udp);
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_REMOTE_UDP_ENCAPS_PORT,
+                           &enc, sizeof(enc)) < 0) {
+        perror("ADD-IP SCTP_REMOTE_UDP_ENCAPS_PORT"); goto out;
+    }
+    memset(&local, 0, sizeof(local));
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    local.sin_port = htons((uint16_t)(port + 1000U));
+#if defined(HAVE_SIN_LEN)
+    local.sin_len = sizeof(local);
+#endif
+    if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
+        perror("ADD-IP primary bind"); goto out;
+    }
+    if (usrsctp_connect(s, (struct sockaddr *)&peer, sizeof(peer)) < 0) {
+        perror("ADD-IP connect"); goto out;
+    }
+    while (!association_up) {
+        int flags = 0;
+        ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
+                                       NULL, NULL, NULL, &flags);
+        if (length < 0) { perror("ADD-IP waiting for COMM_UP"); goto out; }
+        if (!(flags & MSG_NOTIFICATION) || (size_t)length < sizeof(struct sctp_tlv)) {
+            fprintf(stderr, "unexpected data before ADD-IP COMM_UP\\n"); goto out;
+        }
+        if (((union sctp_notification *)buffer)->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
+            (size_t)length >= sizeof(struct sctp_assoc_change)) {
+            const struct sctp_assoc_change *change =
+                &((union sctp_notification *)buffer)->sn_assoc_change;
+            if (change->sac_state == SCTP_COMM_UP) association_up = 1;
+            else if (change->sac_state == SCTP_COMM_LOST ||
+                     change->sac_state == SCTP_CANT_STR_ASSOC) {
+                fprintf(stderr, "ADD-IP association failed state=%u error=%u\\n",
+                        change->sac_state, change->sac_error);
+                goto out;
+            }
+        }
+    }
+    added = local;
+    added.sin_addr.s_addr = htonl(0x7f000002U);
+    if (usrsctp_bindx(s, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
+        perror("usrsctp_bindx ADD-IP"); goto out;
+    }
+    address_count = usrsctp_getladdrs(s, SCTP_CURRENT_ASSOC, &local_addresses);
+    if (address_count < 2 || local_addresses == NULL) {
+        fprintf(stderr, "ADD-IP local address list count=%d, expected at least two\\n",
+                address_count); goto out;
+    }
+    {
+        const struct sockaddr_in *addresses = (const struct sockaddr_in *)local_addresses;
+        int i;
+        for (i = 0; i < address_count; i++) {
+            if (addresses[i].sin_family == AF_INET &&
+                addresses[i].sin_addr.s_addr == added.sin_addr.s_addr &&
+                addresses[i].sin_port == added.sin_port) {
+                address_seen = 1;
+                break;
+            }
+        }
+    }
+    usrsctp_freeladdrs(local_addresses);
+    local_addresses = NULL;
+    if (!address_seen) {
+        fprintf(stderr, "ADD-IP address absent from usrsctp_getladdrs\\n"); goto out;
+    }
+    for (;;) {
+        int flags = 0;
+        ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
+                                       NULL, NULL, NULL, &flags);
+        if (length < 0) { perror("ADD-IP waiting for peer confirmation"); goto out; }
+        if (flags & MSG_NOTIFICATION) continue;
+        if (length == 8 && memcmp(buffer, "ADDIP-OK", 8) == 0) break;
+        fprintf(stderr, "unexpected ADD-IP confirmation length=%ld\\n", (long)length);
+        goto out;
+    }
+    puts("PASS usrsctp RFC 5061 ADD-IP: secondary local address confirmed by native kernel peer");
+    rc = 0;
+out:
+    if (local_addresses != NULL) usrsctp_freeladdrs(local_addresses);
+    if (s != NULL) usrsctp_close(s);
+    while (usrsctp_finish() != 0) sleep(1);
+    return rc;
+}
+
+static int
 run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
 {
     struct socket *s = NULL;
@@ -1732,7 +1878,7 @@ int
 main(int argc, char **argv)
 {
     uint16_t port, local_udp, remote_udp;
-    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0, one_to_many = 0;
+    int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0, one_to_many = 0, addip = 0;
     uint32_t scheduler = SCTP_SS_ROUND_ROBIN_PACKET;
     int argi;
     if (argc < 6 || argc > 8) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only|--one-to-many-only [--skip-idata] [--scheduler=0..5]\n", argv[0]); return 2; }
@@ -1745,6 +1891,7 @@ main(int argc, char **argv)
     else if (strcmp(argv[5], "--pr-sctp-only") == 0) test_pr_sctp = 1;
     else if (strcmp(argv[5], "--pr-sctp-rtx-only") == 0) { test_pr_sctp = 1; test_pr_sctp_rtx = 1; }
     else if (strcmp(argv[5], "--one-to-many-only") == 0) one_to_many = 1;
+    else if (strcmp(argv[5], "--addip-only") == 0) addip = 1;
     else { fprintf(stderr, "invalid feature mode: %s\n", argv[5]); return 2; }
     for (argi = 6; argi < argc; argi++) {
         if (strcmp(argv[argi], "--skip-idata") == 0 && test_idata && !skip_idata) {
@@ -1765,5 +1912,6 @@ main(int argc, char **argv)
     requested_scheduler = scheduler;
     if (port_value(argv[2], &port) || port_value(argv[3], &local_udp) || port_value(argv[4], &remote_udp)) { fprintf(stderr, "invalid SCTP or UDP port\n"); return 2; }
     if (one_to_many) return run_one_to_many(port, local_udp, remote_udp);
+    if (addip) return run_addip(argv[1], port, local_udp, remote_udp);
     return run(argv[1], port, local_udp, remote_udp, test_idata, skip_idata, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp, test_pr_sctp_rtx, scheduler);
 }
