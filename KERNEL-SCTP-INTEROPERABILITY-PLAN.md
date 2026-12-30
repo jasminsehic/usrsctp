@@ -1222,3 +1222,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The native kernel peer binds a one-to-many SCTP socket, receives both associations on that socket, and routes each echo using the received `sctp_rcvinfo.rcv_assoc_id` copied into `sctp_sndinfo.snd_assoc_id`.
 - The client verifies two distinct COMM_UP notifications, two distinct receive association IDs, stream/PPID/context/payload metadata, `SCTP_GET_ASSOC_NUMBER`, and `SCTP_GET_ASSOC_ID_LIST`. The server independently verifies distinct association IDs and per-association message metadata.
 - This first scenario is IPv4-only and tests two local destination addresses (127.0.0.1 and 127.0.0.2). It is not marked complete until Linux and FreeBSD CI validate the address setup, UDP encapsulation defaults, socket API compatibility and association routing.
+
+
+### Commit 146 - remove association-establishment ordering assumptions
+
+- Static review of the first one-to-many implementation found that it assumed COMM_UP notifications would arrive in the same order as the two destination-address sends. SCTP does not guarantee that independent associations establish in that order.
+- Changed client response validation to identify the association by its returned association ID and the test message by its stream/sequence fields, independently of COMM_UP ordering. Changed the native server to map each stream to the association ID observed on that message rather than assuming the first message belongs to the first-created association.
+- The one-to-many scenario remains pending compilation and runtime verification.

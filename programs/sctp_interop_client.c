@@ -1555,16 +1555,19 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         {
             uint32_t magic;
             uint16_t stream, sequence;
-            int index = -1;
+            int index;
+            int association_known = 0;
             memcpy(&magic, received, 4);
             memcpy(&stream, received + 6, 2);
             memcpy(&sequence, received + 8, 2);
+            index = (int)ntohs(stream);
             for (i = 0; i < 2; i++) {
-                if (assoc_ids[i] == ri.rcv_assoc_id) index = (int)i;
+                if (assoc_ids[i] == ri.rcv_assoc_id) association_known = 1;
             }
-            if (index < 0 || data_seen[index] ||
+            if (!association_known || index < 0 || index >= 2 ||
+                data_seen[index] ||
                 ntohl(magic) != MAGIC || received[4] != 1 ||
-                received[5] != 2 || ntohs(stream) != (uint16_t)index ||
+                received[5] != 2 ||
                 ntohs(sequence) != (uint16_t)(800U + (unsigned int)index) ||
                 ri.rcv_sid != (uint16_t)index ||
                 ri.rcv_ppid != htonl(MAGIC) ||
