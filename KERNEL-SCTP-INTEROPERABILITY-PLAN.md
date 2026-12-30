@@ -1400,3 +1400,14 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - All six usrsctp scheduler selections (default, round-robin, round-robin-packet, priority, fair-bandwidth and first-come) were set and read back correctly. FreeBSD passed actual I-DATA data transfer for all six selections; the native receiver confirmed interleaving and early progress for the first five, and complete non-interleaved message delivery for first-come. Linux passed scheduler setup/read-back and association negotiation but continues to skip I-DATA data transfer explicitly.
 - All 26 scenario invocations passed on each platform, including baseline IPv4/IPv6, scheduler variants, stream addition/reset, one-to-many lifecycle, AUTH and PR-SCTP TTL/RTX.
 - Scheduler comparison is complete. The remaining feature work is RFC 5061 dynamic address reconfiguration/multihoming, path selection/failover, broader impairment profiles, Linux I-DATA investigation and final review.
+
+
+
+### Commit 171 - review the 26-scenario scheduler matrix and define the remaining address-management work
+
+- Reviewed the PR merge commit `c65a99a79c88b8ec28f8642cd4816d4bcb49c9f9`, whose PR head is `f4ac0ee8038fb391dcaf3b14454a88c904ce402b`, and inspected both complete job logs from run [52671239600](https://github.com/jasminsehic/usrsctp/actions/runs/52671239600).
+- Ubuntu 24.04 and FreeBSD 15 both completed successfully. The logs support 26 scenario invocations per platform. Linux I-DATA is negotiation-only and remains explicitly partial; FreeBSD validates I-DATA data transfer.
+- Confirmed the scheduler test's authoritative interleaving observation is at the native receiver. The usrsctp client's echo receive order is not used to infer the peer's send scheduler.
+- Reviewed the UDP impairment proxy: it currently supports PR-SCTP DATA dropping until FORWARD-TSN and bidirectional AUTH chunk observation. It does not yet support configurable delay, arbitrary loss profiles, or path-specific impairment.
+- Remaining implementation is not complete. The next work must add initial multihoming and RFC 5061 address reconfiguration with explicit endpoint address sets, validate peer-address notifications and primary-path selection, and then add a deterministic path-failure scenario. The current single-address UDP relay cannot validate a multihomed path change without being extended to preserve and classify the distinct UDP source/destination address tuples.
+- No code behavior or coverage is changed by this review commit. The existing green matrix remains the verified baseline for the next phase.
