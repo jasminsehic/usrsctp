@@ -1685,3 +1685,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Review of commit 201 found that the old `SCTP_EXPLICIT_EOR` socket option was still enabled in the earlier I-DATA setup block. The new complete-message sends intentionally do not set `SCTP_EOR`, so leaving that option enabled would leave both the progress message and the large messages incomplete in the usrsctp send queue.
 - Removed the stale explicit-EOR setting and the now-unused fragment offset variable. Each `usrsctp_sendv()` call in the revised I-DATA scenario is now a complete application message; protocol fragmentation and I-DATA interleaving remain the stack's responsibility.
 - This correction is queued for CI verification; commit 201's pending run was superseded before it could provide a meaningful result.
+
+
+### Commit 203 - preserve the I-DATA partial-delivery threshold
+
+- Corrected the preceding edit to retain the `SCTP_PARTIAL_DELIVERY_POINT` socket option. Only the stale `SCTP_EXPLICIT_EOR` setting is removed; the receive-side partial-delivery threshold remains configured at the intended 4 KiB value.
+- No CI run was considered valid for commit 202 because its edit had also removed the partial-delivery option. The next run validates the corrected state.

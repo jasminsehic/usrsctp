@@ -1018,7 +1018,11 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     }
     if (test_idata) {
         int partial_point = PARTIAL_DELIVERY_POINT;
-
+        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
+                               &partial_point, sizeof(partial_point)) < 0) {
+            perror("SCTP_PARTIAL_DELIVERY_POINT");
+            goto out;
+        }
     }
     {
         struct sctp_assoc_value option;
