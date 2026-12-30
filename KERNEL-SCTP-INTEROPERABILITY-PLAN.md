@@ -465,7 +465,7 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Extended the native kernel I-DATA receive loop to recognize the separate stream-1 progress message while it is still receiving the two large messages.
 - The kernel validates the message's type, sequence, PPID, receive context, ordering, stream ID, and message boundary, then echoes it immediately on stream 1.
 - Both endpoints now require this short response before completing large-message reassembly. The kernel endpoint still independently requires actual I-DATA interleaving across streams 2 and 3.
-- This phase-1 addition is pending cross-platform CI. It is expected to run only in the existing full-I-DATA scenario (FreeBSD); Linux's documented UDP-encapsulation I-DATA skip is unchanged.
+- This phase-1 addition is pending cross-platform CI. It is expected to run only in the existing full-I-DATA scenario (FreeBSD); Linux's current UDP-encapsulation I-DATA data-transfer skip is unchanged.
 
 
 ### Commit 47 - verify concurrent cross-stream progress
@@ -985,7 +985,7 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - FreeBSD reports both expected reset-completion events, but the client-to-kernel post-reset message was not observed by the native server. Linux passes the previous bidirectional reset test.
 - Changed the test sequence to avoid overlapping the two directions: the kernel first resets its outgoing SSN and sends a post-reset message; the usrsctp client validates that message and SSN zero; only then does the client reset its outgoing SSN and send a message for the kernel to validate and echo.
 - This independently tests kernel-to-usrsctp and usrsctp-to-kernel stream reuse after each endpoint's reset has completed. It avoids initiating the second direction until the first direction has demonstrated post-reset delivery.
-- Marked FreeBSD I-DATA interleaving complete after two consecutive runs passed both IPv4 and IPv6 with the test-control sequencing channel. Linux I-DATA data transfer remains explicitly unsupported/skipped in the common matrix.
+- Marked FreeBSD I-DATA interleaving complete after two consecutive runs passed both IPv4 and IPv6 with the test-control sequencing channel. Linux I-DATA data transfer remains unverified and deliberately skipped in the common matrix. This is a test-path limitation, not a claim that Linux SCTP lacks RFC 8260 support.
 - RFC 6525 stream reset remains incomplete until the sequential-direction test passes on FreeBSD. CI verification is pending.
 
 
@@ -1333,3 +1333,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52662862612](https://github.com/jasminsehic/usrsctp/actions/runs/52662862612) passed on Ubuntu 24.04 and FreeBSD 15 after removing the unsupported usrsctp `SO_RCVTIMEO` option.
 - Both endpoints independently observed `SCTP_SHUTDOWN_COMP` on the gracefully closed association and `SCTP_COMM_LOST` on the association terminated with ABORT. This confirms the two outcomes are not conflated and completes the one-to-many lifecycle task.
 - All 21 scenario invocations passed on each platform, including baseline IPv4/IPv6, FreeBSD I-DATA transfer, Linux I-DATA negotiation-only, stream addition/reset, one-to-many, AUTH and PR-SCTP TTL/RTX.
+
+
+### Commit 162 - normalize AUTH relay diagnostics and clarify Linux I-DATA status
+
+- Corrected the relay's AUTH-observation messages to emit real line breaks rather than the literal two-character sequence `\\n`. Packet inspection and AUTH validation were already passing; this changes diagnostics only.
+- Clarified that Linux I-DATA data transfer is currently unverified and skipped in this test topology. The skip is not evidence that Linux SCTP lacks RFC 8260 support; it reflects the unvalidated UDP-encapsulation receive path in this interoperability test.
+- No test coverage is newly claimed by this commit. Cross-platform CI will rebuild the relay and rerun the existing matrix.

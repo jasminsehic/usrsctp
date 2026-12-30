@@ -254,7 +254,7 @@ main(int argc, char **argv)
 				int has_data, has_pr_data, has_forward_tsn, has_auth;
 				if (inspect_sctp_packet(packet, (size_t)received, pr_ppid, &has_data, &has_pr_data, &has_forward_tsn, &has_auth) == 0 && has_auth) {
 					auth_seen_server = 1;
-					printf("AUTH chunk observed server-to-client\\n");
+					printf("AUTH chunk observed server-to-client\n");
 					fflush(stdout);
 				}
 			}
@@ -287,7 +287,7 @@ main(int argc, char **argv)
 			}
 			if (auth_mode && has_auth) {
 				auth_seen_client = 1;
-				printf("AUTH chunk observed client-to-server\\n");
+				printf("AUTH chunk observed client-to-server\n");
 				fflush(stdout);
 			}
 			if (!auth_mode && !pr_seen && has_pr_data) {
