@@ -858,10 +858,10 @@ read_data_message(struct socket *s, uint8_t *data, size_t capacity,
                     perror("getsockopt SCTP_PLUGGABLE_SS current association");
                     return -1;
                 }
-                fprintf(stderr, "usrsctp association scheduler=%u expected=%u\\n",
+                fprintf(stderr, "usrsctp association scheduler=%u expected=%u\n",
                         option.assoc_value, requested_scheduler);
                 if (option.assoc_value != requested_scheduler) {
-                    fprintf(stderr, "usrsctp association scheduler read-back mismatch\\n");
+                    fprintf(stderr, "usrsctp association scheduler read-back mismatch\n");
                     return -1;
                 }
                 option.assoc_id = SCTP_CURRENT_ASSOC;
@@ -1734,7 +1734,7 @@ main(int argc, char **argv)
     int test_idata = 0, test_reconfig = 0, test_stream_add = 0, test_kernel_reset = 0, test_client_reset = 0, test_auth = 0, test_pr_sctp = 0, test_pr_sctp_rtx = 0, skip_idata = 0, one_to_many = 0;
     uint32_t scheduler = SCTP_SS_ROUND_ROBIN_PACKET;
     int argi;
-    if (argc < 6 || argc > 8) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only|--one-to-many-only [--skip-idata] [--scheduler=0..5]\\n", argv[0]); return 2; }
+    if (argc < 6 || argc > 8) { fprintf(stderr, "Usage: %s address sctp-port local-udp-port remote-udp-port --idata-only|--reconfig-only|--stream-add-only|--kernel-reset-only|--client-reset-only|--auth-only|--pr-sctp-only|--pr-sctp-rtx-only|--one-to-many-only [--skip-idata] [--scheduler=0..5]\n", argv[0]); return 2; }
     if (strcmp(argv[5], "--idata-only") == 0) test_idata = 1;
     else if (strcmp(argv[5], "--reconfig-only") == 0) { test_reconfig = 1; test_stream_add = 1; test_kernel_reset = 1; test_client_reset = 1; }
     else if (strcmp(argv[5], "--stream-add-only") == 0) { test_reconfig = 1; test_stream_add = 1; }
@@ -1752,12 +1752,12 @@ main(int argc, char **argv)
             char *end;
             unsigned long value = strtoul(argv[argi] + 12, &end, 10);
             if (*end != '\0' || value > SCTP_SS_FIRST_COME) {
-                fprintf(stderr, "invalid stream scheduler: %s\\n", argv[argi] + 12);
+                fprintf(stderr, "invalid stream scheduler: %s\n", argv[argi] + 12);
                 return 2;
             }
             scheduler = (uint32_t)value;
         } else {
-            fprintf(stderr, "invalid optional feature argument: %s\\n", argv[argi]);
+            fprintf(stderr, "invalid optional feature argument: %s\n", argv[argi]);
             return 2;
         }
     }

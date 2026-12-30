@@ -1370,3 +1370,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review caught an argument-order defect in the first scheduler runner edit: `run_scenario` passes its remaining arguments before the feature-mode argument, but the client parser expects the feature mode at `argv[5]`. The scheduler option would therefore have been mistaken for the mode.
 - Changed the I-DATA launch path to reconstruct the four positional network arguments, append `--idata-only` (and Linux's `--skip-idata`) first, and append the selected scheduler option last. Existing I-DATA scenarios continue to use the default scheduler.
 - The first runner invocation for commit `5eff89a` was superseded by this correction before its final result was used. Fresh cross-platform verification is required.
+
+
+### Commit 167 - normalize scheduler diagnostics
+
+- Corrected the newly added scheduler diagnostic and argument-error strings to use normal C newline escapes. This is output formatting only; scheduler selection and validation are unchanged.
+- Cross-platform CI for the scheduler matrix is still pending.
