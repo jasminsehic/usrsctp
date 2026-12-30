@@ -32,6 +32,18 @@
  *
  */
 
+#if defined(SCTP_ADDIP_TRACE)
+#include <stdio.h>
+#define SCTP_ADDIP_LOG(...) do { \
+	fprintf(stderr, "ADD-IP TRACE: "); \
+	fprintf(stderr, __VA_ARGS__); \
+	fputc('\n', stderr); \
+	fflush(stderr); \
+} while (0)
+#else
+#define SCTP_ADDIP_LOG(...) do { } while (0)
+#endif
+
 #if defined(SCTP_INTEGRATION_TRACE)
 #include <stdio.h>
 #define SCTP_INTEGRATION_LOG(...) do { \
@@ -3252,6 +3264,13 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 			ssize_t sent = sendmsg(SCTP_BASE_VAR(userspace_udpsctp), &msg_hdr, MSG_DONTWAIT);
 			if (sent < 0)
 				*result = errno;
+			if ((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
+			    (dst.sin_addr.s_addr == htonl(0x7f000002U))) {
+				SCTP_ADDIP_LOG("IPv4 UDP output destination=%s:%u bytes=%ld result=%d errno=%d",
+				               inet_ntoa(dst.sin_addr),
+				               (unsigned int)ntohs(dst.sin_port),
+				               (long)sent, *result, sent < 0 ? errno : 0);
+			}
 			SCTP_INTEGRATION_LOG("IPv4 UDP send fd=%d destination=%s:%u iovecs=%d bytes=%ld result=%d",
 			                     SCTP_BASE_VAR(userspace_udpsctp), inet_ntoa(dst.sin_addr),
 			                     (unsigned int)ntohs(dst.sin_port), iovcnt, (long)sent, *result);
