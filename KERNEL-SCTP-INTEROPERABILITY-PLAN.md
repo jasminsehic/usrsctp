@@ -1698,3 +1698,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52714434691](https://github.com/jasminsehic/usrsctp/actions/runs/52714434691) built successfully but failed in the first Linux I-DATA exchange. The capture shows a large client packet followed by a kernel SACK, then only HEARTBEAT traffic; the server never received both complete messages. The client had explicitly set `SCTP_MAX_BURST=1`.
 - Removed the artificial one-packet burst cap while retaining the selected stream scheduler and full-message I-DATA stimulus. The packet scheduler should still interleave eligible streams, while the stack can send a normal burst and continue after acknowledgements. The association's read-back remains diagnostic only; it does not require a particular default burst value.
 - This is a targeted experiment, not a confirmed root cause. The next Linux/FreeBSD run will show whether removing the burst cap restores continued DATA transmission and I-DATA reassembly.
+
+
+### Commit 205 - serialize baseline exchange before I-DATA progress
+
+- Run [52714972608](https://github.com/jasminsehic/usrsctp/actions/runs/52714972608) failed because the I-DATA progress message (sequence 14) reached the kernel server while it was still consuming the 12-message baseline matrix. The server's baseline receive loop correctly rejected sequence 14 as out of range. This is a cross-stream ordering race: the client queued progress and large messages before it had drained the baseline replies, allowing the progress stream to overtake a baseline message on another stream.
+- Moved the progress and large-message sends until after all 12 baseline replies have been validated. The kernel server must now finish its baseline receive loop before the client starts the I-DATA phase.
+- Restored `SCTP_MAX_BURST=1`. The previous run did not reach the large-message phase, so it provided no evidence that the burst cap caused the earlier lack of progress. Keeping the cap preserves the original one-packet scheduling condition for the interleaving test.
+- This change is not yet CI-verified. The next run must confirm that the progress message is accepted in the I-DATA phase and that the two 64 KiB messages are reassembled and interleaved.

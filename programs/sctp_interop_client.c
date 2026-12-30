@@ -1034,6 +1034,15 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = scheduler;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS selected scheduler"); goto out; }
+            if (test_idata) {
+                option.assoc_id = SCTP_FUTURE_ASSOC;
+                option.assoc_value = 1;
+                if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_MAX_BURST,
+                                       &option, sizeof(option)) < 0) {
+                    perror("SCTP_MAX_BURST one-packet burst");
+                    goto out;
+                }
+            }
     }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
@@ -1096,6 +1105,50 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         }
     }
 
+
+    for (i = 0; i < COUNT; i++) {
+        uint8_t msg[128];
+        struct sctp_rcvinfo ri;
+        int length = read_data_message(s, msg, sizeof(msg), &ri, &association_up, &interleaving_supported);
+        uint32_t magic;
+        uint16_t v, seq, sid, flags;
+
+        if (length != SIZE) {
+            fprintf(stderr, "unexpected SCTP message length %d\n", length);
+            goto out;
+        }
+        memcpy(&magic, msg, 4);
+        memcpy(&v, msg + 8, 2);
+        seq = ntohs(v);
+        if (seq >= COUNT || (seen & (uint16_t)(1U << seq))) {
+            fprintf(stderr, "duplicate or invalid response sequence %u\n", seq);
+            goto out;
+        }
+        sid = seq < ORDERED_COUNT ? (uint16_t)(seq % 4) :
+              (uint16_t)(seq - ORDERED_COUNT);
+        flags = seq >= ORDERED_COUNT ? 1 : 0;
+        memcpy(&v, msg + 6, 2);
+        if (ntohl(magic) != MAGIC || msg[4] != 1 || msg[5] != 2 ||
+            ntohs(v) != sid || ri.rcv_sid != sid ||
+            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
+            (((ri.rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
+            memcmp(msg + HEADER, "SCTPTEST", 8) != 0) {
+            fprintf(stderr, "reply payload or stream metadata mismatch for sequence %u\n", seq);
+            goto out;
+        }
+        if (seq < ORDERED_COUNT && seq / 4 != next_ordered[sid]++) {
+            fprintf(stderr, "ordered stream %u delivered out of order\n", sid);
+            goto out;
+        }
+        seen |= (uint16_t)(1U << seq);
+    }
+    if (test_idata && !interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\n"); goto out; }
+    if (!test_idata && interleaving_supported) { fprintf(stderr, "unexpected I-DATA negotiation in reconfiguration-only association\n"); goto out; }
+    if (seen != (uint16_t)((1U << COUNT) - 1)) {
+        fprintf(stderr, "not all SCTP responses were received\n");
+        goto out;
+    }
+
     if (test_idata && !skip_idata) {
         for (i = 0; i < LARGE_COUNT; i++) {
             large_out[i] = (uint8_t *)malloc(LARGE_SIZE);
@@ -1142,49 +1195,6 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             fprintf(stderr, "queued complete I-DATA message stream=%u bytes=%u\n",
                     si.snd_sid, (unsigned int)LARGE_SIZE);
         }
-    }
-
-    for (i = 0; i < COUNT; i++) {
-        uint8_t msg[128];
-        struct sctp_rcvinfo ri;
-        int length = read_data_message(s, msg, sizeof(msg), &ri, &association_up, &interleaving_supported);
-        uint32_t magic;
-        uint16_t v, seq, sid, flags;
-
-        if (length != SIZE) {
-            fprintf(stderr, "unexpected SCTP message length %d\n", length);
-            goto out;
-        }
-        memcpy(&magic, msg, 4);
-        memcpy(&v, msg + 8, 2);
-        seq = ntohs(v);
-        if (seq >= COUNT || (seen & (uint16_t)(1U << seq))) {
-            fprintf(stderr, "duplicate or invalid response sequence %u\n", seq);
-            goto out;
-        }
-        sid = seq < ORDERED_COUNT ? (uint16_t)(seq % 4) :
-              (uint16_t)(seq - ORDERED_COUNT);
-        flags = seq >= ORDERED_COUNT ? 1 : 0;
-        memcpy(&v, msg + 6, 2);
-        if (ntohl(magic) != MAGIC || msg[4] != 1 || msg[5] != 2 ||
-            ntohs(v) != sid || ri.rcv_sid != sid ||
-            ri.rcv_ppid != htonl(MAGIC) || ri.rcv_context != CLIENT_CONTEXT ||
-            (((ri.rcv_flags & SCTP_UNORDERED) != 0) != (flags != 0)) ||
-            memcmp(msg + HEADER, "SCTPTEST", 8) != 0) {
-            fprintf(stderr, "reply payload or stream metadata mismatch for sequence %u\n", seq);
-            goto out;
-        }
-        if (seq < ORDERED_COUNT && seq / 4 != next_ordered[sid]++) {
-            fprintf(stderr, "ordered stream %u delivered out of order\n", sid);
-            goto out;
-        }
-        seen |= (uint16_t)(1U << seq);
-    }
-    if (test_idata && !interleaving_supported) { fprintf(stderr, "missing I-DATA negotiation\n"); goto out; }
-    if (!test_idata && interleaving_supported) { fprintf(stderr, "unexpected I-DATA negotiation in reconfiguration-only association\n"); goto out; }
-    if (seen != (uint16_t)((1U << COUNT) - 1)) {
-        fprintf(stderr, "not all SCTP responses were received\n");
-        goto out;
     }
 
     if (test_pr_sctp) {
