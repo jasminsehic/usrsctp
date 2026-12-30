@@ -8882,9 +8882,6 @@ again_one_more_time:
 #endif
 					                                        false, so_locked))) {
 						/* error, we could not output */
-						if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-							SCTP_ADDIP_LOG("HEARTBEAT_ACK output result error=%d", error);
-						}
 						SCTPDBG(SCTP_DEBUG_OUTPUT3, "Gak send error %d\n", error);
 						if (from_where == 0) {
 							SCTP_STAT_INCR(sctps_lowlevelerrusr);
@@ -8906,9 +8903,6 @@ again_one_more_time:
 						*reason_code = 7;
 						break;
 					} else {
-						if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-							SCTP_ADDIP_LOG("HEARTBEAT_ACK output result success");
-						}
 						asoc->ifp_had_enobuf = 0;
 					}
 					/*
@@ -9182,6 +9176,9 @@ again_one_more_time:
 #endif
 					                                        use_zero_crc, so_locked))) {
 						/* error, we could not output */
+						if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
+							SCTP_ADDIP_LOG("HEARTBEAT_ACK output result error=%d", error);
+						}
 						SCTPDBG(SCTP_DEBUG_OUTPUT3, "Gak send error %d\n", error);
 						if (from_where == 0) {
 							SCTP_STAT_INCR(sctps_lowlevelerrusr);
@@ -9202,6 +9199,9 @@ again_one_more_time:
 						*reason_code = 7;
 						break;
 					} else {
+						if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
+							SCTP_ADDIP_LOG("HEARTBEAT_ACK output result success");
+						}
 						asoc->ifp_had_enobuf = 0;
 					}
 					/*
