@@ -508,9 +508,13 @@ run_scenario()
         tcpdump -nn -vv -r "$pcap" "udp port $KERNEL_UDP_PORT or udp port $local_udp_port" 2>/dev/null | tail -n 100 >&2 || true
         if [ "$feature_mode" = "idata" ]; then
             echo "$description: client-to-kernel SCTP packet headers:" >&2
-            tcpdump -nn -vv -s 96 -X -r "$pcap" "udp dst port $KERNEL_UDP_PORT" 2>/dev/null | tail -n 200 >&2 || true
+            tcpdump -nn -vv -X -r "$pcap" "udp dst port $KERNEL_UDP_PORT" 2>/dev/null |
+                awk '/^[0-9][0-9]:[0-9][0-9]:/ || /^[[:space:]]+0x00[0-5][0-9a-fA-F]:/' |
+                tail -n 200 >&2 || true
             echo "$description: kernel-to-client SCTP packet headers:" >&2
-            tcpdump -nn -vv -s 96 -X -r "$pcap" "udp src port $KERNEL_UDP_PORT" 2>/dev/null | tail -n 200 >&2 || true
+            tcpdump -nn -vv -X -r "$pcap" "udp src port $KERNEL_UDP_PORT" 2>/dev/null |
+                awk '/^[0-9][0-9]:[0-9][0-9]:/ || /^[[:space:]]+0x00[0-5][0-9a-fA-F]:/' |
+                tail -n 200 >&2 || true
         fi
     fi
     [ "$server_status" -eq 0 ] || {
