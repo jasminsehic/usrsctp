@@ -52,7 +52,7 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
 - [x] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The test-control UDP channel sequences the two kernel echoes only after the client has fully reassembled the first; both address families passed in runs 52595579872 and 52597775421. Linux negotiates but its UDP-encapsulated I-DATA data exchange remains explicitly skipped.
 - [x] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1; strict kernel receive-side interleaving passes over IPv4 and IPv6.
-- [x] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same competing-stream I-DATA workload. The client verifies association-level scheduler read-back; FreeBSD validates actual interleaved transfer, while Linux remains explicitly negotiation-only for I-DATA.
+- [ ] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same competing-stream I-DATA workload. The client verifies association-level scheduler read-back; FreeBSD validates actual data transfer. First-come is expected to preserve application submission order rather than interleave fragments; Linux remains explicitly negotiation-only for I-DATA.
 
 ### Phase 3: PR-SCTP and retransmission
 
@@ -109,7 +109,7 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 - [ ] Implement and verify multihoming and RFC 5061 ADD-IP/address notifications.
 - [ ] Implement and verify primary-path selection and failover under controlled impairment.
 - [x] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations on one usrsctp socket and per-association routing/metadata on Linux and FreeBSD (IPv4).
-- [x] Compare all six usrsctp scheduler selections using the same I-DATA workload. Scheduler selection is a usrsctp sender control, not a native-kernel peer option; the native kernel validates delivery and metadata.
+- [ ] Compare all six usrsctp scheduler selections using the same I-DATA workload. Scheduler selection is a usrsctp sender control, not a native-kernel peer option; the native kernel validates delivery and metadata.
 - [ ] Enable Linux I-DATA data-transfer validation if the UDP-encapsulated kernel path can be made to complete; do not report negotiation as data coverage.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
 
@@ -1376,3 +1376,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 
 - Corrected the newly added scheduler diagnostic and argument-error strings to use normal C newline escapes. This is output formatting only; scheduler selection and validation are unchanged.
 - Cross-platform CI for the scheduler matrix is still pending.
+
+
+### Commit 168 - validate first-come scheduler ordering rather than requiring interleaving
+
+- Run [52669857951](https://github.com/jasminsehic/usrsctp/actions/runs/52669857951) passed the existing matrix and the first five scheduler selections on FreeBSD. The first-come selection read back correctly and transferred/reassembled both 64 KiB messages, but the kernel peer correctly observed no cross-stream fragment interleaving and no early progress message.
+- The failure was an invalid test expectation: first-come preserves the application's submission order and must not be required to behave like round-robin schedulers. Added a dedicated native-server I-DATA FCFS mode that validates complete message delivery, no fragment interleaving, and progress-message delivery after the large messages. The client now waits for and validates the delayed progress response for FCFS.
+- Linux remains negotiation-only for I-DATA and continues to verify scheduler option read-back and ordinary feature-message exchange.
+- The scheduler matrix remains incomplete until a new Linux/FreeBSD run passes all six selections.

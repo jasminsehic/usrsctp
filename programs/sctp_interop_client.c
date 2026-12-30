@@ -197,7 +197,8 @@ read_large_pair(struct socket *s, int control_fd,
     int progress_seen = 0;
     unsigned int total_fragments = 0;
 
-    while (!complete[0] || !complete[1]) {
+    while (!complete[0] || !complete[1] ||
+           (requested_scheduler == SCTP_SS_FIRST_COME && !progress_seen)) {
         uint8_t chunk[PARTIAL_DELIVERY_POINT];
         struct sctp_rcvinfo ri;
         socklen_t info_length = sizeof(ri);
@@ -311,8 +312,10 @@ read_large_pair(struct socket *s, int control_fd,
             return -1;
         }
     }
-    if (!progress_seen) {
-        fprintf(stderr, "short message did not progress before large-message completion\n");
+    if (!progress_seen ||
+        (requested_scheduler == SCTP_SS_FIRST_COME ? interleaved : !interleaved)) {
+        fprintf(stderr, "I-DATA scheduler ordering mismatch: scheduler=%u interleaved=%d progress=%d\n",
+                requested_scheduler, interleaved, progress_seen);
         return -1;
     }
     {

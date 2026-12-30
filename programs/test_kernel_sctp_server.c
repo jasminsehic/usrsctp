@@ -303,6 +303,7 @@ main(int argc, char *argv[])
         (strcmp(argv[1], "--feature-one-to-many") == 0 ||
          strcmp(argv[1], "--feature-idata") == 0 ||
          strcmp(argv[1], "--feature-idata-skip") == 0 ||
+         strcmp(argv[1], "--feature-idata-fcfs") == 0 ||
          strcmp(argv[1], "--feature-reconfig") == 0 ||
          strcmp(argv[1], "--feature-stream-add") == 0 ||
          strcmp(argv[1], "--feature-kernel-reset") == 0 ||
@@ -320,8 +321,11 @@ main(int argc, char *argv[])
             return (serve_one_to_many(sctp_port, remote_udp_port));
         }
         int enable_idata = strcmp(argv[1], "--feature-idata") == 0 ||
-                           strcmp(argv[1], "--feature-idata-skip") == 0;
-        int test_idata_data = strcmp(argv[1], "--feature-idata") == 0;
+                           strcmp(argv[1], "--feature-idata-skip") == 0 ||
+                           strcmp(argv[1], "--feature-idata-fcfs") == 0;
+        int test_idata_data = strcmp(argv[1], "--feature-idata") == 0 ||
+                              strcmp(argv[1], "--feature-idata-fcfs") == 0;
+        int require_interleaving = strcmp(argv[1], "--feature-idata-fcfs") != 0;
         int test_auth = strcmp(argv[1], "--feature-auth") == 0;
         int test_stream_add = strcmp(argv[1], "--feature-stream-add") == 0;
         int test_reconfig = strcmp(argv[1], "--feature-reconfig") == 0 || test_stream_add || test_auth ||
@@ -334,7 +338,7 @@ main(int argc, char *argv[])
             fprintf(stderr, "Usage: %s --feature-one-to-many|--feature-idata|--feature-idata-skip|--feature-reconfig|--feature-stream-add|--feature-kernel-reset|--feature-client-reset|--feature-auth|--feature-pr-sctp --ip4|--ip6 sctp-port remote-udp-port\n", argv[0]); return (2);
         }
         family = strcmp(argv[2], "--ip4") == 0 ? AF_INET : AF_INET6;
-        return (serve_feature(family, sctp_port, remote_udp_port, enable_idata, test_idata_data, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp));
+        return (serve_feature(family, sctp_port, remote_udp_port, enable_idata, test_idata_data, require_interleaving, test_reconfig, test_stream_add, test_kernel_reset, test_client_reset, test_auth, test_pr_sctp));
     }
     if (argc != 4 ||
         (strcmp(argv[1], "--ip4") != 0 && strcmp(argv[1], "--ip6") != 0) ||

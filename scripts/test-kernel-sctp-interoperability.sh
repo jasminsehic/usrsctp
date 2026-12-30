@@ -227,6 +227,8 @@ run_scenario()
     if [ "$feature_mode" = "idata" ]; then
         if [ "$(uname -s)" = "Linux" ]; then
             "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+        elif [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
+            "$SERVER" --feature-idata-fcfs "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         else
             "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         fi

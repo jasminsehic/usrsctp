@@ -65,7 +65,7 @@ feature_validate_large(const uint8_t *data, uint8_t type, unsigned int index)
 }
 
 static int
-feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
+feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT], int require_interleaving)
 {
     size_t offsets[LARGE_COUNT] = {0, 0};
     unsigned int fragments[LARGE_COUNT] = {0, 0};
@@ -75,7 +75,7 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
     int progress_seen = 0;
     unsigned int total_fragments = 0;
 
-    while (!complete[0] || !complete[1]) {
+    while (!complete[0] || !complete[1] || (!require_interleaving && !progress_seen)) {
         uint8_t chunk[PARTIAL_DELIVERY_POINT];
         char control[CMSG_SPACE(sizeof(struct sctp_rcvinfo))];
         struct iovec iov;
@@ -194,7 +194,8 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT])
     {
         int valid0 = feature_validate_large(data[0], 1, 0);
         int valid1 = feature_validate_large(data[1], 1, 1);
-        if (!interleaved || !progress_seen || valid0 != 0 || valid1 != 0) {
+        if ((require_interleaving ? !interleaved : interleaved) ||
+            !progress_seen || valid0 != 0 || valid1 != 0) {
             fprintf(stderr, "kernel I-DATA validation: interleaved=%d progress=%d "
                     "seen=%d/%d complete=%d/%d offsets=%lu/%lu fragments=%u/%u "
                     "valid=%d/%d\n",
@@ -1248,7 +1249,7 @@ out:
 
 
 static int
-serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp)
+serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, int test_idata_data, int require_interleaving, int test_reconfig, int test_stream_add, int test_kernel_reset, int test_client_reset, int test_auth, int test_pr_sctp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     unsigned int i;
@@ -1610,7 +1611,7 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
         }
         fprintf(stderr, "kernel waiting for I-DATA messages on streams %u and %u\n",
                 LARGE_STREAM_0, LARGE_STREAM_1);
-        fragments = feature_receive_large_pair(conn, large);
+        fragments = feature_receive_large_pair(conn, large, require_interleaving);
         if (fragments < 4) {
             fprintf(stderr, "kernel I-DATA receive fragmentation test failed\n");
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
@@ -1622,8 +1623,8 @@ serve_feature(int family, uint16_t port, uint16_t remote_udp, int enable_idata, 
             for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
             goto out;
         }
-        printf("PASS kernel I-DATA: two %u-byte messages interleaved and reassembled from %d partial deliveries\n",
-               (unsigned int)LARGE_SIZE, fragments);
+        printf("PASS kernel I-DATA: two %u-byte messages reassembled from %d partial deliveries (interleaving-required=%d)\n",
+               (unsigned int)LARGE_SIZE, fragments, require_interleaving);
         for (j = 0; j < LARGE_COUNT; j++) free(large[j]);
     }
     } else if (enable_idata) {
