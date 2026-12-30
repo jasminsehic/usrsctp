@@ -1037,6 +1037,19 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_FRAGMENT_INTERLEAVE, &interleave, sizeof(interleave)) < 0) { perror("SCTP_FRAGMENT_INTERLEAVE"); goto out; }
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = 1;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_INTERLEAVING_SUPPORTED, &option, sizeof(option)) < 0) { perror("SCTP_INTERLEAVING_SUPPORTED"); goto out; }
+            /*
+             * Each sendv() call below contributes another fragment to an
+             * application message. Without EXPLICIT_EOR, usrsctp treats each
+             * call as a complete message and ignores the final SCTP_EOR marker.
+             */
+            {
+                int explicit_eor = 1;
+                if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EXPLICIT_EOR,
+                                       &explicit_eor, sizeof(explicit_eor)) < 0) {
+                    perror("SCTP_EXPLICIT_EOR");
+                    goto out;
+                }
+            }
         }
             option.assoc_id = SCTP_FUTURE_ASSOC; option.assoc_value = scheduler;
             if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PLUGGABLE_SS, &option, sizeof(option)) < 0) { perror("SCTP_PLUGGABLE_SS selected scheduler"); goto out; }
