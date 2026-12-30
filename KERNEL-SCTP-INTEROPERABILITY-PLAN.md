@@ -1257,3 +1257,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review found that COMM_UP notification order is independent of the order in which the two destination addresses were sent. Although response validation had already stopped assuming matching order, the new lifecycle acknowledgements still used the notification-order array to select an association for stream 0 or 1.
 - Added an explicit stream-to-association mapping from each validated response's `rcv_assoc_id`, and use that mapping for the acknowledgement sent on each stream. The association ID list is still cross-checked against the two COMM_UP IDs.
 - This removes the remaining event-order dependency from the one-to-many request/response/acknowledgement exchange. CI verification is pending.
+
+
+### Commit 151 - make the runner assert the one-to-many result correctly
+
+- Static review found that the generic feature-client result check still required the `PASS multistream:` marker before it reached the one-to-many-specific assertion. The one-to-many client intentionally reports `PASS one-to-many:` instead.
+- Added a mode-specific client marker check while retaining the multistream marker for all other feature scenarios. Updated the platform summary counts to include the new one-to-many scenario.
+- The current CI run was superseded by this correction; the next run will verify the complete scenario and the runner assertion.

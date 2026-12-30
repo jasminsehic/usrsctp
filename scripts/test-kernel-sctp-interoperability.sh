@@ -406,7 +406,11 @@ run_scenario()
     }
     case "$description" in
         sctp_interop_client*)
-            grep -q "PASS multistream:" "$client_log" || { echo "$description: feature client did not verify multistream responses." >&2; return 1; }
+            if [ "$feature_mode" = "one-to-many" ]; then
+                grep -q "PASS one-to-many:" "$client_log" || { echo "$description: feature client did not verify one-to-many association routing." >&2; return 1; }
+            else
+                grep -q "PASS multistream:" "$client_log" || { echo "$description: feature client did not verify multistream responses." >&2; return 1; }
+            fi
             if [ "$feature_mode" = "idata" ]; then
                 if [ "$(uname -s)" = "Linux" ]; then
                     grep -q "SKIP I-DATA data exchange:" "$client_log" || { echo "$description: expected Linux I-DATA limitation was not reported." >&2; return 1; }
@@ -512,7 +516,7 @@ run_scenario "sctp_interop_client PR-SCTP RTX IPv6" "$FEATURE_CLIENT" --ip6 \
     5117 9902 ::1 5117 9902 "$PROXY_UDP_PORT"
 
 if [ "$(uname -s)" = "Linux" ]; then
-    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, two SCTP-AUTH, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
+    echo "Six baseline, two stream-addition, four separate RFC 6525 stream-reset direction, one one-to-many, two SCTP-AUTH, four PR-SCTP and two I-DATA negotiation scenarios completed on Linux; I-DATA data transfer remains unverified."
 else
-    echo "All twenty kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
+    echo "All twenty-one kernel SCTP interoperability scenarios passed on FreeBSD, with RFC 8260, both RFC 6525 reset directions and PR-SCTP tested on separate associations."
 fi
