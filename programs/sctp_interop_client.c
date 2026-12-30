@@ -1018,17 +1018,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     }
     if (test_idata) {
         int partial_point = PARTIAL_DELIVERY_POINT;
-        int explicit_eor = 1;
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PARTIAL_DELIVERY_POINT,
-                               &partial_point, sizeof(partial_point)) < 0) {
-            perror("SCTP_PARTIAL_DELIVERY_POINT");
-            goto out;
-        }
-        if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EXPLICIT_EOR,
-                               &explicit_eor, sizeof(explicit_eor)) < 0) {
-            perror("SCTP_EXPLICIT_EOR");
-            goto out;
-        }
+
     }
     {
         struct sctp_assoc_value option;
@@ -1112,7 +1102,6 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
     }
 
     if (test_idata && !skip_idata) {
-        size_t offset;
         for (i = 0; i < LARGE_COUNT; i++) {
             large_out[i] = (uint8_t *)malloc(LARGE_SIZE);
             large_in[i] = (uint8_t *)malloc(LARGE_SIZE);

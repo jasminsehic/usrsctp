@@ -1678,3 +1678,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The cross-stream progress message is queued before the two large messages so both endpoints can validate the control exchange independently of the large-message completion order.
 - Applied the non-interleaving expectation to the first-come client scheduler on both Linux and FreeBSD. The server's FCFS mode controls the assertion; it does not claim the kernel's outbound scheduler is FCFS.
 - This change is not yet CI-verified. The next run must establish whether complete-message sends produce client-to-kernel I-DATA and whether both platform receive paths reassemble and interleave as expected.
+
+
+### Commit 202 - disable explicit EOR for complete-message I-DATA test
+
+- Review of commit 201 found that the old `SCTP_EXPLICIT_EOR` socket option was still enabled in the earlier I-DATA setup block. The new complete-message sends intentionally do not set `SCTP_EOR`, so leaving that option enabled would leave both the progress message and the large messages incomplete in the usrsctp send queue.
+- Removed the stale explicit-EOR setting and the now-unused fragment offset variable. Each `usrsctp_sendv()` call in the revised I-DATA scenario is now a complete application message; protocol fragmentation and I-DATA interleaving remain the stack's responsibility.
+- This correction is queued for CI verification; commit 201's pending run was superseded before it could provide a meaningful result.
