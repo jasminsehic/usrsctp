@@ -1642,3 +1642,13 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Added a native kernel primary-path assertion to the ADD-IP scenario. After the kernel confirms that the usrsctp-added 127.0.0.2 peer path is active, the server requests it as the association primary using `SCTP_PRIMARY_ADDR`, then reads `SCTP_STATUS` and requires the reported primary address and state to match the selected active path.
 - This uses the platform-provided `struct sctp_setprim` layout and does not infer path selection from packet order. The new primary-path assertion is not yet CI-verified.
 - Deterministic path failure/failover and path-specific impairment remain open. The current secondary 192.0.2.3 path remains PARTIAL and is not used as the selected primary.
+
+
+
+### Commit 198 - verify native primary-path selection on Linux and FreeBSD
+
+- Run [52707419132](https://github.com/jasminsehic/usrsctp/actions/runs/52707419132) passed on Ubuntu 24.04 and FreeBSD 15 at the branch head containing the `SCTP_PRIMARY_ADDR` assertion.
+- Both platform logs show the kernel accepted the usrsctp-added 127.0.0.2 address, waited until that peer address was `SCTP_ACTIVE`, selected it with `SCTP_PRIMARY_ADDR`, and read back the same address as the association primary in `SCTP_STATUS`.
+- Both platform logs also confirm the reciprocal 192.0.2.3 address notification, while correctly reporting that the reciprocal peer path did not become active in the current loopback UDP-encapsulation topology. The run therefore verifies primary-path selection on the active 127.0.0.2 path, not failover to the inactive reciprocal path.
+- The full 27-scenario matrix passed on both platforms. Linux I-DATA remains negotiation-only/partial; FreeBSD I-DATA data transfer remains verified. The AUTH scenario's bounded one-DATA loss and 2 ms delay also passed on both.
+- Remaining work: make the reciprocal path genuinely reachable using distinct outer UDP address tuples; test primary-path changes and deterministic failure/failover; extend the proxy with path-specific impairment; continue investigating Linux I-DATA data-transfer limitations. Do not count the current single-host reciprocal-address PARTIAL as multihoming/failover coverage.
