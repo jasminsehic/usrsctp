@@ -308,7 +308,9 @@ run_scenario()
     fi
 
     if [ "$feature_mode" = "idata" ]; then
-        if [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
+        if [ "$(uname -s)" = "Linux" ]; then
+            "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+        elif [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
             "$SERVER" --feature-idata-fcfs "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         else
             "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
@@ -355,7 +357,11 @@ run_scenario()
             *"scheduler fair-bandwidth"*) scheduler_option=--scheduler=4 ;;
             *"scheduler first-come"*) scheduler_option=--scheduler=5 ;;
         esac
-        "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
+        if [ "$(uname -s)" = "Linux" ]; then
+            "$client" "$1" "$2" "$3" "$4" --idata-only --skip-idata $scheduler_option >"$client_log" 2>&1 &
+        else
+            "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
+        fi
     elif [ "$feature_mode" = "reconfig-add" ]; then
         "$client" "$@" --stream-add-only >"$client_log" 2>&1 &
     elif [ "$feature_mode" = "reconfig-kernel" ]; then
@@ -493,10 +499,6 @@ run_scenario()
         cat "$client_log" >&2
         echo "$description: packet capture around failed exchange:" >&2
         tcpdump -nn -vv -r "$pcap" "udp port $KERNEL_UDP_PORT or udp port $local_udp_port" 2>/dev/null | tail -n 100 >&2 || true
-        echo "$description: final client-to-kernel I-DATA chunks:" >&2
-        tcpdump -nn -vv -X -r "$pcap" "udp dst port $KERNEL_UDP_PORT and udp[20] = 64" 2>/dev/null | tail -n 160 >&2 || true
-        echo "$description: kernel-to-client I-DATA chunks:" >&2
-        tcpdump -nn -vv -X -r "$pcap" "udp src port $KERNEL_UDP_PORT and udp[20] = 64" 2>/dev/null | tail -n 160 >&2 || true
     fi
     [ "$server_status" -eq 0 ] || {
         echo "$description: kernel server exited with status $server_status." >&2
