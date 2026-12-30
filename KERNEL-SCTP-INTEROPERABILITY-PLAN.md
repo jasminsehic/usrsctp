@@ -1236,3 +1236,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52652112934](https://github.com/jasminsehic/usrsctp/actions/runs/52652112934) exposed two compile errors in the new native one-to-many server helper before any runtime test: it referenced the feature client's `SIZE` macro rather than the server's `FEATURE_SIZE`, and attempted `sizeof(struct sctp_tlv)` although the native kernel headers leave that type incomplete in this translation unit.
 - Replaced the message-size reference with `FEATURE_SIZE` and validate the four-byte SCTP notification header length directly. This preserves the intended bounds check without depending on a private/incomplete type.
 - No one-to-many runtime result is claimed; a new Linux/FreeBSD run is required.
+
+
+### Commit 148 - correct the one-to-many scenario shell continuation
+
+- Run [52652374960](https://github.com/jasminsehic/usrsctp/actions/runs/52652374960) compiled the client and native server on Linux, then completed all earlier scenarios. The one-to-many server printed its usage and did not start.
+- Inspection of the committed shell script showed the new scenario line contained a literal backslash-n sequence rather than a shell line continuation followed by a real newline. Corrected the scenario invocation to use a normal POSIX shell continuation. The native server argument parser itself was not the cause.
+- The new scenario remains pending runtime verification. The FreeBSD job from that run is being checked independently.
