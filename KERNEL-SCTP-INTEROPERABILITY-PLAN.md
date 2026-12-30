@@ -83,9 +83,9 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 
 ### Phase 6: one-to-many socket model and lifecycle/API
 
-- [ ] Exercise `SOCK_SEQPACKET` one-to-many operation.
-- [ ] Establish at least two associations on one socket and route messages by association ID.
-- [ ] Verify per-association metadata, notifications, and status.
+- [x] Exercise `SOCK_SEQPACKET` one-to-many operation over IPv4 on Linux and FreeBSD.
+- [x] Establish at least two associations on one usrsctp socket and route messages by association ID.
+- [x] Verify per-association metadata, COMM_UP notifications, association count/ID list, and routed replies.
 - [ ] Verify graceful shutdown and ABORT behavior without confusing the two outcomes.
 
 ### Phase 7: deterministic network impairment
@@ -100,15 +100,15 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 ### Integration and completion
 
 - [x] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
-- [x] Run twenty scenario invocations on Linux: six baseline, two I-DATA negotiation-only, two stream-addition, four reset-direction, two AUTH and four PR-SCTP. Linux I-DATA data transfer is explicitly partial/negotiation-only.
-- [x] Run twenty scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, two stream-addition, four reset-direction, two AUTH and four PR-SCTP.
-- [x] Verify the expanded matrix on both platforms: [run 52650007429](https://github.com/jasminsehic/usrsctp/actions/runs/52650007429) passed all twenty scenario invocations on Linux and FreeBSD 15. Linux's two I-DATA invocations are explicitly partial (negotiation only); FreeBSD's two I-DATA invocations verify actual data transfer.
+- [x] Run twenty-one scenario invocations on Linux: six baseline, two I-DATA negotiation-only, two stream-addition, four reset-direction, one one-to-many, two AUTH and four PR-SCTP. Linux I-DATA data transfer is explicitly partial/negotiation-only.
+- [x] Run twenty-one scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, two stream-addition, four reset-direction, one one-to-many, two AUTH and four PR-SCTP.
+- [x] Verify the expanded matrix on both platforms: [run 52659784083](https://github.com/jasminsehic/usrsctp/actions/runs/52659784083) passed all twenty-one scenario invocations on Linux and FreeBSD 15. Linux's two I-DATA invocations are explicitly partial (negotiation only); FreeBSD's two I-DATA invocations verify actual data transfer. Both platforms passed the new one-to-many IPv4 scenario.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [x] Confirm no new workflow was added; changes remain on the PR #71 branch.
 - [x] Implement and verify RFC 4895 AUTH over IPv4 and IPv6 on Linux and FreeBSD.
 - [ ] Implement and verify multihoming and RFC 5061 ADD-IP/address notifications.
 - [ ] Implement and verify primary-path selection and failover under controlled impairment.
-- [ ] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations and per-association routing/metadata.
+- [x] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations on one usrsctp socket and per-association routing/metadata on Linux and FreeBSD (IPv4).
 - [ ] Compare other stream schedulers and decide whether their controls are common across both kernels.
 - [ ] Enable Linux I-DATA data-transfer validation if the UDP-encapsulated kernel path can be made to complete; do not report negotiation as data coverage.
 - [ ] Review final diff for scope, portability, warnings, cleanup, and false-positive/skip behavior.
@@ -1213,7 +1213,7 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52650007429](https://github.com/jasminsehic/usrsctp/actions/runs/52650007429) completed successfully on both Ubuntu 24.04 and FreeBSD 15.
 - Both platforms passed the six baseline scenarios, stream addition over IPv4/IPv6, kernel-originated and usrsctp-originated stream reset over IPv4/IPv6, AUTH over IPv4/IPv6, and PR-SCTP TTL/RTX over IPv4/IPv6. FreeBSD also passed actual I-DATA data transfer over both families. Linux I-DATA negotiation passed but the data exchange remains explicitly skipped.
 - The AUTH relay summary confirmed authenticated chunks in both directions for all four platform/address-family AUTH scenarios. PR-SCTP relay summaries confirmed the selected DATA drop and FORWARD-TSN in all eight platform/address-family/policy scenarios.
-- Marked RFC 4895 complete and corrected the matrix counts. Remaining work includes multihoming/ADD-IP, path selection/failover, one-to-many sockets, broader impairment, scheduler comparison, Linux I-DATA investigation and final diff review.
+- Marked RFC 4895 complete and corrected the matrix counts. Remaining work includes multihoming/ADD-IP, path selection/failover, explicit one-to-many shutdown/ABORT lifecycle, broader impairment, scheduler comparison, Linux I-DATA investigation and final diff review.
 
 
 ### Commit 145 - add one-to-many socket coverage (initial implementation)
@@ -1304,3 +1304,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - The latest FreeBSD 15 run reached the one-to-many client and failed locally in the first `usrsctp_sendv()` with `EINVAL`; the packet capture was empty. Ubuntu passed the same scenario.
 - Traced the failure to the FreeBSD-specific address validation in `sctp_lower_sosend()` (`usrsctplib/netinet/sctp_output.c`): when `HAVE_SIN_LEN` is enabled, IPv4 destinations must have `sin_len == sizeof(struct sockaddr_in)`. The new one-to-many client populated family, address and port but omitted `sin_len`. Existing scenario setup already initializes this field on FreeBSD.
 - Added the conditional `sin_len` initialization to both one-to-many peer addresses. This is a test-client portability defect, not a FreeBSD kernel SCTP interoperability difference or a protocol-stack defect. Awaiting CI confirmation.
+
+
+### Commit 158 - verify one-to-many socket associations on both kernels
+
+- Run [52659784083](https://github.com/jasminsehic/usrsctp/actions/runs/52659784083) passed on Ubuntu 24.04 and FreeBSD 15 after the one-to-many destination-address initialization update.
+- Both platforms passed the complete 21-scenario matrix. The new one-to-many scenario verified that one usrsctp `SOCK_SEQPACKET` socket maintained two associations to separate SCTP destination ports, received two COMM_UP notifications, validated per-association receive metadata and association IDs, checked the association count/ID list, routed replies by association ID, and completed per-association acknowledgements. The native kernel peers independently verified both requests and acknowledgements.
+- Marked one-to-many association establishment, routing, metadata, notifications and status checks complete for IPv4 on both platforms. Explicit one-to-many graceful shutdown/ABORT lifecycle checks remain outstanding; IPv6 one-to-many is not currently part of the scope.
+- The run also reconfirmed all prior baseline, multistream, stream-reconfiguration, AUTH and PR-SCTP scenarios. Linux I-DATA remains negotiation-only; FreeBSD verifies I-DATA data transfer.
