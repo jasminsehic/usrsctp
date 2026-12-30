@@ -312,7 +312,7 @@ run_scenario()
     SERVER_PID=
     cat "$server_log"
 
-    if [ "$feature_mode" = "pr" ]; then
+    if [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ]; then
         kill -TERM "$PROXY_PID" 2>/dev/null || true
         if wait "$PROXY_PID"; then proxy_status=0; else proxy_status=$?; fi
         PROXY_PID=

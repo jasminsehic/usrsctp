@@ -1191,3 +1191,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Static review immediately after commit 140 caught a source-edit boundary error in the client AUTH helper: the function body splice had duplicated the beginning of the source file inside the helper. This was caught before relying on the next CI result.
 - Restored `programs/sctp_interop_client.c` from the last clean commit and reapplied the `SCTP_AUTH_SUPPORTED` association-value setup and verification as localized edits. The client source now has one include block and the complete AUTH helper functions.
 - The native server's association-value change remains intact. Build and runtime verification are pending.
+
+
+### Commit 142 - stop the AUTH proxy before starting PR-SCTP scenarios
+
+- Run [52621136118](https://github.com/jasminsehic/usrsctp/actions/runs/52621136118) passed all 20 Linux scenarios. FreeBSD passed the baseline, stream-addition, both stream-reset directions and both SCTP-AUTH scenarios, then failed to bind the PR-SCTP proxy port.
+- The log showed the cause: the runner started the proxy for AUTH but its cleanup block only matched `feature_mode=pr`. It therefore left the AUTH proxy process bound to UDP port 9903; the following PR-SCTP scenario failed with `Address already in use`.
+- Updated the cleanup condition to stop and wait for the proxy in both AUTH and PR-SCTP modes. Updated the proxy's final summary to report AUTH observations separately from PR-SCTP drop/Forward-TSN counters. No SCTP protocol change is involved.
+- Fresh Linux/FreeBSD verification is pending.
