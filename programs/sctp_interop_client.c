@@ -1469,14 +1469,6 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
         perror("one-to-many SCTP_EVENT");
         goto out;
     }
-    {
-        struct timeval receive_timeout = { 15, 0 };
-        if (usrsctp_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO,
-                               &receive_timeout, sizeof(receive_timeout)) < 0) {
-            perror("one-to-many SO_RCVTIMEO");
-            goto out;
-        }
-    }
     memset(&enc, 0, sizeof(enc));
     enc.sue_address.ss_family = AF_INET;
     enc.sue_port = htons(remote_udp);

@@ -1319,3 +1319,10 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Extended the one-to-many client and native kernel peers to distinguish lifecycle outcomes on separate associations. The usrsctp client initiates graceful shutdown on the first association and sends ABORT on the second; both endpoints validate the corresponding `SCTP_ASSOC_CHANGE` state and association ID.
 - Added bounded receive timeouts to the one-to-many sockets so missing lifecycle notifications fail rather than hanging CI. Existing association routing, metadata, status and acknowledgement checks remain unchanged.
 - This scenario is not considered complete until both Linux and FreeBSD confirm `SCTP_SHUTDOWN_COMP` for the graceful association and `SCTP_COMM_LOST` for the aborted association.
+
+
+### Commit 160 - use the runner timeout for bounded usrsctp lifecycle receives
+
+- Run [52662409130](https://github.com/jasminsehic/usrsctp/actions/runs/52662409130) exposed a test-harness portability issue before any lifecycle packet exchange: the usrsctp userspace socket rejected `SO_RCVTIMEO` with `EINVAL` on Linux. The native kernel server's receive timeout is separate and remains enabled.
+- Removed the unsupported timeout option from the usrsctp client. The existing runner already enforces a 60-second process deadline for one-to-many scenarios and terminates a client that does not complete, so the test remains bounded without relying on a socket option not supported by this userspace API.
+- The lifecycle assertions remain pending a fresh Linux/FreeBSD run.
