@@ -1028,7 +1028,7 @@ serve_one_to_many(uint16_t port, uint16_t remote_udp)
                 (size_t)length < sizeof(struct sctp_assoc_change) ||
                 notification->sn_assoc_change.sac_state != SCTP_COMM_UP ||
                 notification->sn_assoc_change.sac_assoc_id == 0) {
-                fprintf(stderr, "invalid one-to-many kernel notification type=%u state=%u error=%u assoc=%u length=%ld\\n",
+                fprintf(stderr, "invalid one-to-many kernel notification type=%u state=%u error=%u assoc=%u length=%ld\n",
                         (unsigned int)notification->sn_header.sn_type,
                         notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
                         (unsigned int)notification->sn_assoc_change.sac_state : 0U,

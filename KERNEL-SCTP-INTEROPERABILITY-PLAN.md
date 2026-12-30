@@ -1271,3 +1271,9 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52653689295](https://github.com/jasminsehic/usrsctp/actions/runs/52653689295) built successfully and reached the one-to-many test. The first association to 127.0.0.1 completed, but the second association to 127.0.0.2 produced `SCTP_CANT_STR_ASSOC` notifications at both endpoints. The packet capture showed the kernel peer was bound to a wildcard address and did not establish the second association using the intended local destination address.
 - Changed the native one-to-many server to bind both 127.0.0.1 and 127.0.0.2 explicitly on the same SCTP port with `sctp_bindx()`. The runner now ensures 127.0.0.2 is configured on the loopback interface on Linux and FreeBSD, and removes only the alias it added during cleanup. Linux links the native SCTP helper library required for `sctp_bindx`; FreeBSD uses its native API.
 - Expanded association-failure diagnostics to include notification state, error and association ID. The two-association scenario remains unverified pending a fresh CI run.
+
+
+### Commit 153 - correct expanded association diagnostic formatting
+
+- Static review of commit 152 caught an editing error in the client-side association failure diagnostic: its argument list had been spliced in the wrong order and contained a duplicate conditional expression. The server diagnostic also contained an escaped literal backslash-n instead of a newline escape.
+- Rebuilt the client diagnostic argument list in the correct order (notification type, state, error, association ID) and corrected the server newline escape. This is a diagnostic-only correction; the bindx/loopback change still needs runtime verification.

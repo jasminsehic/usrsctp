@@ -1524,11 +1524,11 @@ run_one_to_many(uint16_t port, uint16_t local_udp, uint16_t remote_udp)
                 fprintf(stderr, "unexpected one-to-many association notification type=%u state=%u error=%u assoc=%u\n",
                         (unsigned int)notification->sn_header.sn_type,
                         notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
+                        (unsigned int)notification->sn_assoc_change.sac_state : 0U,
                         notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
                         (unsigned int)notification->sn_assoc_change.sac_error : 0U,
                         notification->sn_header.sn_type == SCTP_ASSOC_CHANGE ?
                         (unsigned int)notification->sn_assoc_change.sac_assoc_id : 0U);
-                        (unsigned int)notification->sn_assoc_change.sac_state : 0U);
                 goto out;
             }
             for (i = 0; i < 2; i++) {
