@@ -159,15 +159,20 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT], int require_inter
             progress_seen = 1;
             continue;
         }
-        if (ri->rcv_ppid != htonl(FEATURE_MAGIC) ||
-            ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
-            fprintf(stderr, "I-DATA kernel receive metadata mismatch\n");
-            return (-1);
-        }
         if (ri->rcv_sid == LARGE_STREAM_0) index = 0;
         else if (ri->rcv_sid == LARGE_STREAM_1) index = 1;
         else {
             fprintf(stderr, "unexpected I-DATA stream %u\n", ri->rcv_sid);
+            return (-1);
+        }
+        /*
+         * PPID is carried only by the beginning I-DATA fragment. Subsequent
+         * fragments use the same field for FSN, so only validate PPID before
+         * the first fragment has been received for this stream's message.
+         */
+        if ((fragments[index] == 0 && ri->rcv_ppid != htonl(FEATURE_MAGIC)) ||
+            ri->rcv_context != SERVER_CONTEXT || (ri->rcv_flags & SCTP_UNORDERED)) {
+            fprintf(stderr, "I-DATA kernel receive metadata mismatch\n");
             return (-1);
         }
         if (complete[index] || offsets[index] + (size_t)length > LARGE_SIZE) {

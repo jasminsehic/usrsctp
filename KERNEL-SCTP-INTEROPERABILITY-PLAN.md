@@ -1742,3 +1742,11 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Cross-checked Linux's I-DATA reassembly in `net/sctp/stream_interleave.c`: after the beginning fragment, the receiver initializes the expected FSN to 0 and accepts middle fragments in sequence from FSN 0. The usrsctp sender initializes `sp->fsn` to 0, uses the first fragment for PPID, increments it, then writes the incremented value into the second fragment. This makes the first middle fragment FSN 1, leaving the receiver waiting forever for FSN 0.
 - Corrected the sender to write `sp->fsn - 1` for middle/last fragments. The first fragment continues to carry PPID, and subsequent fragments now start at FSN 0 and increase monotonically. This is the first concrete protocol-level defect identified in the Linux I-DATA path.
 - The next Linux and FreeBSD run must verify reassembly, message completion, and scheduler interleaving. Temporary status and packet diagnostics remain until this is verified.
+
+
+### Commit 211 - validate PPID only on the beginning I-DATA fragment
+
+- Run [52717997317](https://github.com/jasminsehic/usrsctp/actions/runs/52717997317) moved beyond the previous no-delivery failure after the FSN correction. The Linux kernel then reported `I-DATA kernel receive metadata mismatch` on a delivered fragment.
+- Linux's I-DATA receive path populates `rcv_ppid` only when the B (beginning) flag is set. For middle and last fragments, the corresponding I-DATA field carries FSN, not PPID; Linux therefore does not repeat the PPID in each partial-delivery `sctp_rcvinfo`.
+- Updated the kernel test server to validate PPID only on the first received fragment of each large message. It continues to validate receive context and ordered delivery on every fragment, and still checks message length, EOR, payload integrity, and interleaving.
+- This is a correction to the test's metadata assumptions, not a relaxation of protocol validation. The next run must verify complete reassembly on Linux and FreeBSD.
