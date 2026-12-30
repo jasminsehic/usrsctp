@@ -1491,3 +1491,12 @@ The shared pass matrix is limited to behavior implemented by usrsctp and support
 - Run [52683508376](https://github.com/jasminsehic/usrsctp/actions/runs/52683508376) confirmed that `usrsctp_bindx()` returned successfully and the native kernel reported `SCTP_ADDR_ADDED`, but the client did not deliver the subsequent SCTP application message to its receive loop. Both platform runs therefore timed out waiting for an application-level confirmation that was not needed to prove RFC 5061 processing.
 - Replaced that extra SCTP DATA exchange with a small, separate UDP test-control message sent only after the kernel peer reports the new address. The SCTP association remains responsible for the actual authenticated ASCONF/ASCONF-ACK exchange and graceful shutdown; the control datagram only synchronizes the test harness.
 - The client now initiates SCTP shutdown after receiving the control message, and the kernel server waits for that shutdown before closing. This keeps the assertion independent of the userland DATA-delivery path being investigated.
+
+
+
+### Commit 181 - correct the ADD-IP runner's generic client assertion
+
+- Run [52684348056](https://github.com/jasminsehic/usrsctp/actions/runs/52684348056) completed the authenticated ADD-IP exchange and orderly SCTP shutdown successfully on both Ubuntu 24.04 and FreeBSD 15. The kernel peer reported 127.0.0.2 as added; the usrsctp client closed and finalized cleanly on both platforms.
+- Both jobs failed only because the runner's generic feature-client check still required the multistream PASS marker for every feature except one-to-many. Added an explicit ADD-IP branch that checks the RFC 5061 PASS marker instead.
+- Removed temporary client teardown/bindx diagnostic prints. The runner retains failure-log output so future failures show the relevant server/client context.
+- This verifies the first one-direction authenticated ADD-IP operation on both platforms. Reciprocal ADD-IP, path-state/primary-path verification, failover, and broader impairment coverage remain outstanding.

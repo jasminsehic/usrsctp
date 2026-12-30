@@ -1525,11 +1525,9 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     added = local;
     added.sin_addr.s_addr = htonl(0x7f000002U);
-    fprintf(stderr, "ADD-IP checkpoint: calling usrsctp_bindx\\n");
     if (usrsctp_bindx(s, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
         perror("usrsctp_bindx ADD-IP"); goto out;
     }
-    fprintf(stderr, "ADD-IP checkpoint: usrsctp_bindx returned successfully\\n");
     /*
      * The native kernel peer's SCTP_PEER_ADDR_CHANGE notification is the
      * authoritative confirmation that the address was accepted. The
@@ -1544,8 +1542,6 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             goto out;
         }
     }
-    fprintf(stderr, "ADD-IP checkpoint: native kernel confirmed the new address over the control channel\\n");
-    fprintf(stderr, "ADD-IP: native kernel confirmation received; allowing secondary-path probes to settle\\n");
     sleep(2);
     puts("PASS usrsctp RFC 5061 ADD-IP: secondary local address confirmed by native kernel peer");
     fflush(stdout);
@@ -1576,13 +1572,9 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
 out:
     if (control_fd >= 0) close(control_fd);
     if (s != NULL) {
-        fprintf(stderr, "ADD-IP: entering usrsctp_close\\n");
         usrsctp_close(s);
-        fprintf(stderr, "ADD-IP: usrsctp_close returned\\n");
     }
-    fprintf(stderr, "ADD-IP: entering usrsctp_finish\\n");
     while (usrsctp_finish() != 0) sleep(1);
-    fprintf(stderr, "ADD-IP: usrsctp_finish returned\\n");
     return rc;
 }
 

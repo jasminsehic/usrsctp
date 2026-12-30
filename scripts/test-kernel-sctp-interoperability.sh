@@ -461,6 +461,8 @@ run_scenario()
         sctp_interop_client*)
             if [ "$feature_mode" = "one-to-many" ]; then
                 grep -q "PASS one-to-many:" "$client_log" || { echo "$description: feature client did not verify one-to-many association routing." >&2; return 1; }
+            elif [ "$feature_mode" = "addip" ]; then
+                grep -q "PASS usrsctp RFC 5061 ADD-IP:" "$client_log" || { echo "$description: feature client did not verify RFC 5061 ADD-IP." >&2; return 1; }
             else
                 grep -q "PASS multistream:" "$client_log" || { echo "$description: feature client did not verify multistream responses." >&2; return 1; }
             fi
