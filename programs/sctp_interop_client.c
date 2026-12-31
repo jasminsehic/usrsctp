@@ -1562,6 +1562,18 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                            &asconf, sizeof(asconf)) < 0) {
         perror("SCTP_ASCONF_SUPPORTED"); goto out;
     }
+    {
+        socklen_t option_length = sizeof(asconf);
+        asconf.assoc_id = SCTP_FUTURE_ASSOC;
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
+                               &asconf, &option_length) < 0) {
+            perror("read SCTP_ASCONF_SUPPORTED");
+            goto out;
+        }
+        fprintf(stderr, "ADD-IP usrsctp ASCONF future-association option=%u length=%u\\n",
+                asconf.assoc_value, (unsigned int)option_length);
+        fflush(stderr);
+    }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;
@@ -1629,7 +1641,21 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     if (usrsctp_bindx(s, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
         perror("usrsctp_bindx ADD-IP"); goto out;
     }
-    fprintf(stderr, "ADD-IP client: local bindx completed\n");
+    fprintf(stderr, "ADD-IP client: local bindx completed for 127.0.0.2; checking negotiated ASCONF support\\n");
+    fflush(stderr);
+    {
+        struct sctp_status status;
+        socklen_t status_length = sizeof(status);
+        memset(&status, 0, sizeof(status));
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                               &status, &status_length) == 0) {
+            fprintf(stderr, "ADD-IP client association status: state=%u assoc_id=%u\\n",
+                    status.sstat_state, status.sstat_assoc_id);
+            fflush(stderr);
+        } else {
+            perror("ADD-IP client SCTP_STATUS");
+        }
+    }
     fflush(stderr);
     /*
      * The native kernel peer's SCTP_PEER_ADDR_CHANGE notification is the
