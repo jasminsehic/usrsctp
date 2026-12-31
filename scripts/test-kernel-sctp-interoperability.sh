@@ -355,9 +355,12 @@ run_scenario()
     SERVER_PID=$!
     ready=0
     attempt=0
-    while [ "$attempt" -lt 10 ]; do
+    while [ "$attempt" -lt 30 ]; do
         if grep -q '^READY ' "$server_log"; then ready=1; break; fi
         if ! kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
+        if [ $((attempt % 5)) -eq 0 ]; then
+            echo "$description: waiting for kernel SCTP server readiness ($attempt/30 seconds)." >&2
+        fi
         attempt=$((attempt + 1))
         sleep 1
     done
