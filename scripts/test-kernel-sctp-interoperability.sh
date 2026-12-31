@@ -448,6 +448,12 @@ run_scenario()
             kill "$CLIENT_PID" 2>/dev/null || true
             break
         fi
+        if [ "$feature_mode" = "addip" ] && [ $((attempt % 15)) -eq 0 ]; then
+            echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): client log"
+            tail -n 12 "$client_log" 2>/dev/null || true
+            echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): kernel log"
+            tail -n 12 "$server_log" 2>/dev/null || true
+        fi
         attempt=$((attempt + 1))
         sleep 1
     done
