@@ -1696,7 +1696,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
         fflush(stdout);
-        puts("ADD-IP kernel: signalling both paths ready to impairment harness");
+        fprintf(stdout, "ADD-IP kernel: signalling readiness marker path=%s\\n",
+                ready_file != NULL ? ready_file : "(unset)");
         fflush(stdout);
         if (feature_write_marker(ready_file) < 0) {
             perror("ADD-IP writing impairment-ready marker");
