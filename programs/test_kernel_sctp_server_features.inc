@@ -1692,15 +1692,16 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         fflush(stdout);
         /*
          * The impairment is intentionally directional: it suppresses only
-         * usrsctp-to-kernel traffic to the original peer address. Return the
-         * echo over the kernel association's restored original primary path,
-         * which remains available in the reverse direction.
+         * usrsctp-to-kernel traffic to the original peer address. Explicitly
+         * address the response to the original client address so the echo
+         * returns over the unimpaired reverse direction.
          */
-        if (send(conn, received, (size_t)length, 0) != length) {
-            perror("kernel echoing ADD-IP failover payload");
+        if (sendto(conn, received, (size_t)length, 0,
+                   (struct sockaddr *)&original_peer, sizeof(original_peer)) != length) {
+            perror("kernel echoing ADD-IP failover payload to original client address");
             goto out;
         }
-        puts("PASS kernel returned failover echo over the unimpaired reverse direction");
+        puts("PASS kernel returned failover echo to original client address 127.0.0.1");
         fflush(stdout);
         puts("PASS kernel ADD-IP failover: received and echoed tagged SCTP payload while impairment was active");
         fflush(stdout);
