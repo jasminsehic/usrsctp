@@ -2264,3 +2264,11 @@ The investigation is not complete until the reproducer independently demonstrate
 - Restored the shell's failure-path output of the kernel-server log, which was accidentally lost in the previous tree update.
 - Commit 259's first version was not a valid fix and was not tested as a pass. The next CI run must verify the control handshake, filter installation, failover exchange and cleanup on both platforms.
 - Linux I-DATA FSN reproducer/report remains deferred until the primary failover, repeatability, diagnostic cleanup and portability audit are complete.
+
+
+### Commit 261 - load the FreeBSD ipfw kernel module before scoped impairment
+
+- CI for Commit 260, [52899071001](https://github.com/jasminsehic/usrsctp/actions/runs/52899071001), failed on both platforms. Linux installed the isolated iptables chain and counted primary-path drops, but the tagged SCTP request did not reach the kernel server within the test window. This does not demonstrate failover. FreeBSD failed earlier because the ipfw utility existed but the ipfw kernel module was not loaded, so `net.inet.ip.fw.enable` did not exist; the harness never signalled FAILOVER-GO.
+- Updated the FreeBSD helper to detect whether the ipfw module was already loaded, load it when absent, and record that state. Cleanup restores the prior enabled/disabled state and unloads only a module loaded by this test. It continues to reject enabling a disabled firewall when pre-existing custom rules are present, and it does not flush firewall state.
+- This addresses the specific FreeBSD setup failure only. The Linux request/echo timeout remains unresolved; the next investigation must determine why the usrsctp endpoint does not deliver the tagged request over 127.0.0.3 after the primary tuple is dropped. Inspect SCTP peer-address state, retransmission/path-error thresholds, and packet capture evidence before changing timing or assertions.
+- Commit 261 is not a verified failover pass. Re-run both platforms after the module-loading change, then continue the Linux path-failure investigation. Do not start the Linux I-DATA FSN side quest.
