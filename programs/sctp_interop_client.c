@@ -1678,14 +1678,19 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     fprintf(stderr, "ADD-IP client: reciprocal primary selection completed\n");
     fflush(stderr);
-    memset(&status, 0, sizeof(status));
+    {
+        unsigned int attempt;
+        int reciprocal_primary_active = 0;
+
+        for (attempt = 0; attempt < 30; attempt++) {
+            memset(&status, 0, sizeof(status));
             status_length = sizeof(status);
             if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
                                    &status, &status_length) < 0) {
                 perror("usrsctp SCTP_STATUS after reciprocal primary selection");
                 goto out;
             }
-            fprintf(stderr, "ADD-IP client: selected reciprocal primary state=%u attempt=%u\\n",
+            fprintf(stderr, "ADD-IP client: selected reciprocal primary state=%u attempt=%u\n",
                     status.sstat_primary.spinfo_state, attempt + 1);
             fflush(stderr);
             if (status.sstat_primary.spinfo_address.ss_family == AF_INET) {
@@ -1700,7 +1705,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             sleep(1);
         }
         if (!reciprocal_primary_active) {
-            fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not reach active peer 127.0.0.3; state=%u\\n",
+            fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not reach active peer 127.0.0.3; state=%u\n",
                     status.sstat_primary.spinfo_state);
             goto out;
         }
