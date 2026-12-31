@@ -1381,7 +1381,7 @@ feature_wait_peer_address_inactive(int fd, const struct sockaddr_in *address)
                        &info, &length) < 0) {
             return (-1);
         }
-        if (info.spinfo_state != SCTP_ACTIVE) {
+        if (info.spinfo_state == SCTP_INACTIVE) {
             return (0);
         }
         sleep(1);
