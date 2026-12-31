@@ -1451,14 +1451,14 @@ feature_write_marker(const char *path)
 static int
 feature_wait_marker(const char *path, unsigned int timeout_seconds)
 {
-    struct timespec start, now;
+    struct timeval start, now;
     unsigned int last_report = 0;
 
     if (path == NULL || path[0] == '\0') {
         errno = EINVAL;
         return (-1);
     }
-    if (clock_gettime(CLOCK_MONOTONIC, &start) < 0) return (-1);
+    if (gettimeofday(&start, NULL) < 0) return (-1);
     fprintf(stderr, "ADD-IP marker wait: path=%s timeout=%u seconds\\n",
             path, timeout_seconds);
     fflush(stderr);
@@ -1466,14 +1466,14 @@ feature_wait_marker(const char *path, unsigned int timeout_seconds)
         unsigned int elapsed;
 
         if (access(path, F_OK) == 0) {
-            if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) return (-1);
+            if (gettimeofday(&now, NULL) < 0) return (-1);
             elapsed = (unsigned int)(now.tv_sec - start.tv_sec);
             fprintf(stderr, "ADD-IP marker observed: path=%s elapsed=%u seconds\\n",
                     path, elapsed);
             fflush(stderr);
             return (0);
         }
-        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) return (-1);
+        if (gettimeofday(&now, NULL) < 0) return (-1);
         if (now.tv_sec - start.tv_sec >= (time_t)timeout_seconds) {
             errno = ETIMEDOUT;
             return (-1);
