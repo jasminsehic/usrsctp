@@ -1452,7 +1452,7 @@ static int
 feature_wait_marker(const char *path, unsigned int timeout_seconds)
 {
     struct timespec start, now;
-    unsigned int last_report = UINT_MAX;
+    unsigned int last_report = 0;
 
     if (path == NULL || path[0] == '\0') {
         errno = EINVAL;
@@ -1479,7 +1479,7 @@ feature_wait_marker(const char *path, unsigned int timeout_seconds)
             return (-1);
         }
         elapsed = (unsigned int)(now.tv_sec - start.tv_sec);
-        if ((elapsed / 5U) != last_report / 5U) {
+        if (elapsed >= last_report + 5U) {
             last_report = elapsed;
             fprintf(stderr, "ADD-IP marker still absent: path=%s elapsed=%u seconds\\n",
                     path, elapsed);
