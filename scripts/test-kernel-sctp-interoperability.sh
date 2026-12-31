@@ -259,6 +259,8 @@ run_scenario()
                 netstat -rn -f inet
                 echo "ADD-IP FreeBSD route lookup for 127.0.0.3:"
                 route -n get 127.0.0.3 || true
+                echo "ADD-IP FreeBSD SCTP feature sysctls:"
+                sysctl net.inet.sctp.asconf_enable net.inet.sctp.auth_enable || true
                 ;;
         esac
     fi
