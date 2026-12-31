@@ -255,6 +255,12 @@ run_scenario()
                     ifconfig lo0 alias 192.0.2.3 netmask 255.255.255.255
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
                 fi
+                echo "ADD-IP FreeBSD loopback interface configuration:"
+                ifconfig lo0
+                echo "ADD-IP FreeBSD IPv4 routing table:"
+                netstat -rn -f inet
+                echo "ADD-IP FreeBSD route lookup for 192.0.2.3:"
+                route -n get 192.0.2.3 || true
                 ;;
         esac
     fi
@@ -319,6 +325,8 @@ run_scenario()
             "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         elif [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
             "$SERVER" --feature-idata-fcfs "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+        elif [ "$description" = "sctp_interop_client I-DATA scheduler priority IPv4" ]; then
+            "$SERVER" --feature-idata-priority "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         else
             "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         fi
