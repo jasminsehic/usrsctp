@@ -1658,41 +1658,27 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     memset(&primary, 0, sizeof(primary));
     memcpy(&primary.ssp_addr, &peer_secondary, sizeof(peer_secondary));
     primary.ssp_assoc_id = 0;
-    {
-        unsigned int attempt;
-        int primary_selected = 0;
-
-        fprintf(stderr, "ADD-IP client: selecting reciprocal peer 127.0.0.3 as primary\n");
-        fflush(stderr);
-        for (attempt = 0; attempt < 30; attempt++) {
-            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
-                                   &primary, sizeof(primary)) == 0) {
-                primary_selected = 1;
-                break;
-            }
-            if (errno != EINVAL && errno != EADDRNOTAVAIL) {
-                perror("usrsctp SCTP_PRIMARY_ADDR for reciprocal peer 127.0.0.3");
-                goto out;
-            }
-            fprintf(stderr, "ADD-IP client: reciprocal peer not selectable yet (errno=%d), retry=%u\n",
-                    errno, attempt + 1);
-            fflush(stderr);
-            sleep(1);
-        }
-        if (!primary_selected) {
-            fprintf(stderr, "usrsctp reciprocal peer 127.0.0.3 did not become selectable within 30 seconds\n");
-            errno = ETIMEDOUT;
-            goto out;
-        }
-        fprintf(stderr, "ADD-IP client: reciprocal primary selection completed\n");
-        fflush(stderr);
+    /*
+     * SPP_HB_DEMAND schedules an immediate heartbeat, but the peer path
+     * cannot be selected until the HEARTBEAT_ACK has been processed. Give
+     * the encapsulation path a short interval to complete that exchange
+     * before issuing the primary-address operation. Repeated
+     * SCTP_PRIMARY_ADDR attempts while the path is unconfirmed can block
+     * inside some stack/platform combinations.
+     */
+    fprintf(stderr, "ADD-IP client: waiting for reciprocal heartbeat validation before primary selection\n");
+    fflush(stderr);
+    sleep(3);
+    fprintf(stderr, "ADD-IP client: selecting reciprocal peer 127.0.0.3 as primary\n");
+    fflush(stderr);
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
+                           &primary, sizeof(primary)) < 0) {
+        perror("usrsctp SCTP_PRIMARY_ADDR for reciprocal peer 127.0.0.3");
+        goto out;
     }
-    {
-        unsigned int attempt;
-        int reciprocal_primary_active = 0;
-
-        for (attempt = 0; attempt < 30; attempt++) {
-            memset(&status, 0, sizeof(status));
+    fprintf(stderr, "ADD-IP client: reciprocal primary selection completed\n");
+    fflush(stderr);
+    memset(&status, 0, sizeof(status));
             status_length = sizeof(status);
             if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
                                    &status, &status_length) < 0) {
