@@ -337,8 +337,9 @@ run_scenario()
     elif [ "$feature_mode" = "one-to-many" ]; then
         "$SERVER" --feature-one-to-many --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "addip" ]; then
+        mkfifo "$TMP_DIR/addip-failover.go"
         SCTP_ADDIP_FAILOVER_READY_FILE="$TMP_DIR/addip-failover.ready" \
-        SCTP_ADDIP_FAILOVER_GO_FILE="$TMP_DIR/addip-failover.go" \
+        SCTP_ADDIP_FAILOVER_GO_FIFO="$TMP_DIR/addip-failover.go" \
         SCTP_ADDIP_FAILOVER_DONE_FILE="$TMP_DIR/addip-failover.done" \
         SCTP_ADDIP_FAILOVER_RELEASE_FILE="$TMP_DIR/addip-failover.release" \
             "$SERVER" --feature-addip --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
@@ -403,11 +404,9 @@ run_scenario()
             echo "Harness: impairment installation completed; releasing client." >>"$failover_log"
             cat "$failover_log"
             echo "Harness: releasing client after firewall installation."
-            : >"$failover_go"
-            echo "Harness: created GO marker $failover_go."
+            printf 'GO' >"$failover_go"
+            echo "Harness: delivered GO token through FIFO $failover_go."
             ls -l "$failover_go"
-            echo "Harness: signalling kernel server pid $SERVER_PID with SIGUSR1."
-            kill -USR1 "$SERVER_PID"
             attempt=0
             while [ ! -f "$failover_done" ]; do
                 if [ "$attempt" -ge 60 ]; then
