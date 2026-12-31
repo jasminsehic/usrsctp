@@ -1413,8 +1413,17 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
     params.spp_hbinterval = 1000;
     params.spp_pathmaxrxt = 2;
     params.spp_flags = SPP_HB_ENABLE | SPP_HB_DEMAND;
-    return usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS,
-                              &params, sizeof(params));
+    fprintf(stderr, "ADD-IP client: enabling heartbeat for peer %s:%u\n",
+            inet_ntoa(address->sin_addr), (unsigned int)ntohs(address->sin_port));
+    fflush(stderr);
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS,
+                           &params, sizeof(params)) < 0) {
+        perror("ADD-IP client SCTP_PEER_ADDR_PARAMS");
+        return (-1);
+    }
+    fprintf(stderr, "ADD-IP client: peer heartbeat configuration completed\n");
+    fflush(stderr);
+    return (0);
 }
 
 
@@ -1429,10 +1438,16 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 
         memset(&info, 0, sizeof(info));
         memcpy(&info.spinfo_address, address, sizeof(*address));
+        fprintf(stderr, "ADD-IP client: querying peer path state attempt=%d\n", attempt + 1);
+        fflush(stderr);
         if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
                                &info, &length) < 0) {
+            perror("ADD-IP client SCTP_GET_PEER_ADDR_INFO");
             return (-1);
         }
+        fprintf(stderr, "ADD-IP client: peer path state=%u attempt=%d\n",
+                info.spinfo_state, attempt + 1);
+        fflush(stderr);
         if (info.spinfo_state == SCTP_ACTIVE) {
             return (0);
         }
@@ -1627,6 +1642,8 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     fprintf(stderr, "ADD-IP client: reciprocal address 127.0.0.3 notification received\n");
     fflush(stderr);
+    fprintf(stderr, "ADD-IP client: configuring heartbeat for reciprocal peer path\n");
+    fflush(stderr);
     memset(&peer_secondary, 0, sizeof(peer_secondary));
     peer_secondary.sin_family = AF_INET;
     peer_secondary.sin_port = htons(port);
@@ -1638,6 +1655,18 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         perror("usrsctp enable heartbeat for peer address 127.0.0.3");
         goto out;
     }
+    fprintf(stderr, "ADD-IP client: waiting for reciprocal peer path ACTIVE\n");
+    fflush(stderr);
+    if (wait_peer_address_active(s, &peer_secondary) < 0) {
+        if (errno != ETIMEDOUT) {
+            perror("usrsctp peer address 127.0.0.3 path-state query");
+            goto out;
+        }
+        puts("PARTIAL: usrsctp peer address 127.0.0.3 was added but did not become active in the loopback UDP-encapsulation topology");
+    } else {
+        fprintf(stderr, "ADD-IP client: reciprocal peer path 127.0.0.3 is ACTIVE\n");
+    }
+    fflush(stderr);
     puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
     if (wait_peer_address_active(s, &peer_secondary) < 0) {
         if (errno != ETIMEDOUT) {
@@ -1655,11 +1684,15 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     memset(&primary, 0, sizeof(primary));
     memcpy(&primary.ssp_addr, &peer_secondary, sizeof(peer_secondary));
     primary.ssp_assoc_id = 0;
+    fprintf(stderr, "ADD-IP client: selecting reciprocal peer 127.0.0.3 as primary\n");
+    fflush(stderr);
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
                            &primary, sizeof(primary)) < 0) {
         perror("usrsctp SCTP_PRIMARY_ADDR for reciprocal peer 127.0.0.3");
         goto out;
     }
+    fprintf(stderr, "ADD-IP client: reciprocal primary selection completed\n");
+    fflush(stderr);
     memset(&status, 0, sizeof(status));
     status_length = sizeof(status);
     if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
@@ -1709,6 +1742,8 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     puts("PASS usrsctp SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
     fflush(stdout);
+    fprintf(stderr, "ADD-IP client: sending FAILOVER-READY control message\n");
+    fflush(stderr);
     if (sendto(control_fd, "FAILOVER-READY", sizeof("FAILOVER-READY") - 1, 0,
                (struct sockaddr *)&control_server, control_server_length) !=
         (ssize_t)(sizeof("FAILOVER-READY") - 1)) {
