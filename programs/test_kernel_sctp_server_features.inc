@@ -1696,11 +1696,20 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
         fflush(stdout);
-        if (feature_write_marker(ready_file) < 0 ||
-            feature_wait_marker(go_file, 60) < 0) {
+        puts("ADD-IP kernel: signalling both paths ready to impairment harness");
+        fflush(stdout);
+        if (feature_write_marker(ready_file) < 0) {
+            perror("ADD-IP writing impairment-ready marker");
+            goto out;
+        }
+        puts("ADD-IP kernel: waiting for harness to install primary-path impairment");
+        fflush(stdout);
+        if (feature_wait_marker(go_file, 60) < 0) {
             perror("ADD-IP waiting for impairment installation");
             goto out;
         }
+        puts("ADD-IP kernel: impairment installed; notifying client");
+        fflush(stdout);
         if (sendto(control_fd, "FAILOVER-GO", sizeof("FAILOVER-GO") - 1, 0,
                    (struct sockaddr *)&control_client, control_client_length) !=
             (ssize_t)(sizeof("FAILOVER-GO") - 1)) {
