@@ -1352,10 +1352,16 @@ feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
 
         memset(&info, 0, sizeof(info));
         memcpy(&info.spinfo_address, address, sizeof(*address));
+        fprintf(stdout, "ADD-IP kernel: querying peer path state attempt=%d\\n", attempt + 1);
+        fflush(stdout);
         if (getsockopt(fd, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
                        &info, &length) < 0) {
+            perror("ADD-IP kernel SCTP_GET_PEER_ADDR_INFO");
             return (-1);
         }
+        fprintf(stdout, "ADD-IP kernel: peer path state=%u attempt=%d\\n",
+                info.spinfo_state, attempt + 1);
+        fflush(stdout);
         if (info.spinfo_state == SCTP_ACTIVE) {
             return (0);
         }
