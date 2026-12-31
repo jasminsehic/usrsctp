@@ -2309,3 +2309,12 @@ The investigation is not complete until the reproducer independently demonstrate
 - The client likewise verifies its original peer path is `SCTP_INACTIVE` and 127.0.0.3 is `SCTP_ACTIVE` after receiving the echo, while confirming the association remains established. The existing packet capture still has to prove alternate-path traffic in both directions and the firewall helper must prove primary-path drops.
 - This retains automatic failover assertions without relying on a possibly stale/semantically different `SCTP_STATUS.sstat_primary` field. The next full run must compile and exercise this logic on Linux and FreeBSD. FreeBSD ipfw module loading also remains unverified because its earlier run was cancelled before completion.
 - No failover pass is claimed yet; Linux I-DATA FSN remains deferred.
+
+
+### Commit 269 - correct the reverse-direction primary UDP filter tuple
+
+- The Linux rerun for Commit 268 (job in [52902506288](https://github.com/jasminsehic/usrsctp/actions/runs/52902506288), attempt 2) confirmed that the kernel-side original peer path became inactive, but the reciprocal peer path 127.0.0.2 also failed to remain active. The packet trace showed kernel-to-usrsctp packets arriving on outer UDP destination 127.0.0.2:9902, while the firewall's reverse-direction rule incorrectly matched destination 127.0.0.1:9902.
+- The actual primary outer tuples are asymmetric because the kernel's original peer address is the usrsctp client's secondary local address: client-to-kernel is 127.0.0.1:9902 -> 127.0.0.1:9899; kernel-to-client is 127.0.0.1:9899 -> 127.0.0.2:9902. The previous rule blocked only the first direction.
+- Corrected both Linux iptables and FreeBSD ipfw reverse-direction rules to match destination 127.0.0.2:9902. The alternate reciprocal path from kernel 127.0.0.3:9899 to client 127.0.0.2:9902 remains outside the filter. The forward-direction rule remains scoped to the original primary tuple.
+- This is a test topology correction, not an SCTP stack defect. Re-run both platforms and verify both path-state transitions, tagged echo delivery, packet capture in both directions over 127.0.0.3, nonzero drop counters, and cleanup. FreeBSD ipfw module loading is still unverified because previous FreeBSD jobs were cancelled before execution.
+- Linux I-DATA FSN remains deferred until primary failover and the remaining stability/cleanup/portability tasks are complete.
