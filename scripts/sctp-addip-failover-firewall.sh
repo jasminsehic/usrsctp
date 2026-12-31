@@ -44,13 +44,17 @@ install)
             while printf '%s\n' "$rules" | grep -qx "$rule1" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 1))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 2))" ||
-                  [ "$((rule1 + 2))" = "$allow_rule" ]; do
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 3))" ||
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 4))" ||
+                  [ "$((rule1 + 4))" = "$allow_rule" ]; do
                 rule1=$((rule1 + 1))
             done
             rule2=$((rule1 + 1))
             rule3=$((rule1 + 2))
-            [ "$rule3" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
-            printf 'freebsd %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
+            rule4=$((rule1 + 3))
+            rule5=$((rule1 + 4))
+            [ "$rule5" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
+            printf 'freebsd %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then
                 echo "FreeBSD firewall: adding temporary allow-all rule $allow_rule."
                 ipfw -q add "$allow_rule" allow ip from any to any
@@ -59,15 +63,19 @@ install)
             ipfw -q add "$rule1" allow tcp from any to any 22
             echo "FreeBSD firewall: explicitly allowing outbound SSH with rule $rule2."
             ipfw -q add "$rule2" allow tcp from any 22 to any
-            echo "FreeBSD firewall: adding primary-path drop rule $rule3."
-            ipfw -q add "$rule3" deny udp from any to 127.0.0.1 9899
+            echo "FreeBSD firewall: allowing kernel-to-client control UDP port 10902 with rule $rule3."
+            ipfw -q add "$rule3" allow udp from 127.0.0.1 to 127.0.0.1 10902
+            echo "FreeBSD firewall: allowing client-to-kernel control UDP port 10902 with rule $rule4."
+            ipfw -q add "$rule4" allow udp from 127.0.0.1 10902 to 127.0.0.1
+            echo "FreeBSD firewall: adding primary-path drop rule $rule5."
+            ipfw -q add "$rule5" deny udp from any to 127.0.0.1 9899
             if [ "$old_enable" = "0" ]; then
                 echo "FreeBSD firewall: enabling ipfw."
                 sysctl net.inet.ip.fw.enable=1
             fi
             echo "FreeBSD firewall: active rules:"
             ipfw list
-            echo "Installed isolated ipfw rule $rule3 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH explicitly allowed by $rule1/$rule2."
+            echo "Installed isolated ipfw rule $rule5 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH and control UDP explicitly allowed by $rule1-$rule4."
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
     esac
@@ -88,14 +96,18 @@ remove)
             rule1=$value1
             rule2=$value2
             rule3=$value3
-            allow_rule=$value4
-            old_enable=$value5
-            module_loaded=$value6
-            packets=$(ipfw show "$rule3" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            rule4=$value4
+            rule5=$value5
+            allow_rule=$value6
+            old_enable=$value7
+            module_loaded=$value8
+            packets=$(ipfw show "$rule5" 2>/dev/null | awk 'NR == 1 { print $2 }')
             [ -n "$packets" ] || packets=0
             ipfw -q delete "$rule1" 2>/dev/null || true
             ipfw -q delete "$rule2" 2>/dev/null || true
             ipfw -q delete "$rule3" 2>/dev/null || true
+            ipfw -q delete "$rule4" 2>/dev/null || true
+            ipfw -q delete "$rule5" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
             if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
