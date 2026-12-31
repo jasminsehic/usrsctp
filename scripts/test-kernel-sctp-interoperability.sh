@@ -401,6 +401,8 @@ run_scenario()
                 exit 1
             }
             echo "Harness: impairment installation completed; releasing client." >>"$failover_log"
+            cat "$failover_log"
+            echo "Harness: releasing client after firewall installation."
             : >"$failover_go"
             attempt=0
             while [ ! -f "$failover_done" ]; do
