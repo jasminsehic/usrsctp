@@ -1439,6 +1439,12 @@ feature_write_marker(const char *path)
     file = fopen(path, "w");
     if (file == NULL) return (-1);
     if (fclose(file) != 0) return (-1);
+    if (access(path, F_OK) != 0) {
+        perror("ADD-IP readiness marker not visible after creation");
+        return (-1);
+    }
+    fprintf(stderr, "ADD-IP readiness marker created and visible: %s\\n", path);
+    fflush(stderr);
     return (0);
 }
 
