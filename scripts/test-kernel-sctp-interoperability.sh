@@ -339,11 +339,8 @@ run_scenario()
     elif [ "$feature_mode" = "one-to-many" ]; then
         "$SERVER" --feature-one-to-many --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "addip" ]; then
-        mkfifo "$TMP_DIR/addip-failover.go" "$TMP_DIR/addip-failover.release"
         SCTP_ADDIP_FAILOVER_READY_FILE="$TMP_DIR/addip-failover.ready" \
-        SCTP_ADDIP_FAILOVER_GO_FIFO="$TMP_DIR/addip-failover.go" \
         SCTP_ADDIP_FAILOVER_DONE_FILE="$TMP_DIR/addip-failover.done" \
-        SCTP_ADDIP_FAILOVER_RELEASE_FIFO="$TMP_DIR/addip-failover.release" \
             "$SERVER" --feature-addip --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$SERVER" --feature-auth "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
@@ -373,9 +370,7 @@ run_scenario()
 
     if [ "$feature_mode" = "addip" ]; then
         failover_ready="$TMP_DIR/addip-failover.ready"
-        failover_go="$TMP_DIR/addip-failover.go"
         failover_done="$TMP_DIR/addip-failover.done"
-        failover_release="$TMP_DIR/addip-failover.release"
         failover_log="$TMP_DIR/addip-failover.log"
         FAILOVER_STATE_FILE="$TMP_DIR/addip-failover.firewall"
         (
@@ -409,9 +404,8 @@ run_scenario()
             echo "Harness: impairment installation completed; releasing client." >>"$failover_log"
             cat "$failover_log"
             echo "Harness: releasing client after firewall installation."
-            printf 'GO' >"$failover_go"
-            echo "Harness: delivered GO token through FIFO $failover_go."
-            ls -l "$failover_go"
+            kill -USR1 "$SERVER_PID"
+            echo "Harness: sent SIGUSR1 to kernel server PID $SERVER_PID after firewall installation."
             attempt=0
             while [ ! -f "$failover_done" ]; do
                 if [ "$attempt" -ge 60 ]; then
@@ -423,8 +417,8 @@ run_scenario()
                 attempt=$((attempt + 1))
             done
             sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
-            printf 'GO' >"$failover_release"
-            echo "Harness: delivered cleanup-release token through FIFO $failover_release."
+            kill -USR2 "$SERVER_PID"
+            echo "Harness: sent SIGUSR2 to kernel server PID $SERVER_PID after firewall cleanup."
         ) &
         FAILOVER_PID=$!
         tcpdump -l -nn -tt -i "$CAPTURE_INTERFACE" \
