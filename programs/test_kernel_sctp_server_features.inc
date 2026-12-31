@@ -1679,7 +1679,12 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: allowing reciprocal heartbeat validation to complete");
         fflush(stdout);
-        sleep(5);
+        if (poll(NULL, 0, 5000) < 0) {
+            perror("ADD-IP waiting for reciprocal heartbeat validation");
+            goto out;
+        }
+        puts("ADD-IP kernel: reciprocal heartbeat settling interval completed");
+        fflush(stdout);
         if (sendto(control_fd, "RECIPROCAL-HEARTBEAT-SETTLED",
                    sizeof("RECIPROCAL-HEARTBEAT-SETTLED") - 1, 0,
                    (struct sockaddr *)&control_client, control_client_length) !=
