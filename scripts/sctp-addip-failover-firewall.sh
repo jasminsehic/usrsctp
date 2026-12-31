@@ -48,7 +48,8 @@ install)
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 4))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 5))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 6))" ||
-                  [ "$((rule1 + 6))" = "$allow_rule" ]; do
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 7))" ||
+                  [ "$((rule1 + 7))" = "$allow_rule" ]; do
                 rule1=$((rule1 + 1))
             done
             rule2=$((rule1 + 1))
@@ -57,8 +58,9 @@ install)
             rule5=$((rule1 + 4))
             rule6=$((rule1 + 5))
             rule7=$((rule1 + 6))
-            [ "$rule7" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
-            printf 'freebsd %s %s %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$rule6" "$rule7" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
+            rule8=$((rule1 + 7))
+            [ "$rule8" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
+            printf 'freebsd %s %s %s %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$rule6" "$rule7" "$rule8" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then
                 echo "FreeBSD firewall: adding temporary allow-all rule $allow_rule."
                 ipfw -q add "$allow_rule" allow ip from any to any
@@ -77,6 +79,8 @@ install)
             ipfw -q add "$rule6" allow udp from 127.0.0.3 9899 to any
             echo "FreeBSD firewall: adding primary-path drop rule $rule7."
             ipfw -q add "$rule7" deny udp from any to 127.0.0.1 9899
+            echo "FreeBSD firewall: allowing all traffic not matched by the scoped drop rule with rule $rule8."
+            ipfw -q add "$rule8" allow ip from any to any
             if [ "$old_enable" = "0" ]; then
                 echo "FreeBSD firewall: enabling ipfw."
                 sysctl net.inet.ip.fw.enable=1
@@ -90,7 +94,7 @@ install)
     ;;
 remove)
     [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
-    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 <"$state_file"
+    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 value11 <"$state_file"
     case "$platform" in
         linux)
             chain=$value1
@@ -108,9 +112,10 @@ remove)
             rule5=$value5
             rule6=$value6
             rule7=$value7
-            allow_rule=$value8
-            old_enable=$value9
-            module_loaded=$value10
+            rule8=$value8
+            allow_rule=$value9
+            old_enable=$value10
+            module_loaded=$value11
             packets=$(ipfw show "$rule7" 2>/dev/null | awk 'NR == 1 { print $2 }')
             [ -n "$packets" ] || packets=0
             ipfw -q delete "$rule1" 2>/dev/null || true
@@ -120,6 +125,7 @@ remove)
             ipfw -q delete "$rule5" 2>/dev/null || true
             ipfw -q delete "$rule6" 2>/dev/null || true
             ipfw -q delete "$rule7" 2>/dev/null || true
+            ipfw -q delete "$rule8" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
             if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
