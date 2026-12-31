@@ -81,7 +81,7 @@ remove)
             ipfw -q delete "$rule2" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
-            if [ "$module_loaded" = "0" ]; then kldunload ipfw; fi
+            if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
             ;;
         *) echo "Invalid failover firewall state: $platform" >&2; exit 1 ;;
     esac

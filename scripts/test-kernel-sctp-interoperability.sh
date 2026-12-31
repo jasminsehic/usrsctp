@@ -461,6 +461,13 @@ run_scenario()
         [ -f "$failover_log" ] && cat "$failover_log"
         [ "$failover_status" -eq 0 ] || {
             echo "$description: primary-path impairment/failover verification failed." >&2
+            if [ -n "$CAPTURE_PID" ]; then
+                kill -INT "$CAPTURE_PID" 2>/dev/null || true
+                wait "$CAPTURE_PID" 2>/dev/null || true
+                CAPTURE_PID=
+            fi
+            tcpdump -nn -tt -vv -X -s 128 -r "$pcap" \
+                'udp and (port 9899 or port 9902) and (host 127.0.0.1 or host 127.0.0.2 or host 127.0.0.3)' >&2 2>/dev/null || true
             cat "$server_log" >&2
             return 1
         }
