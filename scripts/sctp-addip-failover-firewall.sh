@@ -20,6 +20,12 @@ install)
             ;;
         FreeBSD)
             command -v ipfw >/dev/null 2>&1 || { echo "ipfw is required." >&2; exit 1; }
+            command -v kldstat >/dev/null 2>&1 || { echo "kldstat is required." >&2; exit 1; }
+            module_loaded=1
+            if ! kldstat -q -m ipfw; then
+                kldload ipfw
+                module_loaded=0
+            fi
             old_enable=$(sysctl -n net.inet.ip.fw.enable)
             allow_rule=none
             if [ "$old_enable" = "0" ]; then
@@ -38,7 +44,7 @@ install)
             done
             rule2=$((rule1 + 1))
             [ "$rule2" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
-            printf 'freebsd %s %s %s %s\n' "$rule1" "$rule2" "$allow_rule" "$old_enable" >"$state_file"
+            printf 'freebsd %s %s %s %s %s\n' "$rule1" "$rule2" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then ipfw -q add "$allow_rule" allow ip from any to any; fi
             ipfw -q add "$rule1" deny udp from 127.0.0.1 9902 to 127.0.0.1 9899
             ipfw -q add "$rule2" deny udp from 127.0.0.1 9899 to 127.0.0.1 9902
@@ -50,7 +56,7 @@ install)
     ;;
 remove)
     [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
-    IFS=' ' read -r platform value1 value2 value3 value4 <"$state_file"
+    IFS=' ' read -r platform value1 value2 value3 value4 value5 <"$state_file"
     case "$platform" in
         linux)
             chain=$value1
@@ -65,6 +71,7 @@ remove)
             rule2=$value2
             allow_rule=$value3
             old_enable=$value4
+            module_loaded=$value5
             packets1=$(ipfw show "$rule1" 2>/dev/null | awk 'NR == 1 { print $2 }')
             packets2=$(ipfw show "$rule2" 2>/dev/null | awk 'NR == 1 { print $2 }')
             [ -n "$packets1" ] || packets1=0
@@ -74,6 +81,7 @@ remove)
             ipfw -q delete "$rule2" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
+            if [ "$module_loaded" = "0" ]; then kldunload ipfw; fi
             ;;
         *) echo "Invalid failover firewall state: $platform" >&2; exit 1 ;;
     esac
