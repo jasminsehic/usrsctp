@@ -16,6 +16,12 @@ freebsd_control_plane_snapshot()
     ipfw -a list 2>&1 || true
     echo "FreeBSD firewall: dynamic states:"
     ipfw -d show 2>&1 || true
+    echo "FreeBSD firewall: loopback interface:"
+    ifconfig lo0 2>&1 || true
+    echo "FreeBSD firewall: kernel messages (last 25):"
+    dmesg -a 2>&1 | tail -n 25 || true
+    echo "FreeBSD firewall: relevant process states:"
+    ps -axww -o pid,state,wchan,command 2>&1 | grep -E 'test_kernel_sctp_server|sctp_interop_client|tcpdump|COMMAND' | grep -v grep || true
 }
 case "$mode" in
 install)
@@ -107,6 +113,12 @@ install)
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
     esac
+    ;;
+snapshot)
+    [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
+    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 value11 <"$state_file"
+    [ "$platform" = "freebsd" ] || { echo "Snapshots are supported only for FreeBSD." >&2; exit 1; }
+    freebsd_control_plane_snapshot "${3:-delayed}"
     ;;
 remove)
     [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
