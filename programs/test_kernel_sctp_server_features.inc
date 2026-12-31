@@ -1523,7 +1523,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     struct timeval control_timeout = {60, 0};
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
-    int association_up = 0, address_added = 0, signal_handoff_prepared = 0;
+    int association_up = 0, address_added = 0;
     sigset_t old_signal_mask;
 
     puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
@@ -1772,7 +1772,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             perror("ADD-IP preparing signal handoff");
             goto out;
         }
-        signal_handoff_prepared = 1;
         fprintf(stdout, "ADD-IP kernel: signalling readiness marker path=%s\\n",
                 ready_file != NULL ? ready_file : "(unset)");
         fflush(stdout);
@@ -1877,7 +1876,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             perror("ADD-IP restoring signal mask");
             goto out;
         }
-        signal_handoff_prepared = 0;
         puts("ADD-IP kernel: cleanup-release signal received");
         fflush(stdout);
         if (sendto(control_fd, "FAILOVER-RELEASE", sizeof("FAILOVER-RELEASE") - 1,
