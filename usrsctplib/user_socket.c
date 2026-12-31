@@ -3270,12 +3270,39 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	}
 	if ((use_udp_tunneling) && (SCTP_BASE_VAR(userspace_udpsctp) != -1)) {
 		{
-			ssize_t sent = sendmsg(SCTP_BASE_VAR(userspace_udpsctp), &msg_hdr, MSG_DONTWAIT);
+			struct sockaddr_in local;
+			socklen_t local_length = sizeof(local);
+			int local_error = 0;
+			ssize_t sent;
+			if (((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
+			     (dst.sin_addr.s_addr == htonl(0x7f000002U))) &&
+			    (getsockname(SCTP_BASE_VAR(userspace_udpsctp),
+			                 (struct sockaddr *)&local, &local_length) < 0)) {
+				local_error = errno;
+			}
+			if ((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
+			    (dst.sin_addr.s_addr == htonl(0x7f000002U))) {
+				SCTP_ADDIP_LOG("IPv4 UDP output socket=%d bound=%u.%u.%u.%u:%u local_error=%d inner_source=%u.%u.%u.%u destination=%s:%u",
+				               SCTP_BASE_VAR(userspace_udpsctp),
+				               local_error == 0 ? ((const uint8_t *)&local.sin_addr)[0] : 0,
+				               local_error == 0 ? ((const uint8_t *)&local.sin_addr)[1] : 0,
+				               local_error == 0 ? ((const uint8_t *)&local.sin_addr)[2] : 0,
+				               local_error == 0 ? ((const uint8_t *)&local.sin_addr)[3] : 0,
+				               local_error == 0 ? (unsigned int)ntohs(local.sin_port) : 0,
+				               local_error,
+				               ((const uint8_t *)&ip->ip_src)[0],
+				               ((const uint8_t *)&ip->ip_src)[1],
+				               ((const uint8_t *)&ip->ip_src)[2],
+				               ((const uint8_t *)&ip->ip_src)[3],
+				               inet_ntoa(dst.sin_addr),
+				               (unsigned int)ntohs(dst.sin_port));
+			}
+			sent = sendmsg(SCTP_BASE_VAR(userspace_udpsctp), &msg_hdr, MSG_DONTWAIT);
 			if (sent < 0)
 				*result = errno;
 			if ((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
 			    (dst.sin_addr.s_addr == htonl(0x7f000002U))) {
-				SCTP_ADDIP_LOG("IPv4 UDP output destination=%s:%u bytes=%ld result=%d errno=%d",
+				SCTP_ADDIP_LOG("IPv4 UDP output result destination=%s:%u bytes=%ld result=%d errno=%d",
 				               inet_ntoa(dst.sin_addr),
 				               (unsigned int)ntohs(dst.sin_port),
 				               (long)sent, *result, sent < 0 ? errno : 0);
