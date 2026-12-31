@@ -1448,55 +1448,28 @@ feature_write_marker(const char *path)
     return (0);
 }
 
-static volatile sig_atomic_t feature_go_signal_received;
-static volatile sig_atomic_t feature_release_signal_received;
-
-static void
-feature_signal_handler(int signal_number)
-{
-    if (signal_number == SIGUSR1) {
-        feature_go_signal_received = 1;
-    } else if (signal_number == SIGUSR2) {
-        feature_release_signal_received = 1;
-    }
-}
-
-
 static int
-feature_prepare_signal_handoff(void)
+feature_wait_for_marker(const char *path)
 {
-    if (signal(SIGUSR1, feature_signal_handler) == SIG_ERR ||
-        signal(SIGUSR2, feature_signal_handler) == SIG_ERR) {
-        return (-1);
-    }
-    feature_go_signal_received = 0;
-    feature_release_signal_received = 0;
-    return (0);
-}
+    unsigned int attempt;
 
-
-static int
-feature_wait_for_signal(int signal_number)
-{
-    volatile sig_atomic_t *received;
-
-    if (signal_number == SIGUSR1) {
-        received = &feature_go_signal_received;
-    } else if (signal_number == SIGUSR2) {
-        received = &feature_release_signal_received;
-    } else {
+    if (path == NULL || path[0] == '\0') {
         errno = EINVAL;
         return (-1);
     }
-    /*
-     * The signal handler records the handoff event. A short poll timeout
-     * avoids a lost wakeup if the signal arrives between the flag check and
-     * entering poll(), without requiring non-portable signal-mask APIs.
-     */
-    while (!*received) {
-        if (poll(NULL, 0, 100) < 0 && errno != EINTR) return (-1);
+    for (attempt = 0; attempt < 600; attempt++) {
+        if (access(path, F_OK) == 0) {
+            return (0);
+        }
+        if (errno != ENOENT) {
+            return (-1);
+        }
+        if (poll(NULL, 0, 100) < 0 && errno != EINTR) {
+            return (-1);
+        }
     }
-    return (0);
+    errno = ETIMEDOUT;
+    return (-1);
 }
 
 static int
@@ -1511,6 +1484,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     struct timeval control_timeout = {60, 0};
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
+    const char *go_file = getenv("SCTP_ADDIP_FAILOVER_GO_FILE");
+    const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
     int association_up = 0, address_added = 0;
 
     puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
@@ -1755,10 +1730,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
         fflush(stdout);
-        if (feature_prepare_signal_handoff() < 0) {
-            perror("ADD-IP preparing signal handoff");
-            goto out;
-        }
         fprintf(stdout, "ADD-IP kernel: signalling readiness marker path=%s\\n",
                 ready_file != NULL ? ready_file : "(unset)");
         fflush(stdout);
@@ -1768,11 +1739,11 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: waiting for harness to install primary-path impairment");
         fflush(stdout);
-        if (feature_wait_for_signal(SIGUSR1) < 0) {
+        if (feature_wait_for_marker(go_file) < 0) {
             perror("ADD-IP waiting for impairment GO signal");
             goto out;
         }
-        puts("ADD-IP kernel: impairment GO signal received");
+        puts("ADD-IP kernel: impairment GO marker received");
         fflush(stdout);
         puts("ADD-IP kernel: impairment installed; notifying client");
         fflush(stdout);
@@ -1855,11 +1826,11 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             goto out;
         }
         if (feature_write_marker(done_file) < 0 ||
-            feature_wait_for_signal(SIGUSR2) < 0) {
+            feature_wait_for_marker(release_file) < 0) {
             perror("ADD-IP waiting for impairment cleanup release signal");
             goto out;
         }
-        puts("ADD-IP kernel: cleanup-release signal received");
+        puts("ADD-IP kernel: cleanup-release marker received");
         fflush(stdout);
         if (sendto(control_fd, "FAILOVER-RELEASE", sizeof("FAILOVER-RELEASE") - 1,
                    0, (struct sockaddr *)&control_client, control_client_length) !=
