@@ -3169,6 +3169,11 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 #else
 	struct iovec send_iovec[MAXLEN_MBUF_CHAIN];
 	struct msghdr msg_hdr;
+#if defined(__linux__) && defined(IP_PKTINFO)
+	char control[CMSG_SPACE(sizeof(struct in_pktinfo))];
+#elif defined(__FreeBSD__) && defined(IP_SENDSRCADDR)
+	char control[CMSG_SPACE(sizeof(struct in_addr))];
+#endif
 #endif
 	int use_udp_tunneling;
 
@@ -3270,7 +3275,6 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	 */
 	if (((ntohl(ip->ip_src.s_addr) & 0xff000000U) == 0x7f000000U) &&
 	    ((ntohl(dst.sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)) {
-		char control[CMSG_SPACE(sizeof(struct in_addr))];
 		struct cmsghdr *cmsg;
 		memset(control, 0, sizeof(control));
 		msg_hdr.msg_control = control;
@@ -3289,7 +3293,6 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	 */
 	if (((ntohl(ip->ip_src.s_addr) & 0xff000000U) == 0x7f000000U) &&
 	    ((ntohl(dst.sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)) {
-		char control[CMSG_SPACE(sizeof(struct in_pktinfo))];
 		struct cmsghdr *cmsg;
 		struct in_pktinfo pktinfo;
 		memset(control, 0, sizeof(control));
