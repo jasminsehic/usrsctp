@@ -16,7 +16,6 @@ CAPTURE_PID=
 CLIENT_PID=
 PROXY_PID=
 FAILOVER_PID=
-FAILOVER_MONITOR_PID=
 LIVE_CAPTURE_PID=
 FAILOVER_STATE_FILE=
 ADDIP_ADDRESS_CONFIGURED=0
@@ -34,7 +33,6 @@ cleanup()
     if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
     if [ -n "$LIVE_CAPTURE_PID" ]; then kill -INT "$LIVE_CAPTURE_PID" 2>/dev/null || true; wait "$LIVE_CAPTURE_PID" 2>/dev/null || true; fi
-    if [ -n "$FAILOVER_MONITOR_PID" ]; then kill "$FAILOVER_MONITOR_PID" 2>/dev/null || true; wait "$FAILOVER_MONITOR_PID" 2>/dev/null || true; fi
     if [ -n "$FAILOVER_PID" ]; then kill "$FAILOVER_PID" 2>/dev/null || true; wait "$FAILOVER_PID" 2>/dev/null || true; fi
     if [ -n "$FAILOVER_STATE_FILE" ] && [ -f "$FAILOVER_STATE_FILE" ]; then
         sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" 2>/dev/null || true
@@ -408,6 +406,20 @@ run_scenario()
                 exit 1
             }
             echo "Harness: impairment installation completed; releasing client." >>"$failover_log"
+            if [ "$(uname -s)" = "FreeBSD" ]; then
+                (
+                    previous=0
+                    for checkpoint in 1 2 3 4 5 10 15 20 30 45 60 90 120; do
+                        delay=$((checkpoint - previous))
+                        sleep "$delay"
+                        previous=$checkpoint
+                        [ -f "$FAILOVER_STATE_FILE" ] || break
+                        sh "$FAILOVER_HELPER" snapshot "$FAILOVER_STATE_FILE" "after-${checkpoint}s" >>"$failover_log" 2>&1 || true
+                    done
+                ) &
+                monitor_pid=$!
+                echo "Harness: delayed firewall monitor pid=$monitor_pid." >>"$failover_log"
+            fi
             cat "$failover_log"
             echo "Harness: releasing client after firewall installation."
             : >"$failover_go"
@@ -425,6 +437,9 @@ run_scenario()
                 attempt=$((attempt + 1))
             done
             sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
+            if [ -n "${monitor_pid:-}" ]; then
+                wait "$monitor_pid" 2>/dev/null || true
+            fi
             : >"$failover_release"
             echo "Harness: created cleanup-release marker after firewall cleanup: $failover_release"
             ls -l "$failover_release"
@@ -522,11 +537,6 @@ run_scenario()
     if [ "$feature_mode" = "addip" ]; then
         if wait "$FAILOVER_PID"; then failover_status=0; else failover_status=$?; fi
         FAILOVER_PID=
-        if [ -n "$FAILOVER_MONITOR_PID" ]; then
-            kill "$FAILOVER_MONITOR_PID" 2>/dev/null || true
-            wait "$FAILOVER_MONITOR_PID" 2>/dev/null || true
-            FAILOVER_MONITOR_PID=
-        fi
         [ -f "$failover_log" ] && cat "$failover_log"
         [ "$failover_status" -eq 0 ] || {
             echo "$description: primary-path impairment/failover verification failed." >&2
