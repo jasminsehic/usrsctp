@@ -1746,8 +1746,10 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: impairment installed; notifying client");
         fflush(stdout);
+        const struct sockaddr_in *control_peer =
+            (const struct sockaddr_in *)&control_client;
         fprintf(stdout, "ADD-IP kernel: sending FAILOVER-GO to %s:%u\n",
-                inet_ntoa(control_client.sin_addr), ntohs(control_client.sin_port));
+                inet_ntoa(control_peer->sin_addr), ntohs(control_peer->sin_port));
         fflush(stdout);
         if (sendto(control_fd, "FAILOVER-GO", sizeof("FAILOVER-GO") - 1, 0,
                    (struct sockaddr *)&control_client, control_client_length) !=
