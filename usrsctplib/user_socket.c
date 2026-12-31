@@ -3281,6 +3281,28 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 		cmsg->cmsg_len = CMSG_LEN(sizeof(struct in_addr));
 		memcpy(CMSG_DATA(cmsg), &ip->ip_src, sizeof(struct in_addr));
 	}
+#elif defined(__linux__) && defined(IP_PKTINFO)
+	/*
+	 * Linux otherwise chooses the primary loopback address for the shared
+	 * UDP encapsulation socket, even when SCTP is transmitting on a secondary
+	 * local address. Preserve the SCTP source address in the outer UDP tuple.
+	 */
+	if (((ntohl(ip->ip_src.s_addr) & 0xff000000U) == 0x7f000000U) &&
+	    ((ntohl(dst.sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)) {
+		char control[CMSG_SPACE(sizeof(struct in_pktinfo))];
+		struct cmsghdr *cmsg;
+		struct in_pktinfo pktinfo;
+		memset(control, 0, sizeof(control));
+		memset(&pktinfo, 0, sizeof(pktinfo));
+		pktinfo.ipi_spec_dst = ip->ip_src;
+		msg_hdr.msg_control = control;
+		msg_hdr.msg_controllen = sizeof(control);
+		cmsg = CMSG_FIRSTHDR(&msg_hdr);
+		cmsg->cmsg_level = IPPROTO_IP;
+		cmsg->cmsg_type = IP_PKTINFO;
+		cmsg->cmsg_len = CMSG_LEN(sizeof(pktinfo));
+		memcpy(CMSG_DATA(cmsg), &pktinfo, sizeof(pktinfo));
+	}
 #endif
 	msg_hdr.msg_flags = 0;
 
