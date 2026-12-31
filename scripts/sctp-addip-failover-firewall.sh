@@ -90,7 +90,7 @@ install)
     ;;
 remove)
     [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
-    IFS=' ' read -r platform value1 value2 value3 value4 value5 <"$state_file"
+    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 <"$state_file"
     case "$platform" in
         linux)
             chain=$value1
