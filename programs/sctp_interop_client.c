@@ -1643,18 +1643,15 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     fprintf(stderr, "ADD-IP client: local bindx completed for 127.0.0.2; checking negotiated ASCONF support\\n");
     fflush(stderr);
-    {
-        struct sctp_status status;
-        socklen_t status_length = sizeof(status);
-        memset(&status, 0, sizeof(status));
-        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
-                               &status, &status_length) == 0) {
-            fprintf(stderr, "ADD-IP client association status: state=%u assoc_id=%u\\n",
-                    status.sstat_state, status.sstat_assoc_id);
-            fflush(stderr);
-        } else {
-            perror("ADD-IP client SCTP_STATUS");
-        }
+    memset(&status, 0, sizeof(status));
+    status_length = sizeof(status);
+    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                           &status, &status_length) == 0) {
+        fprintf(stderr, "ADD-IP client association status: state=%u assoc_id=%u\\n",
+                status.sstat_state, status.sstat_assoc_id);
+        fflush(stderr);
+    } else {
+        perror("ADD-IP client SCTP_STATUS");
     }
     fflush(stderr);
     /*
