@@ -2466,3 +2466,13 @@ The investigation is not complete until the reproducer independently demonstrate
 - Phase 5 remains partially open: AUTH, reciprocal ADD-IP, active peer paths and primary selection are covered in earlier successful runs; initial multihoming, address removal and FreeBSD failover verification remain outstanding.
 - Phase 7 now has a working scoped path impairment and a successful Linux failover proof, but cross-platform acceptance and repeatability are still outstanding. The PR must not be called complete until FreeBSD completes the ADD-IP failover test and the Linux/FreeBSD matrix is repeated successfully.
 - Corrected stale "echo" wording in the client and server progress messages because the test now verifies SCTP request delivery using a separate control acknowledgement. This is explicitly a one-way usrsctp client failover test, not bidirectional failover.
+
+
+
+### Commit 286 - record recurring FreeBSD fair-bandwidth failure after the Linux failover pass
+
+- Workflow [52928159115](https://github.com/jasminsehic/usrsctp/actions/runs/52928159115) completed with Ubuntu 24.04 success and FreeBSD 15 failure. Ubuntu passed all 27 scenarios again, including the one-way ADD-IP failover scenario using the control acknowledgement.
+- FreeBSD passed the baseline, IPv4/IPv6 I-DATA, default, round-robin, and priority scheduler scenarios, then failed during fair-bandwidth IPv4. The kernel peer received both complete messages but reported a partial-delivery/fragment validation failure; the client received an association-change notification with state 4 before completing partial delivery. This is a real intermittent FreeBSD fair-bandwidth scenario failure, not a vmactions SSH failure.
+- Phase 2 is therefore still open for more than just the planned interleaving assertions: the fair-bandwidth fragmented workload is not stable. The latest successful scheduler invocations still report interleaved=0; max-burst read-back is 1, but the two streams are delivered sequentially. Need fix deterministic competing-stream scheduling and preserve complete-message reassembly under fair-bandwidth before checking Phase 2 off.
+- This FreeBSD failure occurs before ADD-IP, so the latest run provides no FreeBSD Phase 5/7 failover result. The last FreeBSD run that reached ADD-IP ended in SSH timeout; this run reached the scheduler scenario and failed there.
+- Next priority remains to stabilize the FreeBSD fair-bandwidth/I-DATA workload sufficiently to let the full matrix reach ADD-IP, then verify the failover scenario on FreeBSD. Once both platforms pass, repeat the full matrix and remove temporary ADD-IP tracing. Phase 5 initial multihoming/address removal and Phase 2 interleaving remain separate outstanding tasks; Linux I-DATA FSN side quest stays last.
