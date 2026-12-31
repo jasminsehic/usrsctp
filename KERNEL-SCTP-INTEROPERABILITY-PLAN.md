@@ -2593,3 +2593,11 @@ The investigation is not complete until the reproducer independently demonstrate
 - Remove an accidental duplicate client-side `wait_peer_address_active()` invocation introduced with the previous diagnostic marker insertion; retain one wait and the existing active-path validation.
 - This is a targeted API-path change, not a claim of a FreeBSD kernel defect. If the notification does not arrive, the bounded wait will report a clear timeout and packet-flow diagnostics remain necessary.
 - Phase 2 remains open: repeated FreeBSD scheduler matrices have passed, but the earlier fair-bandwidth payload mismatch and deterministic competing partial-message/client-side interleaving requirements remain unresolved. Phase 5/7 remains open: Linux failover passes; FreeBSD ADD-IP/failover incomplete; initial multihoming/address removal and final cleanup/audit remain. Linux I-DATA FSN remains last.
+
+
+### Commit 300 - make the notification header-size check portable
+
+- Workflow [52947916878](https://github.com/jasminsehic/usrsctp/actions/runs/52947916878) exposed a Linux build regression in the new notification-based peer-path wait: the native Linux SCTP headers leave `struct sctp_tlv` incomplete, so `sizeof(struct sctp_tlv)` fails compilation in `test_kernel_sctp_server_features.inc`. The FreeBSD job is still running; do not infer its outcome from the Linux compile failure.
+- Replace the non-portable type-size expression with the size of the active notification union's `sn_header` member. This uses the actual native notification header type on both Linux and FreeBSD without hardcoding a size or changing notification validation.
+- Re-run both OS jobs on the corrected head. The event-based wait must remain bounded by the existing receive timeout and must still require the exact secondary-address availability/confirmation notification followed by an ACTIVE primary-path status check.
+- Phase 2 remains open. Phase 5/7 remain open: FreeBSD path validation and failover are not proven; Linux has a notification-wait compile regression to correct before any runtime result can be assessed. Initial multihoming/address-removal, cleanup and portability audit remain. Linux I-DATA FSN remains last.
