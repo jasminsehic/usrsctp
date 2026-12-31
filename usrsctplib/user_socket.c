@@ -3259,8 +3259,28 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	msg_hdr.msg_namelen = sizeof(struct sockaddr_in);
 	msg_hdr.msg_iov = send_iovec;
 	msg_hdr.msg_iovlen = iovcnt;
+#if defined(__FreeBSD__) && defined(IP_SENDSRCADDR)
+	/*
+	 * Keep the outer UDP source address aligned with the encapsulated SCTP
+	 * source address. FreeBSD otherwise may select the destination address
+	 * when both endpoints are local loopback aliases.
+	 */
+	{
+		char control[CMSG_SPACE(sizeof(struct in_addr))];
+		struct cmsghdr *cmsg;
+		memset(control, 0, sizeof(control));
+		msg_hdr.msg_control = control;
+		msg_hdr.msg_controllen = sizeof(control);
+		cmsg = CMSG_FIRSTHDR(&msg_hdr);
+		cmsg->cmsg_level = IPPROTO_IP;
+		cmsg->cmsg_type = IP_SENDSRCADDR;
+		cmsg->cmsg_len = CMSG_LEN(sizeof(struct in_addr));
+		memcpy(CMSG_DATA(cmsg), &ip->ip_src, sizeof(struct in_addr));
+	}
+#else
 	msg_hdr.msg_control = NULL;
 	msg_hdr.msg_controllen = 0;
+#endif
 	msg_hdr.msg_flags = 0;
 
 	if ((!use_udp_tunneling) && (SCTP_BASE_VAR(userspace_rawsctp) != -1)) {
@@ -3275,13 +3295,15 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 			int local_error = 0;
 			ssize_t sent;
 			if (((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
-			     (dst.sin_addr.s_addr == htonl(0x7f000002U))) &&
+			    (dst.sin_addr.s_addr == htonl(0x7f000002U)) ||
+			    (dst.sin_addr.s_addr == htonl(0x7f000003U))) &&
 			    (getsockname(SCTP_BASE_VAR(userspace_udpsctp),
 			                 (struct sockaddr *)&local, &local_length) < 0)) {
 				local_error = errno;
 			}
 			if ((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
-			    (dst.sin_addr.s_addr == htonl(0x7f000002U))) {
+			    (dst.sin_addr.s_addr == htonl(0x7f000002U)) ||
+			    (dst.sin_addr.s_addr == htonl(0x7f000003U))) {
 				SCTP_ADDIP_LOG("IPv4 UDP output socket=%d bound=%u.%u.%u.%u:%u local_error=%d inner_source=%u.%u.%u.%u destination=%s:%u",
 				               SCTP_BASE_VAR(userspace_udpsctp),
 				               local_error == 0 ? ((const uint8_t *)&local.sin_addr)[0] : 0,
@@ -3301,7 +3323,8 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 			if (sent < 0)
 				*result = errno;
 			if ((dst.sin_addr.s_addr == htonl(0xc0000203U)) ||
-			    (dst.sin_addr.s_addr == htonl(0x7f000002U))) {
+			    (dst.sin_addr.s_addr == htonl(0x7f000002U)) ||
+			    (dst.sin_addr.s_addr == htonl(0x7f000003U))) {
 				SCTP_ADDIP_LOG("IPv4 UDP output result destination=%s:%u bytes=%ld result=%d errno=%d",
 				               inet_ntoa(dst.sin_addr),
 				               (unsigned int)ntohs(dst.sin_port),
