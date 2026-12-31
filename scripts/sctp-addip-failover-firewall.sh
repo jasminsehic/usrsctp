@@ -31,6 +31,20 @@ install)
             fi
             old_enable=$(sysctl -n net.inet.ip.fw.enable)
             echo "FreeBSD firewall: prior enabled state=$old_enable."
+            freebsd_control_plane_snapshot()
+            {
+                label=$1
+                echo "FreeBSD firewall: control-plane snapshot ($label):"
+                echo "FreeBSD firewall: SSH sockets (sockstat -4 -c -p 22):"
+                sockstat -4 -c -p 22 2>&1 || true
+                echo "FreeBSD firewall: TCP sockets involving port 22:"
+                netstat -an -p tcp 2>&1 | awk 'NR == 1 || $4 ~ /[.]22$/ || $5 ~ /[.]22$/'
+                echo "FreeBSD firewall: numbered rule counters:"
+                ipfw -a list 2>&1 || true
+                echo "FreeBSD firewall: dynamic states:"
+                ipfw -d show 2>&1 || true
+            }
+            freebsd_control_plane_snapshot before-install
             allow_rule=none
             if [ "$old_enable" = "0" ]; then
                 if ! ipfw list | awk 'NF && $1 != 65535 { found=1 } END { exit found ? 1 : 0 }'; then
@@ -88,6 +102,7 @@ install)
             echo "FreeBSD firewall: active rules:"
             ipfw list
             echo "Installed isolated ipfw rule $rule7 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH, control UDP and alternate SCTP path explicitly allowed by $rule1-$rule6."
+            freebsd_control_plane_snapshot after-install
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
     esac
@@ -117,6 +132,7 @@ remove)
             old_enable=$value10
             module_loaded=$value11
             packets=$(ipfw show "$rule7" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            freebsd_control_plane_snapshot before-remove
             [ -n "$packets" ] || packets=0
             ipfw -q delete "$rule1" 2>/dev/null || true
             ipfw -q delete "$rule2" 2>/dev/null || true
