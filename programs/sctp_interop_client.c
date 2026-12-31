@@ -4,6 +4,8 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <errno.h>
+#include <sched.h>
+#include <time.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -1450,6 +1452,53 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
 }
 
 
+static int
+wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
+{
+    struct sctp_paddrinfo info;
+    struct timespec start, now;
+    socklen_t info_length;
+    unsigned int attempt = 0;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &start) < 0) {
+        perror("ADD-IP reading peer activation start time");
+        return (-1);
+    }
+    for (;;) {
+        memset(&info, 0, sizeof(info));
+        memcpy(&info.spinfo_address, address, sizeof(*address));
+        info_length = sizeof(info);
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                               &info, &info_length) < 0) {
+            perror("ADD-IP querying reciprocal peer path state");
+            return (-1);
+        }
+        if (info.spinfo_state == SCTP_ACTIVE) {
+            fprintf(stderr, "ADD-IP client: reciprocal peer path %s:%u is ACTIVE after %u polls\n",
+                    inet_ntoa(address->sin_addr),
+                    (unsigned int)ntohs(address->sin_port), attempt + 1);
+            fflush(stderr);
+            return (0);
+        }
+        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) {
+            perror("ADD-IP reading peer activation time");
+            return (-1);
+        }
+        if (now.tv_sec - start.tv_sec >= 30) {
+            fprintf(stderr, "ADD-IP client: reciprocal peer path activation timed out; state=%u\n",
+                    info.spinfo_state);
+            errno = ETIMEDOUT;
+            return (-1);
+        }
+        if ((attempt++ % 1000U) == 0) {
+            fprintf(stderr, "ADD-IP client: reciprocal peer path state=%u while awaiting HEARTBEAT_ACK\n",
+                    info.spinfo_state);
+            fflush(stderr);
+        }
+        sched_yield();
+    }
+}
+
 
 static int
 run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
@@ -1652,42 +1701,19 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     fflush(stderr);
     puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
     /*
-     * Verify that the reciprocal path can be selected as the association's
-     * primary path, not merely marked active by heartbeat validation.
+     * SPP_HB_DEMAND requests immediate validation. Poll the association's
+     * peer-address state directly and select the path only after HEARTBEAT_ACK
+     * has made it ACTIVE. This avoids an unrelated native-kernel delay/control
+     * handshake and never calls SCTP_PRIMARY_ADDR on an unconfirmed path.
      */
+    if (wait_peer_address_active(s, &peer_secondary) < 0) {
+        perror("ADD-IP waiting for reciprocal peer path ACTIVE");
+        goto out;
+    }
     memset(&primary, 0, sizeof(primary));
     memcpy(&primary.ssp_addr, &peer_secondary, sizeof(peer_secondary));
     primary.ssp_assoc_id = 0;
-    /*
-     * SPP_HB_DEMAND schedules an immediate heartbeat, but the peer path
-     * cannot be selected until the HEARTBEAT_ACK has been processed. Give
-     * the encapsulation path a short interval to complete that exchange
-     * before issuing the primary-address operation. Repeated
-     * SCTP_PRIMARY_ADDR attempts while the path is unconfirmed can block
-     * inside some stack/platform combinations.
-     */
-    fprintf(stderr, "ADD-IP client: requesting kernel-assisted heartbeat settling interval\n");
-    fflush(stderr);
-    if (sendto(control_fd, "RECIPROCAL-HEARTBEAT-START",
-               sizeof("RECIPROCAL-HEARTBEAT-START") - 1, 0,
-               (struct sockaddr *)&control_server, control_server_length) !=
-        (ssize_t)(sizeof("RECIPROCAL-HEARTBEAT-START") - 1)) {
-        perror("ADD-IP request reciprocal heartbeat settling interval");
-        goto out;
-    }
-    {
-        static const char settled[] = "RECIPROCAL-HEARTBEAT-SETTLED";
-        ssize_t length = recvfrom(control_fd, buffer, sizeof(buffer), 0, NULL, NULL);
-        if (length != (ssize_t)(sizeof(settled) - 1) ||
-            memcmp(buffer, settled, sizeof(settled) - 1) != 0) {
-            if (length < 0) perror("ADD-IP waiting for heartbeat settling acknowledgement");
-            else fprintf(stderr, "invalid reciprocal heartbeat settling acknowledgement\n");
-            goto out;
-        }
-    }
-    fprintf(stderr, "ADD-IP client: heartbeat settling acknowledgement received\n");
-    fflush(stderr);
-    fprintf(stderr, "ADD-IP client: selecting reciprocal peer 127.0.0.3 as primary\n");
+    fprintf(stderr, "ADD-IP client: selecting confirmed reciprocal peer 127.0.0.3 as primary\n");
     fflush(stderr);
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
                            &primary, sizeof(primary)) < 0) {
