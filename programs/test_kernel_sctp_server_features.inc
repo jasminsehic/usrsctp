@@ -1334,6 +1334,7 @@ feature_set_peer_address_heartbeat(int fd, const struct sockaddr_in *address)
     memset(&params, 0, sizeof(params));
     memcpy(&params.spp_address, address, sizeof(*address));
     params.spp_hbinterval = 1000;
+    params.spp_pathmaxrxt = 2;
     params.spp_flags = SPP_HB_ENABLE | SPP_HB_DEMAND;
     return setsockopt(fd, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS,
                       &params, sizeof(params));
@@ -1634,6 +1635,11 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         original_peer.sin_family = AF_INET;
         original_peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         original_peer.sin_port = htons((uint16_t)(port + 1000U));
+        if (feature_set_peer_address_heartbeat(conn, &original_peer) < 0) {
+            perror("kernel configure primary peer path failure detection");
+            goto out;
+        }
+        puts("Configured kernel primary peer path heartbeat=1000ms pathmaxrxt=2");
         if (feature_set_primary_address(conn, &original_peer) < 0) {
             perror("kernel restore original primary peer path 127.0.0.1");
             goto out;
