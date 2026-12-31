@@ -1496,8 +1496,12 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     printf("READY feature=addip sctp_port=%u remote_udp_port=%u\\n",
            (unsigned int)port, (unsigned int)remote_udp);
     fflush(stdout);
+    puts("ADD-IP kernel: waiting for client association");
+    fflush(stdout);
     conn = accept(listener, NULL, NULL);
     if (conn < 0) { perror("ADD-IP kernel accept"); goto out; }
+    puts("ADD-IP kernel: accepted client association");
+    fflush(stdout);
     if (set_feature_receive_timeout(conn) < 0 || feature_verify_auth(conn) < 0) goto out;
 
     while (!association_up || !address_added) {
@@ -1525,6 +1529,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                 (size_t)length >= sizeof(struct sctp_assoc_change)) {
                 if (notification->sn_assoc_change.sac_state == SCTP_COMM_UP) {
                     association_up = 1;
+                    puts("ADD-IP kernel: COMM_UP notification received");
+                    fflush(stdout);
                 } else if (notification->sn_assoc_change.sac_state == SCTP_COMM_LOST ||
                            notification->sn_assoc_change.sac_state == SCTP_CANT_STR_ASSOC) {
                     fprintf(stderr, "ADD-IP association failed state=%u error=%u\\n",
@@ -1541,6 +1547,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                         (const struct sockaddr_in *)&change->spc_aaddr;
                     if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
                         address_added = 1;
+                        puts("ADD-IP kernel: peer address 127.0.0.2 notification received");
+                        fflush(stdout);
                         puts("PASS kernel RFC 5061 ADD-IP: peer address notification confirmed 127.0.0.2");
                         fflush(stdout);
                     }
@@ -1579,10 +1587,14 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     added.sin_family = AF_INET;
     added.sin_addr.s_addr = htonl(0x7f000003U);
     added.sin_port = htons(port);
+    puts("ADD-IP kernel: initiating reciprocal bindx for 127.0.0.3");
+    fflush(stdout);
     if (sctp_bindx(conn, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
         perror("kernel reciprocal sctp_bindx ADD-IP");
         goto out;
     }
+    puts("ADD-IP kernel: reciprocal bindx completed");
+    fflush(stdout);
     puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
     fflush(stdout);
     if (remote_udp > UINT16_MAX - 1000U) goto out;
