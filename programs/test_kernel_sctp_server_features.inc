@@ -1367,6 +1367,31 @@ feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
 
 
 static int
+feature_wait_peer_address_inactive(int fd, const struct sockaddr_in *address)
+{
+    int attempt;
+
+    for (attempt = 0; attempt < 20; attempt++) {
+        struct sctp_paddrinfo info;
+        socklen_t length = sizeof(info);
+
+        memset(&info, 0, sizeof(info));
+        memcpy(&info.spinfo_address, address, sizeof(*address));
+        if (getsockopt(fd, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                       &info, &length) < 0) {
+            return (-1);
+        }
+        if (info.spinfo_state != SCTP_ACTIVE) {
+            return (0);
+        }
+        sleep(1);
+    }
+    errno = ETIMEDOUT;
+    return (-1);
+}
+
+
+static int
 feature_set_primary_address(int fd, const struct sockaddr_in *address)
 {
     struct sctp_setprim primary;
@@ -1688,6 +1713,35 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             fprintf(stderr, "kernel received invalid ADD-IP failover payload\n");
             goto out;
         }
+        /*
+         * Do not echo on a manually selected alternate path. Wait for the
+         * kernel SCTP stack to mark the impaired primary inactive and select
+         * the reciprocal 127.0.0.2 path on its own.
+         */
+        if (feature_wait_peer_address_inactive(conn, &original_peer) < 0) {
+            perror("kernel primary peer path did not become inactive");
+            goto out;
+        }
+        {
+            struct sctp_status status;
+            socklen_t status_length = sizeof(status);
+            const struct sockaddr_in *selected;
+            memset(&status, 0, sizeof(status));
+            if (getsockopt(conn, IPPROTO_SCTP, SCTP_STATUS,
+                           &status, &status_length) < 0 ||
+                status.sstat_primary.spinfo_address.ss_family != AF_INET) {
+                perror("kernel SCTP_STATUS after primary-path failure");
+                goto out;
+            }
+            selected = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
+            if (selected->sin_addr.s_addr != htonl(0x7f000002U) ||
+                status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
+                fprintf(stderr, "kernel did not automatically select active alternate peer 127.0.0.2\n");
+                goto out;
+            }
+        }
+        puts("PASS kernel ADD-IP failover: primary 127.0.0.1 inactive; alternate 127.0.0.2 selected automatically");
+        fflush(stdout);
         if (send(conn, received, (size_t)length, 0) != length) {
             perror("kernel echoing ADD-IP failover payload");
             goto out;
