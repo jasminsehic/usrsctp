@@ -1688,7 +1688,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             fprintf(stderr, "kernel received invalid ADD-IP failover payload\n");
             goto out;
         }
-        puts("PASS kernel received tagged request sent over the usrsctp alternate peer path; returning echo");
+        puts("PASS kernel received tagged request sent over the usrsctp alternate peer path");
         fflush(stdout);
         /*
          * Confirm the SCTP payload over the separate test-control channel.
