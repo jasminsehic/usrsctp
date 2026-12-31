@@ -1666,26 +1666,27 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
      * SCTP_PRIMARY_ADDR attempts while the path is unconfirmed can block
      * inside some stack/platform combinations.
      */
-    fprintf(stderr, "ADD-IP client: waiting five seconds for reciprocal heartbeat validation before primary selection\n");
+    fprintf(stderr, "ADD-IP client: requesting kernel-assisted heartbeat settling interval\n");
     fflush(stderr);
+    if (sendto(control_fd, "RECIPROCAL-HEARTBEAT-START",
+               sizeof("RECIPROCAL-HEARTBEAT-START") - 1, 0,
+               (struct sockaddr *)&control_server, control_server_length) !=
+        (ssize_t)(sizeof("RECIPROCAL-HEARTBEAT-START") - 1)) {
+        perror("ADD-IP request reciprocal heartbeat settling interval");
+        goto out;
+    }
     {
-        fd_set readfds;
-        struct timeval delay;
-        int wait_result;
-
-        FD_ZERO(&readfds);
-        FD_SET(control_fd, &readfds);
-        delay.tv_sec = 5;
-        delay.tv_usec = 0;
-        wait_result = select(control_fd + 1, &readfds, NULL, NULL, &delay);
-        if (wait_result < 0 && errno != EINTR) {
-            perror("waiting for reciprocal heartbeat validation");
+        static const char settled[] = "RECIPROCAL-HEARTBEAT-SETTLED";
+        ssize_t length = recvfrom(control_fd, buffer, sizeof(buffer), 0, NULL, NULL);
+        if (length != (ssize_t)(sizeof(settled) - 1) ||
+            memcmp(buffer, settled, sizeof(settled) - 1) != 0) {
+            if (length < 0) perror("ADD-IP waiting for heartbeat settling acknowledgement");
+            else fprintf(stderr, "invalid reciprocal heartbeat settling acknowledgement\n");
             goto out;
         }
-        fprintf(stderr, "ADD-IP client: heartbeat settling wait completed (select=%d)\n",
-                wait_result);
-        fflush(stderr);
     }
+    fprintf(stderr, "ADD-IP client: heartbeat settling acknowledgement received\n");
+    fflush(stderr);
     fprintf(stderr, "ADD-IP client: selecting reciprocal peer 127.0.0.3 as primary\n");
     fflush(stderr);
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
