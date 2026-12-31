@@ -614,9 +614,6 @@ run_scenario()
             esac
             ADDIP_PEER_ADDRESS_CONFIGURED=0
         fi
-        if [ "$ADDIP_PEER_INTERFACE_CREATED" = "1" ]; then
-            ip link del sctp-addip
-                    fi
     fi
 }
 
