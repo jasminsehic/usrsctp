@@ -1430,14 +1430,13 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
 static int
 wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 {
-    struct timeval timeout = {60, 0};
+    int attempt, result = -1;
 
-    if (usrsctp_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO,
-                           &timeout, sizeof(timeout)) < 0) {
-        perror("ADD-IP client SO_RCVTIMEO");
+    if (usrsctp_set_non_blocking(s, 1) < 0) {
+        perror("ADD-IP client set non-blocking");
         return (-1);
     }
-    for (;;) {
+    for (attempt = 0; attempt < 60; attempt++) {
         uint8_t buffer[512];
         struct sctp_rcvinfo info;
         socklen_t info_length = sizeof(info);
@@ -1447,17 +1446,20 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
         union sctp_notification *notification;
 
         memset(&info, 0, sizeof(info));
-        fprintf(stderr, "ADD-IP client: waiting for peer-address availability notification\n");
-        fflush(stderr);
         length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL, &info,
                                &info_length, &info_type, &message_flags);
         if (length < 0) {
-            return (-1);
+            if (errno == EWOULDBLOCK || errno == EAGAIN) {
+                sleep(1);
+                continue;
+            }
+            perror("ADD-IP client receive peer-address notification");
+            break;
         }
         if (!(message_flags & MSG_NOTIFICATION) ||
             (size_t)length < sizeof(((union sctp_notification *)buffer)->sn_header)) {
             errno = EPROTO;
-            return (-1);
+            break;
         }
         notification = (union sctp_notification *)buffer;
         if (notification->sn_header.sn_type == SCTP_PEER_ADDR_CHANGE &&
@@ -1472,15 +1474,26 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
                 fflush(stderr);
                 if (change->spc_state == SCTP_ADDR_AVAILABLE ||
                     change->spc_state == SCTP_ADDR_CONFIRMED) {
-                    return (0);
+                    result = 0;
+                    break;
                 }
                 if (change->spc_state == SCTP_ADDR_UNREACHABLE) {
                     errno = EHOSTUNREACH;
-                    return (-1);
+                    break;
                 }
             }
         }
     }
+    if (result != 0 && errno == 0) {
+        errno = ETIMEDOUT;
+    } else if (result != 0 && attempt >= 60) {
+        errno = ETIMEDOUT;
+    }
+    if (usrsctp_set_non_blocking(s, 0) < 0) {
+        perror("ADD-IP client restore blocking mode");
+        return (-1);
+    }
+    return (result);
 }
 
 static int
