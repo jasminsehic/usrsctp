@@ -1633,7 +1633,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
 #endif
         original_peer.sin_family = AF_INET;
         original_peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        original_peer.sin_port = htons(port);
+        original_peer.sin_port = htons((uint16_t)(port + 1000U));
         if (feature_set_primary_address(conn, &original_peer) < 0) {
             perror("kernel restore original primary peer path 127.0.0.1");
             goto out;

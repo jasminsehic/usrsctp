@@ -2249,10 +2249,18 @@ The investigation is not complete until the reproducer independently demonstrate
 - Re-run both platforms before making any claim about the impairment helper or failover behavior. The implementation remains unverified until the exact filter counters, tagged SCTP echo during primary-path blocking, alternate-path packet evidence and graceful shutdown all pass.
 
 
-### Commit 259 - correct the kernel primary SCTP port in ADD-IP failover setup
+### Commit 259 - correct the kernel peer port when restoring the primary path
 
-- Run [52897672263](https://github.com/jasminsehic/usrsctp/actions/runs/52897672263) compiled on both platforms but failed before impairment. The kernel-side restoration address was incorrectly assigned SCTP port `port + 1000` (the UDP control-channel port), while `SCTP_PRIMARY_ADDR` requires the peer's SCTP port. This made the kernel primary-selection helper reject the address before sending the existing ADDIP-OK confirmation, leaving the client and harness to time out.
-- Corrected the peer address to use the SCTP port. Also moved the server-side restoration until after it receives FAILOVER-READY, which the client sends only after processing the reciprocal ADD-IP notification, confirming the alternate path active, and restoring its own original primary. This avoids changing the kernel primary before the client has completed the reciprocal address exchange.
-- The shell harness already prints the captured kernel-server log on failover-handshake failure; retain that failure evidence.
-- The new failover behavior is still unverified. The next CI run must show ADDIP-OK delivery, both endpoints restoring 127.0.0.1, successful scoped impairment, tagged SCTP echo over 127.0.0.3, nonzero drop counters, and successful cleanup on Ubuntu and FreeBSD.
+- The first CI run for Commit 258, [52897672263](https://github.com/jasminsehic/usrsctp/actions/runs/52897672263), built successfully on both platforms and passed all scenarios preceding ADD-IP, but failed before installing the impairment. Both clients timed out waiting for the kernel's ADDIP-OK control response; the watcher consequently timed out waiting for the readiness marker. No firewall rule was installed and no failover result was claimed.
+- Root cause: the new kernel-side restoration of the original peer address used the kernel server's local SCTP port (5125) in the peer sockaddr. The peer's SCTP port is the usrsctp client's local port (6125), which is consistently represented as server port + 1000 elsewhere in this scenario. The primary-selection helper therefore rejected the malformed peer address before the server sent ADDIP-OK.
+- Corrected the peer sockaddr to use port + 1000. Improved the harness failure path to print the kernel server log when failover orchestration fails, so future control-handshake failures expose the server-side cause.
+- Re-run both platforms before making any claim about the impairment helper or failover behavior. The implementation remains unverified until the exact filter counters, tagged SCTP echo during primary-path blocking, alternate-path packet evidence and graceful shutdown all pass.
+
+
+### Commit 260 - preserve the peer SCTP port and defer primary restoration until readiness
+
+- Corrected the follow-up edit in Commit 259 after reviewing the ADD-IP port roles: the server's local SCTP port is 5125, while the usrsctp client's local/peer SCTP port is 6125. The kernel's peer sockaddr must therefore use `port + 1000`, not the server's local `port`. The server now uses that correct peer SCTP port.
+- Kept the primary restoration after the server receives FAILOVER-READY. This message is sent only after the client has processed the reciprocal ADD-IP notification, verified the 127.0.0.3 path active, and restored its original 127.0.0.1 primary. The server then restores its own primary before signaling the harness to install impairment.
+- Restored the shell's failure-path output of the kernel-server log, which was accidentally lost in the previous tree update.
+- Commit 259's first version was not a valid fix and was not tested as a pass. The next CI run must verify the control handshake, filter installation, failover exchange and cleanup on both platforms.
 - Linux I-DATA FSN reproducer/report remains deferred until the primary failover, repeatability, diagnostic cleanup and portability audit are complete.

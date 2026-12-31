@@ -461,6 +461,7 @@ run_scenario()
         [ -f "$failover_log" ] && cat "$failover_log"
         [ "$failover_status" -eq 0 ] || {
             echo "$description: primary-path impairment/failover verification failed." >&2
+            cat "$server_log" >&2
             return 1
         }
         FAILOVER_STATE_FILE=
