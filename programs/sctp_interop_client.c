@@ -1790,12 +1790,16 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         memset(&send_info, 0, sizeof(send_info));
         send_info.snd_sid = 0;
         send_info.snd_ppid = htonl(0x41444631U);
+        fprintf(stderr, "ADD-IP client: sending tagged SCTP failover payload on alternate path\n");
+        fflush(stderr);
         if (usrsctp_sendv(s, request, sizeof(request) - 1, NULL, 0,
                           &send_info, sizeof(send_info), SCTP_SENDV_SNDINFO, 0) !=
             (ssize_t)(sizeof(request) - 1)) {
             perror("usrsctp sending ADD-IP failover payload");
             goto out;
         }
+        fprintf(stderr, "ADD-IP client: tagged SCTP failover payload accepted by usrsctp_sendv\n");
+        fflush(stderr);
         {
             static const char received[] = "FAILOVER-RECEIVED";
             length = recvfrom(control_fd, buffer, sizeof(buffer), 0, NULL, NULL);
