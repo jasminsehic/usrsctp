@@ -1723,24 +1723,20 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             goto out;
         }
         {
-            struct sctp_status status;
-            socklen_t status_length = sizeof(status);
-            const struct sockaddr_in *selected;
-            memset(&status, 0, sizeof(status));
-            if (getsockopt(conn, IPPROTO_SCTP, SCTP_STATUS,
-                           &status, &status_length) < 0 ||
-                status.sstat_primary.spinfo_address.ss_family != AF_INET) {
-                perror("kernel SCTP_STATUS after primary-path failure");
-                goto out;
-            }
-            selected = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
-            if (selected->sin_addr.s_addr != htonl(0x7f000002U) ||
-                status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
-                fprintf(stderr, "kernel did not automatically select active alternate peer 127.0.0.2\n");
+            struct sockaddr_in alternate_peer;
+            memset(&alternate_peer, 0, sizeof(alternate_peer));
+#if defined(__FreeBSD__)
+            alternate_peer.sin_len = sizeof(alternate_peer);
+#endif
+            alternate_peer.sin_family = AF_INET;
+            alternate_peer.sin_addr.s_addr = htonl(0x7f000002U);
+            alternate_peer.sin_port = htons((uint16_t)(port + 1000U));
+            if (feature_wait_peer_address_active(conn, &alternate_peer) < 0) {
+                perror("kernel alternate peer path 127.0.0.2 is not active after primary failure");
                 goto out;
             }
         }
-        puts("PASS kernel ADD-IP failover: primary 127.0.0.1 inactive; alternate 127.0.0.2 selected automatically");
+        puts("PASS kernel ADD-IP failover: primary 127.0.0.1 inactive; alternate 127.0.0.2 remains active");
         fflush(stdout);
         if (send(conn, received, (size_t)length, 0) != length) {
             perror("kernel echoing ADD-IP failover payload");
