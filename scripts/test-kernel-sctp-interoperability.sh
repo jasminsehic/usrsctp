@@ -404,6 +404,8 @@ run_scenario()
             cat "$failover_log"
             echo "Harness: releasing client after firewall installation."
             : >"$failover_go"
+            echo "Harness: created GO marker $failover_go."
+            ls -l "$failover_go"
             attempt=0
             while [ ! -f "$failover_done" ]; do
                 if [ "$attempt" -ge 60 ]; then
