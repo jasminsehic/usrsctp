@@ -1453,80 +1453,39 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
 static int
 wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 {
-    int attempt, result = -1;
+    unsigned int attempt;
+    struct sctp_paddrinfo peer_info;
+    socklen_t info_length;
 
-    fprintf(stderr, "ADD-IP client: enabling non-blocking notification wait\\n");
-    fflush(stderr);
-    if (usrsctp_set_non_blocking(s, 1) < 0) {
-        perror("ADD-IP client set non-blocking");
-        return (-1);
-    }
-    fprintf(stderr, "ADD-IP client: non-blocking mode enabled\\n");
-    fflush(stderr);
+    /*
+     * Query the peer path state directly instead of waiting for a
+     * SCTP_PEER_ADDR_CHANGE notification. This keeps the wait bounded even
+     * when the notification receive queue is not returning promptly.
+     */
     for (attempt = 0; attempt < 60; attempt++) {
-        uint8_t buffer[512];
-        struct sctp_rcvinfo info;
-        socklen_t info_length = sizeof(info);
-        unsigned int info_type = SCTP_RECVV_NOINFO;
-        int message_flags = 0;
-        ssize_t length;
-        union sctp_notification *notification;
-
-        memset(&info, 0, sizeof(info));
-        if ((attempt % 5) == 0) {
-            fprintf(stderr, "ADD-IP client: polling peer-address notification attempt=%d\\n",
-                    attempt + 1);
-            fflush(stderr);
+        memset(&peer_info, 0, sizeof(peer_info));
+        memcpy(&peer_info.spinfo_address, address, sizeof(*address));
+        info_length = sizeof(peer_info);
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                               &peer_info, &info_length) < 0) {
+            perror("usrsctp query reciprocal peer address state");
+            return (-1);
         }
-        length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL, &info,
-                               &info_length, &info_type, &message_flags,
-                               MSG_DONTWAIT);
-        if (length < 0) {
-            if (errno == EWOULDBLOCK || errno == EAGAIN) {
-                sleep(1);
-                continue;
-            }
-            perror("ADD-IP client receive peer-address notification");
-            break;
+        fprintf(stderr, "ADD-IP client: reciprocal peer path state=%u attempt=%u\n",
+                peer_info.spinfo_state, attempt + 1);
+        fflush(stderr);
+        if (peer_info.spinfo_state == SCTP_ACTIVE) {
+            return (0);
         }
-        if (!(message_flags & MSG_NOTIFICATION) ||
-            (size_t)length < sizeof(((union sctp_notification *)buffer)->sn_header)) {
-            errno = EPROTO;
-            break;
+        if (peer_info.spinfo_state == SCTP_UNCONFIRMED) {
+            /* Continue waiting for heartbeat validation. */
+        } else if (peer_info.spinfo_state == SCTP_INACTIVE) {
+            /* A newly added path can be inactive until its heartbeat succeeds. */
         }
-        notification = (union sctp_notification *)buffer;
-        if (notification->sn_header.sn_type == SCTP_PEER_ADDR_CHANGE &&
-            (size_t)length >= sizeof(struct sctp_paddr_change)) {
-            const struct sctp_paddr_change *change =
-                &notification->sn_paddr_change;
-            if (change->spc_aaddr.ss_family == AF_INET &&
-                ((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr.s_addr ==
-                    address->sin_addr.s_addr) {
-                fprintf(stderr, "ADD-IP client: peer-address state notification=%u\n",
-                        (unsigned int)change->spc_state);
-                fflush(stderr);
-                if (change->spc_state == SCTP_ADDR_AVAILABLE ||
-                    change->spc_state == SCTP_ADDR_CONFIRMED) {
-                    result = 0;
-                    break;
-                }
-                if (change->spc_state == SCTP_ADDR_UNREACHABLE) {
-                    errno = EHOSTUNREACH;
-                    break;
-                }
-            }
-        }
+        sleep(1);
     }
-    if (result != 0 && errno == 0) {
-        errno = ETIMEDOUT;
-    } else if (result != 0 && attempt >= 60) {
-        errno = ETIMEDOUT;
-    }
-    if (usrsctp_set_non_blocking(s, 0) < 0) {
-        perror("ADD-IP client restore blocking mode");
-        return (-1);
-    }
-    return (result);
+    errno = ETIMEDOUT;
+    return (-1);
 }
 
 static int
