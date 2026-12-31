@@ -1692,20 +1692,17 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         puts("PASS kernel received tagged request sent over the usrsctp alternate peer path; returning echo");
         fflush(stdout);
         /*
-         * Route the response to the client's secondary local address. This
-         * keeps the kernel endpoint a responder; only the usrsctp client's
-         * original outbound peer path is under impairment.
+         * Route only this response to the client's secondary local address.
+         * This keeps the kernel endpoint a responder; only the usrsctp
+         * client's original outbound peer path is under impairment.
          */
-        if (feature_set_primary_address(conn, &response_peer) < 0) {
-            perror("kernel select client secondary path for failover echo");
+        if (sendto(conn, received, (size_t)length, 0,
+                   (struct sockaddr *)&response_peer, sizeof(response_peer)) != length) {
+            perror("kernel echoing ADD-IP failover payload to client secondary address");
             goto out;
         }
-        puts("PASS kernel selected client secondary peer address 127.0.0.2 for failover echo");
+        puts("PASS kernel sent failover echo to client secondary peer address 127.0.0.2");
         fflush(stdout);
-        if (send(conn, received, (size_t)length, 0) != length) {
-            perror("kernel echoing ADD-IP failover payload");
-            goto out;
-        }
         puts("PASS kernel ADD-IP failover: received and echoed tagged SCTP payload while impairment was active");
         fflush(stdout);
     }
