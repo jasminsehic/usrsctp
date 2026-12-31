@@ -382,7 +382,13 @@ run_scenario()
                 sleep 1
                 attempt=$((attempt + 1))
             done
-            sh "$FAILOVER_HELPER" install "$FAILOVER_STATE_FILE" >"$failover_log" 2>&1 || exit 1
+            : >"$failover_log"
+            echo "Harness: installing scoped primary-path impairment." >>"$failover_log"
+            sh "$FAILOVER_HELPER" install "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || {
+                echo "Harness: impairment installation failed." >>"$failover_log"
+                exit 1
+            }
+            echo "Harness: impairment installation completed; releasing client." >>"$failover_log"
             : >"$failover_go"
             attempt=0
             while [ ! -f "$failover_done" ]; do
@@ -458,6 +464,8 @@ run_scenario()
             grep 'ADD-IP client:' "$client_log" 2>/dev/null || true
             echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): kernel progress"
             grep 'ADD-IP kernel:' "$server_log" 2>/dev/null || true
+            echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): impairment harness"
+            tail -n 20 "$failover_log" 2>/dev/null || true
             tail -n 8 "$server_log" 2>/dev/null || true
         fi
         attempt=$((attempt + 1))
