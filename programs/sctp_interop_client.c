@@ -1430,33 +1430,58 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
 static int
 wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 {
-    int attempt;
+    struct timeval timeout = {60, 0};
 
-    for (attempt = 0; attempt < 5; attempt++) {
-        struct sctp_paddrinfo info;
-        socklen_t length = sizeof(info);
+    if (usrsctp_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO,
+                           &timeout, sizeof(timeout)) < 0) {
+        perror("ADD-IP client SO_RCVTIMEO");
+        return (-1);
+    }
+    for (;;) {
+        uint8_t buffer[512];
+        struct sctp_rcvinfo info;
+        socklen_t info_length = sizeof(info);
+        unsigned int info_type = SCTP_RECVV_NOINFO;
+        int message_flags = 0;
+        ssize_t length;
+        union sctp_notification *notification;
 
         memset(&info, 0, sizeof(info));
-        memcpy(&info.spinfo_address, address, sizeof(*address));
-        fprintf(stderr, "ADD-IP client: querying peer path state attempt=%d\n", attempt + 1);
+        fprintf(stderr, "ADD-IP client: waiting for peer-address availability notification\n");
         fflush(stderr);
-        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
-                               &info, &length) < 0) {
-            perror("ADD-IP client SCTP_GET_PEER_ADDR_INFO");
+        length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL, &info,
+                               &info_length, &info_type, &message_flags);
+        if (length < 0) {
             return (-1);
         }
-        fprintf(stderr, "ADD-IP client: peer path state=%u attempt=%d\n",
-                info.spinfo_state, attempt + 1);
-        fflush(stderr);
-        if (info.spinfo_state == SCTP_ACTIVE) {
-            return (0);
+        if (!(message_flags & MSG_NOTIFICATION) ||
+            (size_t)length < sizeof(((union sctp_notification *)buffer)->sn_header)) {
+            errno = EPROTO;
+            return (-1);
         }
-        sleep(1);
+        notification = (union sctp_notification *)buffer;
+        if (notification->sn_header.sn_type == SCTP_PEER_ADDR_CHANGE &&
+            (size_t)length >= sizeof(struct sctp_paddr_change)) {
+            const struct sctp_paddr_change *change =
+                &notification->sn_paddr_change;
+            if (change->spc_aaddr.ss_family == AF_INET &&
+                ((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr.s_addr ==
+                    address->sin_addr.s_addr) {
+                fprintf(stderr, "ADD-IP client: peer-address state notification=%u\n",
+                        (unsigned int)change->spc_state);
+                fflush(stderr);
+                if (change->spc_state == SCTP_ADDR_AVAILABLE ||
+                    change->spc_state == SCTP_ADDR_CONFIRMED) {
+                    return (0);
+                }
+                if (change->spc_state == SCTP_ADDR_UNREACHABLE) {
+                    errno = EHOSTUNREACH;
+                    return (-1);
+                }
+            }
+        }
     }
-    errno = ETIMEDOUT;
-    return (-1);
 }
-
 
 static int
 run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
