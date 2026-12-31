@@ -3,6 +3,20 @@ set -eu
 mode=$1
 state_file=$2
 [ -n "$mode" ] && [ -n "$state_file" ] || { echo "Usage: $0 install|remove state-file" >&2; exit 2; }
+
+freebsd_control_plane_snapshot()
+{
+    label=$1
+    echo "FreeBSD firewall: control-plane snapshot ($label):"
+    echo "FreeBSD firewall: SSH sockets (sockstat -4 -c -p 22):"
+    sockstat -4 -c -p 22 2>&1 || true
+    echo "FreeBSD firewall: TCP sockets involving port 22:"
+    netstat -an -p tcp 2>&1 | awk 'NR == 1 || $4 ~ /[.]22$/ || $5 ~ /[.]22$/'
+    echo "FreeBSD firewall: numbered rule counters:"
+    ipfw -a list 2>&1 || true
+    echo "FreeBSD firewall: dynamic states:"
+    ipfw -d show 2>&1 || true
+}
 case "$mode" in
 install)
     [ ! -e "$state_file" ] || { echo "Failover firewall state already exists: $state_file" >&2; exit 1; }
@@ -31,19 +45,6 @@ install)
             fi
             old_enable=$(sysctl -n net.inet.ip.fw.enable)
             echo "FreeBSD firewall: prior enabled state=$old_enable."
-            freebsd_control_plane_snapshot()
-            {
-                label=$1
-                echo "FreeBSD firewall: control-plane snapshot ($label):"
-                echo "FreeBSD firewall: SSH sockets (sockstat -4 -c -p 22):"
-                sockstat -4 -c -p 22 2>&1 || true
-                echo "FreeBSD firewall: TCP sockets involving port 22:"
-                netstat -an -p tcp 2>&1 | awk 'NR == 1 || $4 ~ /[.]22$/ || $5 ~ /[.]22$/'
-                echo "FreeBSD firewall: numbered rule counters:"
-                ipfw -a list 2>&1 || true
-                echo "FreeBSD firewall: dynamic states:"
-                ipfw -d show 2>&1 || true
-            }
             freebsd_control_plane_snapshot before-install
             allow_rule=none
             if [ "$old_enable" = "0" ]; then
