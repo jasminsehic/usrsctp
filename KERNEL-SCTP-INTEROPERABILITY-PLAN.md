@@ -2913,3 +2913,8 @@ The investigation is not complete until the reproducer independently demonstrate
 ### Commit 343 - remove stale FIFO environment validation
 
 - Follow-up source audit found the ADD-IP dispatcher still rejected missing `SCTP_ADDIP_FAILOVER_GO_FIFO` and `SCTP_ADDIP_FAILOVER_RELEASE_FIFO` environment variables after the FIFO handoff had been replaced by signals. Remove those stale checks; only the readiness and completion marker paths remain required. This was caught before treating the signal implementation as testable.
+
+
+### Commit 344 - expose POSIX signal declarations in the native test server
+
+- Workflow [53002174551](https://github.com/jasminsehic/usrsctp/actions/runs/53002174551) caught strict C99 build failures: glibc hides `struct sigaction`, `sigprocmask`, `sigsuspend` and signal-set APIs unless a POSIX feature-test level is selected. The new signal handoff uses these POSIX interfaces, so define `_POSIX_C_SOURCE=200809L` at the top of the standalone native test-server translation unit, before system headers. This is scoped to the test executable and does not change library compilation or production ABI. Recheck FreeBSD header compatibility and both strict builds.
