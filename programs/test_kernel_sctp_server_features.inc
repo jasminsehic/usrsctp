@@ -1727,7 +1727,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         uint8_t control_message[64];
         ssize_t control_length;
 
-        if (ready_file == NULL || go_fifo == NULL || done_file == NULL || release_fifo == NULL) {
+        if (ready_file == NULL || done_file == NULL) {
             fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
             goto out;
         }
