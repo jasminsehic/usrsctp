@@ -1714,7 +1714,6 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     {
         static const char request[] = "usrsctp-kernel-addip-failover-check-v1";
         struct sctp_sndinfo send_info;
-        int flags = 0;
         ssize_t length;
 
         memset(&send_info, 0, sizeof(send_info));
