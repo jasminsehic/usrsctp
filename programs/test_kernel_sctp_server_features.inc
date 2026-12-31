@@ -1503,6 +1503,18 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                    &asconf, sizeof(asconf)) < 0) {
         perror("kernel SCTP_ASCONF_SUPPORTED"); goto out;
     }
+    {
+        socklen_t option_length = sizeof(asconf);
+        asconf.assoc_id = SCTP_FUTURE_ASSOC;
+        if (getsockopt(listener, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
+                       &asconf, &option_length) < 0) {
+            perror("kernel read SCTP_ASCONF_SUPPORTED");
+            goto out;
+        }
+        fprintf(stderr, "ADD-IP kernel ASCONF future-association option=%u length=%u\\n",
+                asconf.assoc_value, (unsigned int)option_length);
+        fflush(stderr);
+    }
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;
@@ -1566,6 +1578,9 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         {
             union sctp_notification *notification = (union sctp_notification *)buffer;
+            fprintf(stderr, "ADD-IP kernel notification type=%u length=%ld flags=0x%x\\n",
+                    notification->sn_header.sn_type, (long)length, msg.msg_flags);
+            fflush(stderr);
             if (notification->sn_header.sn_type == SCTP_ASSOC_CHANGE &&
                 (size_t)length >= sizeof(struct sctp_assoc_change)) {
                 if (notification->sn_assoc_change.sac_state == SCTP_COMM_UP) {
@@ -1582,6 +1597,15 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             } else if (notification->sn_header.sn_type == SCTP_PEER_ADDR_CHANGE &&
                        (size_t)length >= sizeof(struct sctp_paddr_change)) {
                 const struct sctp_paddr_change *change = &notification->sn_paddr_change;
+                char address_text[INET_ADDRSTRLEN] = "(non-IPv4)";
+                if (change->spc_aaddr.ss_family == AF_INET) {
+                    (void)inet_ntop(AF_INET,
+                        &((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr,
+                        address_text, sizeof(address_text));
+                }
+                fprintf(stderr, "ADD-IP kernel peer-address notification state=%u family=%d address=%s\\n",
+                        change->spc_state, change->spc_aaddr.ss_family, address_text);
+                fflush(stderr);
                 if (change->spc_state == SCTP_ADDR_ADDED &&
                     change->spc_aaddr.ss_family == AF_INET) {
                     const struct sockaddr_in *address =
