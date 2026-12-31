@@ -1565,15 +1565,23 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     added.sin_addr.s_addr = htonl(0x7f000002U);
     if (port > UINT16_MAX - 1000U) goto out;
     added.sin_port = htons((uint16_t)(port + 1000U));
+    puts("ADD-IP kernel: enabling heartbeat for peer address 127.0.0.2");
+    fflush(stdout);
     if (feature_set_peer_address_heartbeat(conn, &added) < 0) {
         perror("kernel enable heartbeat for peer address 127.0.0.2");
         goto out;
     }
+    puts("ADD-IP kernel: heartbeat option set; waiting for peer path ACTIVE");
+    fflush(stdout);
     if (feature_wait_peer_address_active(conn, &added) < 0) {
         perror("kernel peer address 127.0.0.2 did not become active");
         goto out;
     }
+    puts("ADD-IP kernel: peer path 127.0.0.2 is ACTIVE");
+    fflush(stdout);
     puts("PASS kernel RFC 5061 ADD-IP: usrsctp peer address 127.0.0.2 became active");
+    puts("ADD-IP kernel: selecting peer 127.0.0.2 as primary");
+    fflush(stdout);
     if (feature_set_primary_address(conn, &added) < 0) {
         perror("kernel SCTP_PRIMARY_ADDR for active peer 127.0.0.2");
         goto out;
