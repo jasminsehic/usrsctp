@@ -2402,3 +2402,12 @@ The investigation is not complete until the reproducer independently demonstrate
 - Preserve that active peer address as response_peer and explicitly select it as the kernel server's primary peer immediately before echoing the tagged request. This is a responder routing choice, not a claim that the kernel automatically failed over. The usrsctp client remains responsible for proving its own original peer path inactive, alternate peer path active, exact tagged echo received, and association established.
 - Commit 277's Linux run passed the scenarios preceding ADD-IP but failed the failover handshake despite 11 drops. FreeBSD passed the fair-bandwidth scheduler on this run, unlike the previous intermittent failure, but later ended with an infrastructure SSH timeout before ADD-IP. A complete FreeBSD result is still outstanding.
 - Next: run both platforms with the echo explicitly routed to client peer 127.0.0.2. Verify exact echo delivery and client path-state assertions; inspect the captured outbound and inbound tuples. Do not accept the test solely on packet drops or server receipt. Linux I-DATA FSN remains deferred.
+
+
+
+### Commit 279 - use per-message SCTP destination for the failover echo
+
+- The Linux run for Commit 278 again passed the pre-ADD-IP matrix and dropped primary-destination traffic. It then failed because the kernel server could not change its association primary to peer 127.0.0.2 after the reciprocal ADD-IP exchange: Linux returned EADDRNOTAVAIL (Cannot assign requested address). This is a responder-only routing failure, not evidence that the client failover itself failed.
+- The kernel server had already confirmed peer 127.0.0.2 active before reciprocal ADD-IP. Preserve that peer sockaddr, but route the one echo with sendto() to that explicit SCTP destination rather than changing the association-wide SCTP_PRIMARY_ADDR. This avoids changing the kernel association's primary state and keeps the test scoped to usrsctp client failover.
+- The client still must receive the exact tagged echo and prove its original peer 127.0.0.1 inactive, alternate 127.0.0.3 active, and association established. The server's targeted echo is not itself a pass.
+- The FreeBSD result from the same run is still being checked for its terminal failure; previous FreeBSD runs have had both intermittent fair-bandwidth failure and vmactions SSH loss. Re-run the full matrix after this change. Linux I-DATA FSN remains deferred.
