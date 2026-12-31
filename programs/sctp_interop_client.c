@@ -1432,10 +1432,14 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
 {
     int attempt, result = -1;
 
+    fprintf(stderr, "ADD-IP client: enabling non-blocking notification wait\\n");
+    fflush(stderr);
     if (usrsctp_set_non_blocking(s, 1) < 0) {
         perror("ADD-IP client set non-blocking");
         return (-1);
     }
+    fprintf(stderr, "ADD-IP client: non-blocking mode enabled\\n");
+    fflush(stderr);
     for (attempt = 0; attempt < 60; attempt++) {
         uint8_t buffer[512];
         struct sctp_rcvinfo info;
@@ -1446,6 +1450,11 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
         union sctp_notification *notification;
 
         memset(&info, 0, sizeof(info));
+        if ((attempt % 5) == 0) {
+            fprintf(stderr, "ADD-IP client: polling peer-address notification attempt=%d\\n",
+                    attempt + 1);
+            fflush(stderr);
+        }
         length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL, &info,
                                &info_length, &info_type, &message_flags);
         if (length < 0) {
