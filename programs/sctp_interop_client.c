@@ -1666,9 +1666,26 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
      * SCTP_PRIMARY_ADDR attempts while the path is unconfirmed can block
      * inside some stack/platform combinations.
      */
-    fprintf(stderr, "ADD-IP client: waiting for reciprocal heartbeat validation before primary selection\n");
+    fprintf(stderr, "ADD-IP client: waiting five seconds for reciprocal heartbeat validation before primary selection\n");
     fflush(stderr);
-    sleep(3);
+    {
+        fd_set readfds;
+        struct timeval delay;
+        int wait_result;
+
+        FD_ZERO(&readfds);
+        FD_SET(control_fd, &readfds);
+        delay.tv_sec = 5;
+        delay.tv_usec = 0;
+        wait_result = select(control_fd + 1, &readfds, NULL, NULL, &delay);
+        if (wait_result < 0 && errno != EINTR) {
+            perror("waiting for reciprocal heartbeat validation");
+            goto out;
+        }
+        fprintf(stderr, "ADD-IP client: heartbeat settling wait completed (select=%d)\n",
+                wait_result);
+        fflush(stderr);
+    }
     fprintf(stderr, "ADD-IP client: selecting reciprocal peer 127.0.0.3 as primary\n");
     fflush(stderr);
     if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
