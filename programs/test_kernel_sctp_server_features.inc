@@ -1457,8 +1457,21 @@ feature_wait_marker(const char *path, unsigned int timeout_seconds)
         errno = EINVAL;
         return (-1);
     }
+    fprintf(stderr, "ADD-IP marker wait: path=%s timeout=%u seconds\\n",
+            path, timeout_seconds);
+    fflush(stderr);
     for (elapsed = 0; elapsed < timeout_seconds; elapsed++) {
-        if (access(path, F_OK) == 0) return (0);
+        if (access(path, F_OK) == 0) {
+            fprintf(stderr, "ADD-IP marker observed: path=%s elapsed=%u seconds\\n",
+                    path, elapsed);
+            fflush(stderr);
+            return (0);
+        }
+        if ((elapsed % 5U) == 0) {
+            fprintf(stderr, "ADD-IP marker still absent: path=%s elapsed=%u seconds\\n",
+                    path, elapsed);
+            fflush(stderr);
+        }
         sleep(1);
     }
     errno = ETIMEDOUT;
