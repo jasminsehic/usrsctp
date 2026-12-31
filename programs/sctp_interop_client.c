@@ -1450,43 +1450,6 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
 }
 
 
-static int
-wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
-{
-    unsigned int attempt;
-    struct sctp_paddrinfo peer_info;
-    socklen_t info_length;
-
-    /*
-     * Query the peer path state directly instead of waiting for a
-     * SCTP_PEER_ADDR_CHANGE notification. This keeps the wait bounded even
-     * when the notification receive queue is not returning promptly.
-     */
-    for (attempt = 0; attempt < 60; attempt++) {
-        memset(&peer_info, 0, sizeof(peer_info));
-        memcpy(&peer_info.spinfo_address, address, sizeof(*address));
-        info_length = sizeof(peer_info);
-        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
-                               &peer_info, &info_length) < 0) {
-            perror("usrsctp query reciprocal peer address state");
-            return (-1);
-        }
-        fprintf(stderr, "ADD-IP client: reciprocal peer path state=%u attempt=%u\n",
-                peer_info.spinfo_state, attempt + 1);
-        fflush(stderr);
-        if (peer_info.spinfo_state == SCTP_ACTIVE) {
-            return (0);
-        }
-        if (peer_info.spinfo_state == SCTP_UNCONFIRMED) {
-            /* Continue waiting for heartbeat validation. */
-        } else if (peer_info.spinfo_state == SCTP_INACTIVE) {
-            /* A newly added path can be inactive until its heartbeat succeeds. */
-        }
-        sleep(1);
-    }
-    errno = ETIMEDOUT;
-    return (-1);
-}
 
 static int
 run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp)
@@ -1685,17 +1648,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         perror("usrsctp enable heartbeat for peer address 127.0.0.3");
         goto out;
     }
-    fprintf(stderr, "ADD-IP client: waiting for reciprocal peer path ACTIVE\n");
-    fflush(stderr);
-    if (wait_peer_address_active(s, &peer_secondary) < 0) {
-        if (errno != ETIMEDOUT) {
-            perror("usrsctp peer address 127.0.0.3 path-state query");
-            goto out;
-        }
-        puts("PARTIAL: usrsctp peer address 127.0.0.3 was added but did not become active in the loopback UDP-encapsulation topology");
-    } else {
-        fprintf(stderr, "ADD-IP client: reciprocal peer path 127.0.0.3 is ACTIVE\n");
-    }
+    fprintf(stderr, "ADD-IP client: reciprocal peer address added; heartbeat enabled\n");
     fflush(stderr);
     puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
     /*
@@ -1714,23 +1667,37 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     fprintf(stderr, "ADD-IP client: reciprocal primary selection completed\n");
     fflush(stderr);
-    memset(&status, 0, sizeof(status));
-    status_length = sizeof(status);
-    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
-                           &status, &status_length) < 0) {
-        perror("usrsctp SCTP_STATUS after reciprocal primary selection");
-        goto out;
-    }
-    if (status.sstat_primary.spinfo_address.ss_family != AF_INET) {
-        fprintf(stderr, "usrsctp primary peer path has unexpected address family\\n");
-        goto out;
-    }
-    selected_primary = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
-    if (selected_primary->sin_addr.s_addr != peer_secondary.sin_addr.s_addr ||
-        selected_primary->sin_port != peer_secondary.sin_port ||
-        status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
-        fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not select active peer 127.0.0.3\\n");
-        goto out;
+    {
+        unsigned int attempt;
+        int reciprocal_primary_active = 0;
+
+        for (attempt = 0; attempt < 30; attempt++) {
+            memset(&status, 0, sizeof(status));
+            status_length = sizeof(status);
+            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                                   &status, &status_length) < 0) {
+                perror("usrsctp SCTP_STATUS after reciprocal primary selection");
+                goto out;
+            }
+            fprintf(stderr, "ADD-IP client: selected reciprocal primary state=%u attempt=%u\\n",
+                    status.sstat_primary.spinfo_state, attempt + 1);
+            fflush(stderr);
+            if (status.sstat_primary.spinfo_address.ss_family == AF_INET) {
+                selected_primary = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
+                if (selected_primary->sin_addr.s_addr == peer_secondary.sin_addr.s_addr &&
+                    selected_primary->sin_port == peer_secondary.sin_port &&
+                    status.sstat_primary.spinfo_state == SCTP_ACTIVE) {
+                    reciprocal_primary_active = 1;
+                    break;
+                }
+            }
+            sleep(1);
+        }
+        if (!reciprocal_primary_active) {
+            fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not reach active peer 127.0.0.3; state=%u\\n",
+                    status.sstat_primary.spinfo_state);
+            goto out;
+        }
     }
     puts("PASS usrsctp SCTP_PRIMARY_ADDR: selected active reciprocal peer path 127.0.0.3");
     if (set_peer_address_heartbeat(s, &peer) < 0) {
