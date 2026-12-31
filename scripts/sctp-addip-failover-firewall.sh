@@ -30,6 +30,7 @@ install)
                 echo "FreeBSD firewall: ipfw module already loaded."
             fi
             old_enable=$(sysctl -n net.inet.ip.fw.enable)
+            echo "FreeBSD firewall: prior enabled state=$old_enable."
             allow_rule=none
             if [ "$old_enable" = "0" ]; then
                 if ! ipfw list | awk 'NF && $1 != 65535 { found=1 } END { exit found ? 1 : 0 }'; then
@@ -42,23 +43,31 @@ install)
             rule1=61000
             while printf '%s\n' "$rules" | grep -qx "$rule1" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 1))" ||
-                  [ "$((rule1 + 1))" = "$allow_rule" ]; do
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 2))" ||
+                  [ "$((rule1 + 2))" = "$allow_rule" ]; do
                 rule1=$((rule1 + 1))
             done
             rule2=$((rule1 + 1))
-            [ "$rule2" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
-            printf 'freebsd %s %s %s %s %s\n' "$rule1" "$rule2" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
+            rule3=$((rule1 + 2))
+            [ "$rule3" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
+            printf 'freebsd %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then
-                echo "FreeBSD firewall: adding temporary allow rule $allow_rule."
+                echo "FreeBSD firewall: adding temporary allow-all rule $allow_rule."
                 ipfw -q add "$allow_rule" allow ip from any to any
             fi
-            echo "FreeBSD firewall: adding primary-path drop rule $rule1."
-            ipfw -q add "$rule1" deny udp from any to 127.0.0.1 9899
+            echo "FreeBSD firewall: explicitly allowing inbound SSH with rule $rule1."
+            ipfw -q add "$rule1" allow tcp from any to any 22
+            echo "FreeBSD firewall: explicitly allowing outbound SSH with rule $rule2."
+            ipfw -q add "$rule2" allow tcp from any 22 to any
+            echo "FreeBSD firewall: adding primary-path drop rule $rule3."
+            ipfw -q add "$rule3" deny udp from any to 127.0.0.1 9899
             if [ "$old_enable" = "0" ]; then
                 echo "FreeBSD firewall: enabling ipfw."
                 sysctl net.inet.ip.fw.enable=1
             fi
-            echo "Installed isolated ipfw rule $rule1 for client-to-kernel primary peer destination 127.0.0.1:9899."
+            echo "FreeBSD firewall: active rules:"
+            ipfw list
+            echo "Installed isolated ipfw rule $rule3 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH explicitly allowed by $rule1/$rule2."
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
     esac
@@ -78,16 +87,15 @@ remove)
         freebsd)
             rule1=$value1
             rule2=$value2
-            allow_rule=$value3
-            old_enable=$value4
-            module_loaded=$value5
-            packets1=$(ipfw show "$rule1" 2>/dev/null | awk 'NR == 1 { print $2 }')
-            packets2=$(ipfw show "$rule2" 2>/dev/null | awk 'NR == 1 { print $2 }')
-            [ -n "$packets1" ] || packets1=0
-            [ -n "$packets2" ] || packets2=0
-            packets=$((packets1 + packets2))
+            rule3=$value3
+            allow_rule=$value4
+            old_enable=$value5
+            module_loaded=$value6
+            packets=$(ipfw show "$rule3" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            [ -n "$packets" ] || packets=0
             ipfw -q delete "$rule1" 2>/dev/null || true
             ipfw -q delete "$rule2" 2>/dev/null || true
+            ipfw -q delete "$rule3" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
             if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
