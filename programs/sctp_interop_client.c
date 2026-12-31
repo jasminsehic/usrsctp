@@ -1562,18 +1562,9 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                            &asconf, sizeof(asconf)) < 0) {
         perror("SCTP_ASCONF_SUPPORTED"); goto out;
     }
-    {
-        socklen_t option_length = sizeof(asconf);
-        asconf.assoc_id = SCTP_FUTURE_ASSOC;
-        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
-                               &asconf, &option_length) < 0) {
-            perror("read SCTP_ASCONF_SUPPORTED");
-            goto out;
-        }
-        fprintf(stderr, "ADD-IP usrsctp ASCONF future-association option=%u length=%u\\n",
-                asconf.assoc_value, (unsigned int)option_length);
-        fflush(stderr);
-    }
+    fprintf(stderr, "ADD-IP usrsctp requested ASCONF for future associations (value=%u)\\n",
+            asconf.assoc_value);
+    fflush(stderr);
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;
