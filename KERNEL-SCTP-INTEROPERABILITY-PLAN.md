@@ -2821,3 +2821,9 @@ The investigation is not complete until the reproducer independently demonstrate
 ### Commit 329 - keep marker polling portable without `UINT_MAX`
 
 - Follow-up to Commit 328: initialize the diagnostic elapsed-time checkpoint to zero and report when at least five additional seconds have elapsed. This avoids introducing an unnecessary `UINT_MAX` dependency into the feature include while preserving the monotonic deadline and nonblocking `sched_yield()` loop. No test assertion or timeout was relaxed.
+
+
+### Commit 330 - use the existing portable time interface for the marker deadline
+
+- Workflow [52984702564](https://github.com/jasminsehic/usrsctp/actions/runs/52984702564) caught a Linux compile failure before test execution: the test server's strict C compilation did not expose `clock_gettime()`/`CLOCK_MONOTONIC` without a POSIX feature-test macro. Avoid changing global feature-test macros for this test executable. Use the already-included portable `gettimeofday()` interface for the bounded marker deadline, retaining nonblocking `access()`/`sched_yield()` polling and the existing timeout. The elapsed-time diagnostic remains seconds-resolution. This is a portability correction; it does not alter protocol assertions.
+- Ubuntu's failure is a compile-only issue in the new marker-wait helper. The FreeBSD job from that run must be checked separately; the latest Linux result does not validate the nonblocking polling behavior.
