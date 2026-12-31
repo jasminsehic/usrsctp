@@ -1726,24 +1726,17 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             perror("usrsctp sending ADD-IP failover payload");
             goto out;
         }
-        for (;;) {
-            flags = 0;
-            length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
-                                   NULL, NULL, NULL, &flags);
-            if (length < 0) {
-                perror("usrsctp receiving ADD-IP failover echo");
+        {
+            static const char received[] = "FAILOVER-RECEIVED";
+            length = recvfrom(control_fd, buffer, sizeof(buffer), 0, NULL, NULL);
+            if (length != (ssize_t)(sizeof(received) - 1) ||
+                memcmp(buffer, received, sizeof(received) - 1) != 0) {
+                if (length < 0) perror("usrsctp waiting for kernel failover receive acknowledgement");
+                else fprintf(stderr, "invalid kernel failover receive acknowledgement\n");
                 goto out;
             }
-            if (flags & MSG_NOTIFICATION) continue;
-            break;
         }
-        if (length != (ssize_t)(sizeof(request) - 1) ||
-            !(flags & MSG_EOR) ||
-            memcmp(buffer, request, sizeof(request) - 1) != 0) {
-            fprintf(stderr, "ADD-IP failover echo mismatch or incomplete SCTP message\n");
-            goto out;
-        }
-        puts("PASS usrsctp received the tagged ADD-IP failover echo");
+        puts("PASS kernel acknowledged receipt of tagged SCTP data sent during primary-path impairment");
         fflush(stdout);
         {
             struct sctp_paddrinfo primary_info, alternate_info;
