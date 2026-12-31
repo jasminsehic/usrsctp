@@ -22,8 +22,12 @@ install)
             command -v kldstat >/dev/null 2>&1 || { echo "kldstat is required." >&2; exit 1; }
             module_loaded=1
             if ! kldstat -q -m ipfw; then
+                echo "FreeBSD firewall: loading ipfw module."
                 kldload ipfw
                 module_loaded=0
+                echo "FreeBSD firewall: ipfw module loaded."
+            else
+                echo "FreeBSD firewall: ipfw module already loaded."
             fi
             old_enable=$(sysctl -n net.inet.ip.fw.enable)
             allow_rule=none
@@ -44,9 +48,16 @@ install)
             rule2=$((rule1 + 1))
             [ "$rule2" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
             printf 'freebsd %s %s %s %s %s\n' "$rule1" "$rule2" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
-            if [ "$allow_rule" != "none" ]; then ipfw -q add "$allow_rule" allow ip from any to any; fi
+            if [ "$allow_rule" != "none" ]; then
+                echo "FreeBSD firewall: adding temporary allow rule $allow_rule."
+                ipfw -q add "$allow_rule" allow ip from any to any
+            fi
+            echo "FreeBSD firewall: adding primary-path drop rule $rule1."
             ipfw -q add "$rule1" deny udp from any to 127.0.0.1 9899
-            if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=1; fi
+            if [ "$old_enable" = "0" ]; then
+                echo "FreeBSD firewall: enabling ipfw."
+                sysctl net.inet.ip.fw.enable=1
+            fi
             echo "Installed isolated ipfw rule $rule1 for client-to-kernel primary peer destination 127.0.0.1:9899."
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
