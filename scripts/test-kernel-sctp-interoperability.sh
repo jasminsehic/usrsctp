@@ -406,6 +406,8 @@ run_scenario()
             : >"$failover_go"
             echo "Harness: created GO marker $failover_go."
             ls -l "$failover_go"
+            echo "Harness: signalling kernel server pid $SERVER_PID with SIGUSR1."
+            kill -USR1 "$SERVER_PID"
             attempt=0
             while [ ! -f "$failover_done" ]; do
                 if [ "$attempt" -ge 60 ]; then
