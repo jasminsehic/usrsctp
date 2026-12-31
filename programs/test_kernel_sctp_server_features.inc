@@ -1503,18 +1503,9 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                    &asconf, sizeof(asconf)) < 0) {
         perror("kernel SCTP_ASCONF_SUPPORTED"); goto out;
     }
-    {
-        socklen_t option_length = sizeof(asconf);
-        asconf.assoc_id = SCTP_FUTURE_ASSOC;
-        if (getsockopt(listener, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
-                       &asconf, &option_length) < 0) {
-            perror("kernel read SCTP_ASCONF_SUPPORTED");
-            goto out;
-        }
-        fprintf(stderr, "ADD-IP kernel ASCONF future-association option=%u length=%u\\n",
-                asconf.assoc_value, (unsigned int)option_length);
-        fflush(stderr);
-    }
+    fprintf(stderr, "ADD-IP kernel requested ASCONF for future associations (value=%u)\\n",
+            asconf.assoc_value);
+    fflush(stderr);
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;
