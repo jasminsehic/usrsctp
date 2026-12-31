@@ -16,6 +16,7 @@ CAPTURE_PID=
 CLIENT_PID=
 PROXY_PID=
 FAILOVER_PID=
+FAILOVER_MONITOR_PID=
 LIVE_CAPTURE_PID=
 FAILOVER_STATE_FILE=
 ADDIP_ADDRESS_CONFIGURED=0
@@ -33,6 +34,7 @@ cleanup()
     if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
     if [ -n "$LIVE_CAPTURE_PID" ]; then kill -INT "$LIVE_CAPTURE_PID" 2>/dev/null || true; wait "$LIVE_CAPTURE_PID" 2>/dev/null || true; fi
+    if [ -n "$FAILOVER_MONITOR_PID" ]; then kill "$FAILOVER_MONITOR_PID" 2>/dev/null || true; wait "$FAILOVER_MONITOR_PID" 2>/dev/null || true; fi
     if [ -n "$FAILOVER_PID" ]; then kill "$FAILOVER_PID" 2>/dev/null || true; wait "$FAILOVER_PID" 2>/dev/null || true; fi
     if [ -n "$FAILOVER_STATE_FILE" ] && [ -f "$FAILOVER_STATE_FILE" ]; then
         sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" 2>/dev/null || true
@@ -428,6 +430,19 @@ run_scenario()
             ls -l "$failover_release"
         ) &
         FAILOVER_PID=$!
+        if [ "$(uname -s)" = "FreeBSD" ]; then
+            (
+                elapsed=0
+                while [ "$elapsed" -lt 120 ]; do
+                    sleep 10
+                    elapsed=$((elapsed + 10))
+                    if [ -f "$FAILOVER_STATE_FILE" ]; then
+                        sh "$FAILOVER_HELPER" snapshot "$FAILOVER_STATE_FILE" "after-${elapsed}s" >>"$failover_log" 2>&1 || true
+                    fi
+                done
+            ) &
+            FAILOVER_MONITOR_PID=$!
+        fi
         tcpdump -l -nn -tt -i "$CAPTURE_INTERFACE" \
             'udp and (port 9899 or port 9902) and (host 127.0.0.1 or host 127.0.0.2 or host 127.0.0.3)' &
         LIVE_CAPTURE_PID=$!
@@ -507,6 +522,11 @@ run_scenario()
     if [ "$feature_mode" = "addip" ]; then
         if wait "$FAILOVER_PID"; then failover_status=0; else failover_status=$?; fi
         FAILOVER_PID=
+        if [ -n "$FAILOVER_MONITOR_PID" ]; then
+            kill "$FAILOVER_MONITOR_PID" 2>/dev/null || true
+            wait "$FAILOVER_MONITOR_PID" 2>/dev/null || true
+            FAILOVER_MONITOR_PID=
+        fi
         [ -f "$failover_log" ] && cat "$failover_log"
         [ "$failover_status" -eq 0 ] || {
             echo "$description: primary-path impairment/failover verification failed." >&2
