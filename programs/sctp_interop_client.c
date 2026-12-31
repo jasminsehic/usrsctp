@@ -1813,13 +1813,18 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     {
         static const char go[] = "FAILOVER-GO";
-        ssize_t length = recv(control_fd, buffer, sizeof(buffer), 0);
+        ssize_t length;
+        fprintf(stderr, "ADD-IP client: waiting for impairment harness GO message\n");
+        fflush(stderr);
+        length = recv(control_fd, buffer, sizeof(buffer), 0);
         if (length != (ssize_t)(sizeof(go) - 1) ||
             memcmp(buffer, go, sizeof(go) - 1) != 0) {
             if (length < 0) perror("ADD-IP waiting for failover impairment");
             else fprintf(stderr, "invalid ADD-IP failover go message\n");
             goto out;
         }
+        fprintf(stderr, "ADD-IP client: received impairment harness GO message\n");
+        fflush(stderr);
     }
     {
         static const char request[] = "usrsctp-kernel-addip-failover-check-v1";
