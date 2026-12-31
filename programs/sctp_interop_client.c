@@ -1743,36 +1743,58 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             fprintf(stderr, "ADD-IP failover echo mismatch or incomplete SCTP message\n");
             goto out;
         }
-        memset(&status, 0, sizeof(status));
-        status_length = sizeof(status);
-        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
-                               &status, &status_length) < 0 ||
-            status.sstat_state != SCTP_ESTABLISHED) {
-            perror("usrsctp association did not remain established during ADD-IP failover");
-            goto out;
-        }
+        puts("PASS usrsctp received the tagged ADD-IP failover echo");
+        fflush(stdout);
         {
             struct sctp_paddrinfo primary_info, alternate_info;
-            socklen_t info_length = sizeof(primary_info);
-            memset(&primary_info, 0, sizeof(primary_info));
-            memcpy(&primary_info.spinfo_address, &peer, sizeof(peer));
-            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
-                                   &primary_info, &info_length) < 0) {
-                perror("usrsctp query failed primary peer path");
-                goto out;
+            socklen_t info_length;
+            unsigned int attempt;
+            int failover_confirmed = 0;
+
+            /*
+             * The data echo can arrive before the retransmission/heartbeat
+             * machinery has marked the impaired path inactive. Wait for the
+             * bounded path-state transition instead of sampling it once.
+             */
+            for (attempt = 0; attempt < 30; attempt++) {
+                memset(&status, 0, sizeof(status));
+                status_length = sizeof(status);
+                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                                       &status, &status_length) < 0) {
+                    perror("usrsctp query association state during ADD-IP failover");
+                    goto out;
+                }
+                if (status.sstat_state != SCTP_ESTABLISHED) {
+                    fprintf(stderr, "usrsctp association left ESTABLISHED during ADD-IP failover: state=%u\n",
+                            status.sstat_state);
+                    goto out;
+                }
+                memset(&primary_info, 0, sizeof(primary_info));
+                memcpy(&primary_info.spinfo_address, &peer, sizeof(peer));
+                info_length = sizeof(primary_info);
+                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                                       &primary_info, &info_length) < 0) {
+                    perror("usrsctp query failed primary peer path");
+                    goto out;
+                }
+                memset(&alternate_info, 0, sizeof(alternate_info));
+                memcpy(&alternate_info.spinfo_address, &peer_secondary,
+                       sizeof(peer_secondary));
+                info_length = sizeof(alternate_info);
+                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                                       &alternate_info, &info_length) < 0) {
+                    perror("usrsctp query alternate peer path");
+                    goto out;
+                }
+                if (primary_info.spinfo_state == SCTP_INACTIVE &&
+                    alternate_info.spinfo_state == SCTP_ACTIVE) {
+                    failover_confirmed = 1;
+                    break;
+                }
+                sleep(1);
             }
-            memset(&alternate_info, 0, sizeof(alternate_info));
-            memcpy(&alternate_info.spinfo_address, &peer_secondary,
-                   sizeof(peer_secondary));
-            info_length = sizeof(alternate_info);
-            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
-                                   &alternate_info, &info_length) < 0) {
-                perror("usrsctp query alternate peer path");
-                goto out;
-            }
-            if (primary_info.spinfo_state != SCTP_INACTIVE ||
-                alternate_info.spinfo_state != SCTP_ACTIVE) {
-                fprintf(stderr, "usrsctp path states after failover: primary=%u alternate=%u\n",
+            if (!failover_confirmed) {
+                fprintf(stderr, "usrsctp path states after failover timeout: primary=%u alternate=%u\n",
                         primary_info.spinfo_state, alternate_info.spinfo_state);
                 goto out;
             }
