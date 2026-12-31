@@ -1723,10 +1723,15 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     fprintf(stderr, "ADD-IP client: reciprocal primary selection completed\n");
     fflush(stderr);
     {
-        unsigned int attempt;
+        struct timespec start, now;
+        unsigned int attempt = 0;
         int reciprocal_primary_active = 0;
 
-        for (attempt = 0; attempt < 30; attempt++) {
+        if (clock_gettime(CLOCK_MONOTONIC, &start) < 0) {
+            perror("ADD-IP reading primary activation start time");
+            goto out;
+        }
+        while (!reciprocal_primary_active) {
             memset(&status, 0, sizeof(status));
             status_length = sizeof(status);
             if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
@@ -1734,9 +1739,6 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                 perror("usrsctp SCTP_STATUS after reciprocal primary selection");
                 goto out;
             }
-            fprintf(stderr, "ADD-IP client: selected reciprocal primary state=%u attempt=%u\n",
-                    status.sstat_primary.spinfo_state, attempt + 1);
-            fflush(stderr);
             if (status.sstat_primary.spinfo_address.ss_family == AF_INET) {
                 selected_primary = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
                 if (selected_primary->sin_addr.s_addr == peer_secondary.sin_addr.s_addr &&
@@ -1746,12 +1748,22 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                     break;
                 }
             }
-            sleep(1);
-        }
-        if (!reciprocal_primary_active) {
-            fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not reach active peer 127.0.0.3; state=%u\n",
-                    status.sstat_primary.spinfo_state);
-            goto out;
+            if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) {
+                perror("ADD-IP reading primary activation time");
+                goto out;
+            }
+            if (now.tv_sec - start.tv_sec >= 30) {
+                fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not reach active peer 127.0.0.3; state=%u\n",
+                        status.sstat_primary.spinfo_state);
+                errno = ETIMEDOUT;
+                goto out;
+            }
+            if ((attempt++ % 1000U) == 0) {
+                fprintf(stderr, "ADD-IP client: selected reciprocal primary state=%u while awaiting activation\n",
+                        status.sstat_primary.spinfo_state);
+                fflush(stderr);
+            }
+            sched_yield();
         }
     }
     puts("PASS usrsctp SCTP_PRIMARY_ADDR: selected active reciprocal peer path 127.0.0.3");
