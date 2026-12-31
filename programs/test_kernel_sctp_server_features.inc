@@ -1437,7 +1437,7 @@ static int
 serve_addip(uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
-    struct sockaddr_in local, added, original_peer, response_peer;
+    struct sockaddr_in local, added, original_peer;
     struct sctp_assoc_value asconf;
     struct sctp_event event;
     struct timeval control_timeout = {60, 0};
@@ -1570,7 +1570,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     puts("PASS kernel SCTP_PRIMARY_ADDR: selected and queried active peer path 127.0.0.2");
     fflush(stdout);
-    response_peer = added;
     memset(&added, 0, sizeof(added));
 #if defined(__FreeBSD__)
     added.sin_len = sizeof(added);
@@ -1692,16 +1691,16 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         puts("PASS kernel received tagged request sent over the usrsctp alternate peer path; returning echo");
         fflush(stdout);
         /*
-         * Route only this response to the client's secondary local address.
-         * This keeps the kernel endpoint a responder; only the usrsctp
-         * client's original outbound peer path is under impairment.
+         * The impairment is intentionally directional: it suppresses only
+         * usrsctp-to-kernel traffic to the original peer address. Return the
+         * echo over the kernel association's restored original primary path,
+         * which remains available in the reverse direction.
          */
-        if (sendto(conn, received, (size_t)length, 0,
-                   (struct sockaddr *)&response_peer, sizeof(response_peer)) != length) {
-            perror("kernel echoing ADD-IP failover payload to client secondary address");
+        if (send(conn, received, (size_t)length, 0) != length) {
+            perror("kernel echoing ADD-IP failover payload");
             goto out;
         }
-        puts("PASS kernel sent failover echo to client secondary peer address 127.0.0.2");
+        puts("PASS kernel returned failover echo over the unimpaired reverse direction");
         fflush(stdout);
         puts("PASS kernel ADD-IP failover: received and echoed tagged SCTP payload while impairment was active");
         fflush(stdout);
