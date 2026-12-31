@@ -2411,3 +2411,12 @@ The investigation is not complete until the reproducer independently demonstrate
 - The kernel server had already confirmed peer 127.0.0.2 active before reciprocal ADD-IP. Preserve that peer sockaddr, but route the one echo with sendto() to that explicit SCTP destination rather than changing the association-wide SCTP_PRIMARY_ADDR. This avoids changing the kernel association's primary state and keeps the test scoped to usrsctp client failover.
 - The client still must receive the exact tagged echo and prove its original peer 127.0.0.1 inactive, alternate 127.0.0.3 active, and association established. The server's targeted echo is not itself a pass.
 - The FreeBSD result from the same run is still being checked for its terminal failure; previous FreeBSD runs have had both intermittent fair-bandwidth failure and vmactions SSH loss. Re-run the full matrix after this change. Linux I-DATA FSN remains deferred.
+
+
+
+### Commit 280 - wait for path failure detection after the tagged echo
+
+- The Commit 279 Linux run [52913117659](https://github.com/jasminsehic/usrsctp/actions/runs/52913117659) passed the pre-ADD-IP scenarios and dropped primary-destination packets. The kernel responder accepted the request and successfully used sendto() to address the echo to the client's secondary SCTP peer address 127.0.0.2. The client still did not signal completion.
+- The prior client implementation sampled both path states only once, immediately after receiving the echo. With a 1-second heartbeat interval and pathmaxrxt=2, the data echo can arrive before the retransmission/heartbeat machinery has transitioned the impaired path to SCTP_INACTIVE. Replaced the one-shot sample with a bounded 30-second poll that requires the association to remain ESTABLISHED, the original peer path to become INACTIVE, and the alternate peer path to remain ACTIVE. Added an explicit progress line when the tagged echo is received so a future failure distinguishes delivery from path-state convergence.
+- The kernel response remains explicitly addressed to the previously validated client secondary peer address; the kernel endpoint is not being claimed to auto-failover.
+- The FreeBSD job in that run was cancelled when the plan update triggered the newer run; no FreeBSD result is inferred from it. Next: run both platforms on this path-state convergence change, verify echo delivery and state transition, and inspect the final logs. Linux I-DATA FSN remains deferred.
