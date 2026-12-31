@@ -1582,19 +1582,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
     fflush(stdout);
-    memset(&original_peer, 0, sizeof(original_peer));
-#if defined(__FreeBSD__)
-    original_peer.sin_len = sizeof(original_peer);
-#endif
-    original_peer.sin_family = AF_INET;
-    original_peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    original_peer.sin_port = htons((uint16_t)(port + 1000U));
-    if (feature_set_primary_address(conn, &original_peer) < 0) {
-        perror("kernel restore original primary peer path 127.0.0.1");
-        goto out;
-    }
-    puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
-    fflush(stdout);
     if (remote_udp > UINT16_MAX - 1000U) goto out;
     {
         struct sockaddr_in control_target;
@@ -1634,6 +1621,25 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             else fprintf(stderr, "invalid ADD-IP failover readiness message\n");
             goto out;
         }
+        /*
+         * The client sends FAILOVER-READY only after it has processed the
+         * reciprocal ADD-IP notification and restored its original primary.
+         * Restore the kernel peer path here, using the SCTP port (not the
+         * UDP control port), before the harness installs the impairment.
+         */
+        memset(&original_peer, 0, sizeof(original_peer));
+#if defined(__FreeBSD__)
+        original_peer.sin_len = sizeof(original_peer);
+#endif
+        original_peer.sin_family = AF_INET;
+        original_peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        original_peer.sin_port = htons(port);
+        if (feature_set_primary_address(conn, &original_peer) < 0) {
+            perror("kernel restore original primary peer path 127.0.0.1");
+            goto out;
+        }
+        puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
+        fflush(stdout);
         if (feature_write_marker(ready_file) < 0 ||
             feature_wait_marker(go_file, 60) < 0) {
             perror("ADD-IP waiting for impairment installation");
