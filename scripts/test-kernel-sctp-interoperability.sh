@@ -337,11 +337,11 @@ run_scenario()
     elif [ "$feature_mode" = "one-to-many" ]; then
         "$SERVER" --feature-one-to-many --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "addip" ]; then
-        mkfifo "$TMP_DIR/addip-failover.go"
+        mkfifo "$TMP_DIR/addip-failover.go" "$TMP_DIR/addip-failover.release"
         SCTP_ADDIP_FAILOVER_READY_FILE="$TMP_DIR/addip-failover.ready" \
         SCTP_ADDIP_FAILOVER_GO_FIFO="$TMP_DIR/addip-failover.go" \
         SCTP_ADDIP_FAILOVER_DONE_FILE="$TMP_DIR/addip-failover.done" \
-        SCTP_ADDIP_FAILOVER_RELEASE_FILE="$TMP_DIR/addip-failover.release" \
+        SCTP_ADDIP_FAILOVER_RELEASE_FIFO="$TMP_DIR/addip-failover.release" \
             "$SERVER" --feature-addip --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$SERVER" --feature-auth "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
@@ -418,7 +418,8 @@ run_scenario()
                 attempt=$((attempt + 1))
             done
             sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
-            : >"$failover_release"
+            printf 'GO' >"$failover_release"
+            echo "Harness: delivered cleanup-release token through FIFO $failover_release."
         ) &
         FAILOVER_PID=$!
         tcpdump -l -nn -tt -i "$CAPTURE_INTERFACE" \
