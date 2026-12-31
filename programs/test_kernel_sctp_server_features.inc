@@ -1438,6 +1438,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
     struct sockaddr_in local, added, original_peer;
+    struct sockaddr_storage control_client;
+    socklen_t control_client_length = sizeof(control_client);
     struct sctp_assoc_value asconf;
     struct sctp_event event;
     struct timeval control_timeout = {60, 0};
@@ -1604,8 +1606,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     {
         uint8_t control_message[64];
-        struct sockaddr_storage control_client;
-        socklen_t control_client_length = sizeof(control_client);
         ssize_t control_length;
 
         if (ready_file == NULL || go_file == NULL || done_file == NULL ||
@@ -1691,29 +1691,30 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         puts("PASS kernel received tagged request sent over the usrsctp alternate peer path; returning echo");
         fflush(stdout);
         /*
-         * The impairment is intentionally directional: it suppresses only
-         * usrsctp-to-kernel traffic to the original peer address. Explicitly
-         * address the response to the original client address so the echo
-         * returns over the unimpaired reverse direction.
+         * Confirm the SCTP payload over the separate test-control channel.
+         * The payload itself has already crossed the impaired SCTP path; the
+         * control acknowledgement avoids making this one-way failover test
+         * depend on reverse-path address selection.
          */
-        if (sendto(conn, received, (size_t)length, 0,
-                   (struct sockaddr *)&original_peer, sizeof(original_peer)) != length) {
-            perror("kernel echoing ADD-IP failover payload to original client address");
+        if (sendto(control_fd, "FAILOVER-RECEIVED",
+                   sizeof("FAILOVER-RECEIVED") - 1, 0,
+                   (struct sockaddr *)&control_client,
+                   control_client_length) !=
+            (ssize_t)(sizeof("FAILOVER-RECEIVED") - 1)) {
+            perror("kernel failover receive acknowledgement");
             goto out;
         }
-        puts("PASS kernel returned failover echo to original client address 127.0.0.1");
-        fflush(stdout);
-        puts("PASS kernel ADD-IP failover: received and echoed tagged SCTP payload while impairment was active");
+        puts("PASS kernel received tagged SCTP payload over alternate peer path 127.0.0.3");
         fflush(stdout);
     }
     {
         uint8_t control_message[64];
-        struct sockaddr_storage control_client;
-        socklen_t control_client_length = sizeof(control_client);
-        ssize_t control_length = recvfrom(control_fd, control_message,
-                                          sizeof(control_message), 0,
-                                          (struct sockaddr *)&control_client,
-                                          &control_client_length);
+        ssize_t control_length;
+        control_client_length = sizeof(control_client);
+        control_length = recvfrom(control_fd, control_message,
+                                  sizeof(control_message), 0,
+                                  (struct sockaddr *)&control_client,
+                                  &control_client_length);
 
         if (control_length != (ssize_t)(sizeof("FAILOVER-DONE") - 1) ||
             memcmp(control_message, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1) != 0) {
