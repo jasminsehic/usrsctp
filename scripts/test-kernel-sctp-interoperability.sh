@@ -379,7 +379,18 @@ run_scenario()
             while [ ! -f "$failover_ready" ]; do
                 if [ "$attempt" -ge 60 ]; then
                     echo "Harness: timed out waiting for both ADD-IP paths to become active." >>"$failover_log"
+                    echo "Harness: readiness marker path at timeout: $failover_ready" >>"$failover_log"
+                    ls -ld "$TMP_DIR" >>"$failover_log" 2>&1 || true
+                    ls -l "$failover_ready" >>"$failover_log" 2>&1 || true
                     exit 1
+                fi
+                if [ $((attempt % 5)) -eq 0 ]; then
+                    if [ -f "$failover_ready" ]; then
+                        echo "Harness: readiness marker became visible during diagnostic check." >>"$failover_log"
+                    else
+                        echo "Harness: marker not visible yet; checking directory $TMP_DIR." >>"$failover_log"
+                        ls -ld "$TMP_DIR" >>"$failover_log" 2>&1 || true
+                    fi
                 fi
                 sleep 1
                 attempt=$((attempt + 1))
