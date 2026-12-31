@@ -2455,3 +2455,14 @@ The investigation is not complete until the reproducer independently demonstrate
 
 - Workflow [52926477205](https://github.com/jasminsehic/usrsctp/actions/runs/52926477205) failed at compilation on both Linux and FreeBSD because the client no longer uses the SCTP recv flags variable after switching the failover acknowledgement to the control channel. Both compilers correctly treat the unused variable as an error.
 - Removed the obsolete local variable. No runtime result is available for the new control-acknowledgement design yet; the next CI run is the first valid build/test of that change.
+
+
+
+### Commit 285 - record first Linux failover pass and FreeBSD infrastructure failure
+
+- Workflow [52926802624](https://github.com/jasminsehic/usrsctp/actions/runs/52926802624) completed with Ubuntu 24.04 success and FreeBSD 15 failure. Ubuntu passed all 27 scenario invocations. The new one-way failover scenario passed its data-plane and state assertions: the primary-destination impairment dropped 25 UDP packets; the kernel validated the tagged request received over alternate peer 127.0.0.3; the client received the control acknowledgement; the original peer path became INACTIVE; the alternate remained ACTIVE; the association remained ESTABLISHED; and scoped impairment rules were removed.
+- FreeBSD passed all scenarios through one-to-many, then vmactions lost its SSH connection during the ADD-IP setup with "Timeout, server 127.0.0.1 not responding" / "ssh exited with code 255". It did not execute the ADD-IP failover test, so this is an infrastructure failure and not a FreeBSD failover result.
+- The FreeBSD logs also update Phase 2 status: I-DATA message delivery passed for IPv4 and IPv6, and all six scheduler invocations passed their current assertions, but the logged interleaved count was zero for both base I-DATA address families and all scheduler cases. Therefore the Phase 2 interleaving items are still open; passing message reassembly is not evidence of interleaving. Restore/read back max-burst 1 and add deterministic competing partial-message assertions as already specified in the Phase 2 checklist.
+- Phase 5 remains partially open: AUTH, reciprocal ADD-IP, active peer paths and primary selection are covered in earlier successful runs; initial multihoming, address removal and FreeBSD failover verification remain outstanding.
+- Phase 7 now has a working scoped path impairment and a successful Linux failover proof, but cross-platform acceptance and repeatability are still outstanding. The PR must not be called complete until FreeBSD completes the ADD-IP failover test and the Linux/FreeBSD matrix is repeated successfully.
+- Corrected stale "echo" wording in the client and server progress messages because the test now verifies SCTP request delivery using a separate control acknowledgement. This is explicitly a one-way usrsctp client failover test, not bidirectional failover.
