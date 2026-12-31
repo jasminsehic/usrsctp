@@ -1487,7 +1487,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
     const char *go_fifo = getenv("SCTP_ADDIP_FAILOVER_GO_FIFO");
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
-    const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
+    const char *release_fifo = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FIFO");
     int association_up = 0, address_added = 0;
 
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
@@ -1669,7 +1669,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         uint8_t control_message[64];
         ssize_t control_length;
 
-        if (ready_file == NULL || go_fifo == NULL || done_file == NULL || release_file == NULL) {
+        if (ready_file == NULL || go_fifo == NULL || done_file == NULL || release_fifo == NULL) {
             fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
             goto out;
         }
@@ -1804,8 +1804,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             goto out;
         }
         if (feature_write_marker(done_file) < 0 ||
-            feature_wait_marker(release_file, 60) < 0) {
-            perror("ADD-IP waiting for impairment cleanup");
+            feature_wait_for_go_fifo(release_fifo) < 0) {
+            perror("ADD-IP waiting for impairment cleanup release");
             goto out;
         }
         if (sendto(control_fd, "FAILOVER-RELEASE", sizeof("FAILOVER-RELEASE") - 1,
