@@ -4,6 +4,8 @@
  * Usage: test_kernel_sctp_server --ip4|--ip6 sctp-port remote-udp-port
  */
 
+#define _POSIX_C_SOURCE 200809L
+
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/time.h>
