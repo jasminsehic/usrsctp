@@ -1791,7 +1791,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                 goto out;
             }
         }
-        puts("PASS usrsctp ADD-IP failover: tagged echo received; primary peer inactive, alternate 127.0.0.3 active, association established");
+        puts("PASS usrsctp ADD-IP failover: kernel confirmed tagged data; primary peer inactive, alternate 127.0.0.3 active, association established");
         fflush(stdout);
     }
     if (sendto(control_fd, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1, 0,
