@@ -1667,7 +1667,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: waiting for client peer-path activation and FAILOVER-READY");
         fflush(stdout);
-        fflush(stdout);
         control_length = recvfrom(control_fd, control_message, sizeof(control_message),
                                   0, (struct sockaddr *)&control_client,
                                   &control_client_length);
