@@ -661,7 +661,7 @@ test_client_stream_reset(struct socket *s, int control_fd)
             ntohs(ready_stream) != RESET_CLIENT_STREAM ||
             ntohs(ready_sequence) != 703 || ntohs(ready_flags) != 0 ||
             memcmp(ready + HEADER, "SCTPTEST", 8) != 0) {
-            fprintf(stderr, "invalid client-reset readiness message\\n");
+            fprintf(stderr, "invalid client-reset readiness message\n");
             return -1;
         }
     }
@@ -1452,11 +1452,13 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     struct sctp_event event;
     struct socket *s = NULL;
     struct sockaddr_in control_local;
+    struct sockaddr_storage control_server;
+    socklen_t control_server_length = sizeof(control_server);
     struct sctp_setprim primary;
     struct sctp_status status;
     const struct sockaddr_in *selected_primary;
     socklen_t status_length;
-    struct timeval control_timeout = {15, 0};
+    struct timeval control_timeout = {60, 0};
     uint8_t buffer[512];
     int control_fd = -1, association_up = 0, rc = 1;
 
@@ -1570,7 +1572,9 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
      * dynamically added address on the current one-to-one socket API path.
      */
     {
-        ssize_t length = recv(control_fd, buffer, sizeof(buffer), 0);
+        ssize_t length = recvfrom(control_fd, buffer, sizeof(buffer), 0,
+                                  (struct sockaddr *)&control_server,
+                                  &control_server_length);
         if (length != 8 || memcmp(buffer, "ADDIP-OK", 8) != 0) {
             if (length < 0) perror("ADD-IP waiting for kernel control confirmation");
             else fprintf(stderr, "invalid ADD-IP control confirmation length=%ld\\n", (long)length);
@@ -1660,6 +1664,107 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         goto out;
     }
     puts("PASS usrsctp SCTP_PRIMARY_ADDR: selected active reciprocal peer path 127.0.0.3");
+    /*
+     * Restore the original 127.0.0.1 path on both endpoints. The harness
+     * will suppress only this path, leaving reciprocal 127.0.0.3 available.
+     */
+    memset(&primary, 0, sizeof(primary));
+    memcpy(&primary.ssp_addr, &peer, sizeof(peer));
+    primary.ssp_assoc_id = 0;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
+                           &primary, sizeof(primary)) < 0) {
+        perror("usrsctp restore original primary peer path 127.0.0.1");
+        goto out;
+    }
+    memset(&status, 0, sizeof(status));
+    status_length = sizeof(status);
+    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                           &status, &status_length) < 0 ||
+        status.sstat_primary.spinfo_address.ss_family != AF_INET ||
+        ((const struct sockaddr_in *)&status.sstat_primary.spinfo_address)->sin_addr.s_addr !=
+            peer.sin_addr.s_addr ||
+        status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
+        perror("usrsctp verify restored original primary peer path");
+        goto out;
+    }
+    puts("PASS usrsctp SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
+    fflush(stdout);
+    if (sendto(control_fd, "FAILOVER-READY", sizeof("FAILOVER-READY") - 1, 0,
+               (struct sockaddr *)&control_server, control_server_length) !=
+        (ssize_t)(sizeof("FAILOVER-READY") - 1)) {
+        perror("ADD-IP failover readiness notification");
+        goto out;
+    }
+    {
+        static const char go[] = "FAILOVER-GO";
+        ssize_t length = recv(control_fd, buffer, sizeof(buffer), 0);
+        if (length != (ssize_t)(sizeof(go) - 1) ||
+            memcmp(buffer, go, sizeof(go) - 1) != 0) {
+            if (length < 0) perror("ADD-IP waiting for failover impairment");
+            else fprintf(stderr, "invalid ADD-IP failover go message\n");
+            goto out;
+        }
+    }
+    {
+        static const char request[] = "usrsctp-kernel-addip-failover-check-v1";
+        struct sctp_sndinfo send_info;
+        int flags = 0;
+        ssize_t length;
+
+        memset(&send_info, 0, sizeof(send_info));
+        send_info.snd_sid = 0;
+        send_info.snd_ppid = htonl(0x41444631U);
+        if (usrsctp_sendv(s, request, sizeof(request) - 1, NULL, 0,
+                          &send_info, sizeof(send_info), SCTP_SENDV_SNDINFO, 0) !=
+            (ssize_t)(sizeof(request) - 1)) {
+            perror("usrsctp sending ADD-IP failover payload");
+            goto out;
+        }
+        for (;;) {
+            flags = 0;
+            length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
+                                   NULL, NULL, NULL, &flags);
+            if (length < 0) {
+                perror("usrsctp receiving ADD-IP failover echo");
+                goto out;
+            }
+            if (flags & MSG_NOTIFICATION) continue;
+            break;
+        }
+        if (length != (ssize_t)(sizeof(request) - 1) ||
+            !(flags & MSG_EOR) ||
+            memcmp(buffer, request, sizeof(request) - 1) != 0) {
+            fprintf(stderr, "ADD-IP failover echo mismatch or incomplete SCTP message\n");
+            goto out;
+        }
+        memset(&status, 0, sizeof(status));
+        status_length = sizeof(status);
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                               &status, &status_length) < 0 ||
+            status.sstat_state != SCTP_ESTABLISHED) {
+            perror("usrsctp association did not remain established during ADD-IP failover");
+            goto out;
+        }
+        puts("PASS usrsctp ADD-IP failover: tagged SCTP echo received and association remained established");
+        fflush(stdout);
+    }
+    if (sendto(control_fd, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1, 0,
+               (struct sockaddr *)&control_server, control_server_length) !=
+        (ssize_t)(sizeof("FAILOVER-DONE") - 1)) {
+        perror("ADD-IP failover completion notification");
+        goto out;
+    }
+    {
+        static const char release[] = "FAILOVER-RELEASE";
+        ssize_t length = recv(control_fd, buffer, sizeof(buffer), 0);
+        if (length != (ssize_t)(sizeof(release) - 1) ||
+            memcmp(buffer, release, sizeof(release) - 1) != 0) {
+            if (length < 0) perror("ADD-IP waiting for impairment cleanup");
+            else fprintf(stderr, "invalid ADD-IP failover release message\n");
+            goto out;
+        }
+    }
+    puts("PASS usrsctp ADD-IP failover: primary-path impairment removed after successful alternate-path exchange");
     fflush(stdout);
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("ADD-IP graceful shutdown");

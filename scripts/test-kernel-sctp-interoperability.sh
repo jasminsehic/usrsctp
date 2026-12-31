@@ -15,6 +15,8 @@ SERVER_PID=
 CAPTURE_PID=
 CLIENT_PID=
 PROXY_PID=
+FAILOVER_PID=
+FAILOVER_STATE_FILE=
 ADDIP_ADDRESS_CONFIGURED=0
 ADDIP_PEER_ADDRESS_CONFIGURED=0
 
@@ -29,6 +31,10 @@ cleanup()
     if [ -n "$CLIENT_PID" ]; then kill "$CLIENT_PID" 2>/dev/null || true; fi
     if [ -n "$SERVER_PID" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$CAPTURE_PID" ]; then kill -INT "$CAPTURE_PID" 2>/dev/null || true; fi
+    if [ -n "$FAILOVER_PID" ]; then kill "$FAILOVER_PID" 2>/dev/null || true; wait "$FAILOVER_PID" 2>/dev/null || true; fi
+    if [ -n "$FAILOVER_STATE_FILE" ] && [ -f "$FAILOVER_STATE_FILE" ]; then
+        sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" 2>/dev/null || true
+    fi
     if [ -n "$PROXY_PID" ]; then kill -TERM "$PROXY_PID" 2>/dev/null || true; wait "$PROXY_PID" 2>/dev/null || true; fi
     if [ "$ADDIP_ADDRESS_CONFIGURED" = "1" ]; then
         case "$(uname -s)" in
@@ -68,6 +74,7 @@ ST_CLIENT="$CLIENT_DIR/st_client"
 HTTP_CLIENT="$CLIENT_DIR/http_client"
 HTTP_UPCALL="$CLIENT_DIR/http_client_upcall"
 PROXY="$CLIENT_DIR/sctp_udp_impairment_proxy"
+FAILOVER_HELPER="$ROOT_DIR/scripts/sctp-addip-failover-firewall.sh"
 FEATURE_CLIENT="$CLIENT_DIR/sctp_interop_client"
 for client in "$ST_CLIENT" "$HTTP_CLIENT" "$HTTP_UPCALL" "$FEATURE_CLIENT" "$PROXY"; do
     [ -x "$client" ] || {
@@ -328,7 +335,11 @@ run_scenario()
     elif [ "$feature_mode" = "one-to-many" ]; then
         "$SERVER" --feature-one-to-many --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "addip" ]; then
-        "$SERVER" --feature-addip --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+        SCTP_ADDIP_FAILOVER_READY_FILE="$TMP_DIR/addip-failover.ready" \
+        SCTP_ADDIP_FAILOVER_GO_FILE="$TMP_DIR/addip-failover.go" \
+        SCTP_ADDIP_FAILOVER_DONE_FILE="$TMP_DIR/addip-failover.done" \
+        SCTP_ADDIP_FAILOVER_RELEASE_FILE="$TMP_DIR/addip-failover.release" \
+            "$SERVER" --feature-addip --ip4 "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "auth" ]; then
         "$SERVER" --feature-auth "$family" "$sctp_port" "$PROXY_UDP_PORT" >"$server_log" 2>&1 &
     elif [ "$feature_mode" = "pr" ]; then
@@ -351,6 +362,41 @@ run_scenario()
         return 1
     fi
     cat "$server_log"
+
+    if [ "$feature_mode" = "addip" ]; then
+        failover_ready="$TMP_DIR/addip-failover.ready"
+        failover_go="$TMP_DIR/addip-failover.go"
+        failover_done="$TMP_DIR/addip-failover.done"
+        failover_release="$TMP_DIR/addip-failover.release"
+        failover_log="$TMP_DIR/addip-failover.log"
+        FAILOVER_STATE_FILE="$TMP_DIR/addip-failover.firewall"
+        (
+            attempt=0
+            while [ ! -f "$failover_ready" ]; do
+                if [ "$attempt" -ge 60 ]; then
+                    echo "Timed out waiting for both ADD-IP paths to become active." >&2
+                    exit 1
+                fi
+                sleep 1
+                attempt=$((attempt + 1))
+            done
+            sh "$FAILOVER_HELPER" install "$FAILOVER_STATE_FILE" >"$failover_log" 2>&1 || exit 1
+            : >"$failover_go"
+            attempt=0
+            while [ ! -f "$failover_done" ]; do
+                if [ "$attempt" -ge 60 ]; then
+                    echo "Timed out waiting for the ADD-IP failover data exchange." >>"$failover_log"
+                    sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || true
+                    exit 1
+                fi
+                sleep 1
+                attempt=$((attempt + 1))
+            done
+            sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
+            : >"$failover_release"
+        ) &
+        FAILOVER_PID=$!
+    fi
 
     if [ "$feature_mode" = "idata" ]; then
         scheduler_option=
@@ -390,7 +436,7 @@ run_scenario()
     CLIENT_PID=$!
     client_timeout=40
     if [ "$feature_mode" = "reconfig-add" ] || [ "$feature_mode" = "reconfig-kernel" ] || [ "$feature_mode" = "reconfig-client" ] || [ "$feature_mode" = "pr" ] || [ "$feature_mode" = "auth" ] || [ "$feature_mode" = "one-to-many" ] || [ "$feature_mode" = "addip" ]; then
-        client_timeout=60
+        client_timeout=120
     fi
     if [ "$(uname -s)" = "FreeBSD" ] && [ "$feature_mode" = "idata" ] && [ "$family" = "--ip6" ]; then
         client_timeout=120
@@ -408,6 +454,17 @@ run_scenario()
     if wait "$CLIENT_PID"; then client_status=0; else client_status=$?; fi
     CLIENT_PID=
     cat "$client_log"
+
+    if [ "$feature_mode" = "addip" ]; then
+        if wait "$FAILOVER_PID"; then failover_status=0; else failover_status=$?; fi
+        FAILOVER_PID=
+        [ -f "$failover_log" ] && cat "$failover_log"
+        [ "$failover_status" -eq 0 ] || {
+            echo "$description: primary-path impairment/failover verification failed." >&2
+            return 1
+        }
+        FAILOVER_STATE_FILE=
+    fi
 
     attempt=0
     while kill -0 "$SERVER_PID" 2>/dev/null; do
@@ -470,6 +527,16 @@ run_scenario()
         return 1
     }
     if [ "$feature_mode" = "addip" ]; then
+        grep -q "PASS primary-path impairment:" "$failover_log" || {
+            echo "$description: primary-path drop counters were not verified." >&2
+            return 1
+        }
+        if ! grep -q ' > 127\.0\.0\.3\.9899:' "$packet_log" ||
+           ! grep -q '127\.0\.0\.3\.9899 >' "$packet_log"; then
+            echo "$description: packet capture did not observe traffic on the alternate 127.0.0.3 path in both directions." >&2
+            cat "$packet_log" >&2
+            return 1
+        fi
         echo "$description: observed outer UDP source-to-destination tuple counts:"
         awk '/ UDP, length / { print $3 " -> " $5 }' "$packet_log" | sort | uniq -c
         echo "$description: raw SCTP packets in the ADD-IP capture:"

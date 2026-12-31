@@ -1401,12 +1401,49 @@ feature_set_primary_address(int fd, const struct sockaddr_in *address)
 
 
 static int
+feature_write_marker(const char *path)
+{
+    FILE *file;
+
+    if (path == NULL || path[0] == '\0') {
+        errno = EINVAL;
+        return (-1);
+    }
+    file = fopen(path, "w");
+    if (file == NULL) return (-1);
+    if (fclose(file) != 0) return (-1);
+    return (0);
+}
+
+static int
+feature_wait_marker(const char *path, unsigned int timeout_seconds)
+{
+    unsigned int elapsed;
+
+    if (path == NULL || path[0] == '\0') {
+        errno = EINVAL;
+        return (-1);
+    }
+    for (elapsed = 0; elapsed < timeout_seconds; elapsed++) {
+        if (access(path, F_OK) == 0) return (0);
+        sleep(1);
+    }
+    errno = ETIMEDOUT;
+    return (-1);
+}
+
+static int
 serve_addip(uint16_t port, uint16_t remote_udp)
 {
     int listener = -1, conn = -1, control_fd = -1, result = 1, reuse = 1;
-    struct sockaddr_in local, added;
+    struct sockaddr_in local, added, original_peer;
     struct sctp_assoc_value asconf;
     struct sctp_event event;
+    struct timeval control_timeout = {60, 0};
+    const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
+    const char *go_file = getenv("SCTP_ADDIP_FAILOVER_GO_FILE");
+    const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
+    const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
     int association_up = 0, address_added = 0;
 
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
@@ -1545,6 +1582,19 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     }
     puts("kernel initiated reciprocal ADD-IP for 127.0.0.3");
     fflush(stdout);
+    memset(&original_peer, 0, sizeof(original_peer));
+#if defined(__FreeBSD__)
+    original_peer.sin_len = sizeof(original_peer);
+#endif
+    original_peer.sin_family = AF_INET;
+    original_peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    original_peer.sin_port = htons(port);
+    if (feature_set_primary_address(conn, &original_peer) < 0) {
+        perror("kernel restore original primary peer path 127.0.0.1");
+        goto out;
+    }
+    puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
+    fflush(stdout);
     if (remote_udp > UINT16_MAX - 1000U) goto out;
     {
         struct sockaddr_in control_target;
@@ -1557,12 +1607,108 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         control_target.sin_port = htons((uint16_t)(remote_udp + 1000U));
         control_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (control_fd < 0 ||
+            setsockopt(control_fd, SOL_SOCKET, SO_RCVTIMEO,
+                       &control_timeout, sizeof(control_timeout)) < 0 ||
             sendto(control_fd, "ADDIP-OK", 8, 0,
                    (struct sockaddr *)&control_target, sizeof(control_target)) != 8) {
-            perror("ADD-IP control confirmation send"); goto out;
+            perror("ADD-IP control confirmation send/timeout"); goto out;
         }
-        close(control_fd);
-        control_fd = -1;
+    }
+    {
+        uint8_t control_message[64];
+        struct sockaddr_storage control_client;
+        socklen_t control_client_length = sizeof(control_client);
+        ssize_t control_length;
+
+        if (ready_file == NULL || go_file == NULL || done_file == NULL ||
+            release_file == NULL) {
+            fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
+            goto out;
+        }
+        control_length = recvfrom(control_fd, control_message, sizeof(control_message),
+                                  0, (struct sockaddr *)&control_client,
+                                  &control_client_length);
+        if (control_length != (ssize_t)(sizeof("FAILOVER-READY") - 1) ||
+            memcmp(control_message, "FAILOVER-READY", sizeof("FAILOVER-READY") - 1) != 0) {
+            if (control_length < 0) perror("ADD-IP waiting for failover readiness");
+            else fprintf(stderr, "invalid ADD-IP failover readiness message\n");
+            goto out;
+        }
+        if (feature_write_marker(ready_file) < 0 ||
+            feature_wait_marker(go_file, 60) < 0) {
+            perror("ADD-IP waiting for impairment installation");
+            goto out;
+        }
+        if (sendto(control_fd, "FAILOVER-GO", sizeof("FAILOVER-GO") - 1, 0,
+                   (struct sockaddr *)&control_client, control_client_length) !=
+            (ssize_t)(sizeof("FAILOVER-GO") - 1)) {
+            perror("ADD-IP failover go notification");
+            goto out;
+        }
+    }
+    {
+        static const char request[] = "usrsctp-kernel-addip-failover-check-v1";
+        char received[sizeof(request)];
+        ssize_t length;
+        int message_flags;
+
+        for (;;) {
+            struct iovec iov;
+            struct msghdr msg;
+
+            memset(&msg, 0, sizeof(msg));
+            iov.iov_base = received;
+            iov.iov_len = sizeof(received);
+            msg.msg_iov = &iov;
+            msg.msg_iovlen = 1;
+            length = recvmsg(conn, &msg, 0);
+            if (length < 0) {
+                if (errno == EINTR) continue;
+                perror("kernel receiving ADD-IP failover payload");
+                goto out;
+            }
+            message_flags = msg.msg_flags;
+            if (message_flags & MSG_NOTIFICATION) continue;
+            break;
+        }
+        if (length != (ssize_t)(sizeof(request) - 1) ||
+            memcmp(received, request, sizeof(request) - 1) != 0) {
+            fprintf(stderr, "kernel received invalid ADD-IP failover payload\n");
+            goto out;
+        }
+        if (send(conn, received, (size_t)length, 0) != length) {
+            perror("kernel echoing ADD-IP failover payload");
+            goto out;
+        }
+        puts("PASS kernel ADD-IP failover: received and echoed tagged SCTP payload while impairment was active");
+        fflush(stdout);
+    }
+    {
+        uint8_t control_message[64];
+        struct sockaddr_storage control_client;
+        socklen_t control_client_length = sizeof(control_client);
+        ssize_t control_length = recvfrom(control_fd, control_message,
+                                          sizeof(control_message), 0,
+                                          (struct sockaddr *)&control_client,
+                                          &control_client_length);
+
+        if (control_length != (ssize_t)(sizeof("FAILOVER-DONE") - 1) ||
+            memcmp(control_message, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1) != 0) {
+            if (control_length < 0) perror("ADD-IP waiting for failover completion");
+            else fprintf(stderr, "invalid ADD-IP failover completion message\n");
+            goto out;
+        }
+        if (feature_write_marker(done_file) < 0 ||
+            feature_wait_marker(release_file, 60) < 0) {
+            perror("ADD-IP waiting for impairment cleanup");
+            goto out;
+        }
+        if (sendto(control_fd, "FAILOVER-RELEASE", sizeof("FAILOVER-RELEASE") - 1,
+                   0, (struct sockaddr *)&control_client, control_client_length) !=
+            (ssize_t)(sizeof("FAILOVER-RELEASE") - 1)) {
+            perror("ADD-IP failover release notification");
+            goto out;
+        }
     }
     for (;;) {
         uint8_t buffer[256];
