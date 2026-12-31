@@ -3259,13 +3259,17 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	msg_hdr.msg_namelen = sizeof(struct sockaddr_in);
 	msg_hdr.msg_iov = send_iovec;
 	msg_hdr.msg_iovlen = iovcnt;
+	msg_hdr.msg_control = NULL;
+	msg_hdr.msg_controllen = 0;
 #if defined(__FreeBSD__) && defined(IP_SENDSRCADDR)
 	/*
-	 * Keep the outer UDP source address aligned with the encapsulated SCTP
-	 * source address. FreeBSD otherwise may select the destination address
-	 * when both endpoints are local loopback aliases.
+	 * Keep the outer UDP source aligned with the encapsulated SCTP source
+	 * for loopback-to-loopback traffic. Do not override source selection for
+	 * non-loopback traffic, where the selected address may be on another
+	 * interface.
 	 */
-	{
+	if (((ntohl(ip->ip_src.s_addr) & 0xff000000U) == 0x7f000000U) &&
+	    ((ntohl(dst.sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)) {
 		char control[CMSG_SPACE(sizeof(struct in_addr))];
 		struct cmsghdr *cmsg;
 		memset(control, 0, sizeof(control));
@@ -3277,9 +3281,6 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 		cmsg->cmsg_len = CMSG_LEN(sizeof(struct in_addr));
 		memcpy(CMSG_DATA(cmsg), &ip->ip_src, sizeof(struct in_addr));
 	}
-#else
-	msg_hdr.msg_control = NULL;
-	msg_hdr.msg_controllen = 0;
 #endif
 	msg_hdr.msg_flags = 0;
 
