@@ -8503,6 +8503,7 @@ sctp_med_chunk_output(struct sctp_inpcb *inp,
 	/* JRS 5/14/07 - Add flag for whether a heartbeat is sent to
 	   the destination. */
 	int quit_now = 0;
+	int hb_ack_in_packet;
 	bool use_zero_crc;
 
 #if defined(__APPLE__) && !defined(__Userspace__)
@@ -8692,6 +8693,7 @@ again_one_more_time:
 			continue;
 		}
 		bundle_at = 0;
+		hb_ack_in_packet = 0;
 		endoutchain = outchain = NULL;
 		auth = NULL;
 		auth_offset = 0;
@@ -8813,6 +8815,12 @@ again_one_more_time:
 				outchain = sctp_copy_mbufchain(chk->data, outchain, &endoutchain,
 							       (int)chk->rec.chunk_id.can_take_data,
 							       chk->send_size, chk->copy_by_ref);
+				if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
+					hb_ack_in_packet = 1;
+					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled for output net=%p state=0x%x remote_udp_port=%u mtu_remaining=%u packet_size=%u",
+					               (void *)net, (unsigned int)net->dest_state,
+					               (unsigned int)ntohs(net->port), mtu, to_out + chk->send_size);
+				}
 				if (outchain == NULL) {
 					*reason_code = 8;
 					SCTP_LTRACE_ERR_RET(inp, stcb, NULL, SCTP_FROM_SCTP_OUTPUT, ENOMEM);
@@ -9517,6 +9525,11 @@ again_one_more_time:
 				net->last_sent_time = *now;
 			}
 			/* Now send it, if there is anything to send :> */
+			if (hb_ack_in_packet) {
+				SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled output attempt net=%p state=0x%x remote_udp_port=%u bundle_at=%d control_count=%d",
+				               (void *)net, (unsigned int)net->dest_state,
+				               (unsigned int)ntohs(net->port), bundle_at, ctl_cnt);
+			}
 			if ((error = sctp_lowlevel_chunk_output(inp,
 			                                        stcb,
 			                                        net,
@@ -9537,6 +9550,9 @@ again_one_more_time:
 			                                        use_zero_crc,
 			                                        so_locked))) {
 				/* error, we could not output */
+				if (hb_ack_in_packet) {
+					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled output result error=%d", error);
+				}
 				SCTPDBG(SCTP_DEBUG_OUTPUT3, "Gak send error %d\n", error);
 				if (from_where == 0) {
 					SCTP_STAT_INCR(sctps_lowlevelerrusr);
@@ -9563,6 +9579,9 @@ again_one_more_time:
 				ctl_cnt = 0;
 				continue; /* This takes us back to the for() for the nets. */
 			} else {
+				if (hb_ack_in_packet) {
+					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled output result success");
+				}
 				asoc->ifp_had_enobuf = 0;
 			}
 			endoutchain = NULL;
