@@ -1665,36 +1665,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
             goto out;
         }
-        puts("ADD-IP kernel: waiting for reciprocal heartbeat settling request");
+        puts("ADD-IP kernel: waiting for client peer-path activation and FAILOVER-READY");
         fflush(stdout);
-        control_length = recvfrom(control_fd, control_message, sizeof(control_message),
-                                  0, (struct sockaddr *)&control_client,
-                                  &control_client_length);
-        if (control_length != (ssize_t)(sizeof("RECIPROCAL-HEARTBEAT-START") - 1) ||
-            memcmp(control_message, "RECIPROCAL-HEARTBEAT-START",
-                   sizeof("RECIPROCAL-HEARTBEAT-START") - 1) != 0) {
-            if (control_length < 0) perror("ADD-IP waiting for reciprocal heartbeat settling request");
-            else fprintf(stderr, "invalid reciprocal heartbeat settling request\n");
-            goto out;
-        }
-        puts("ADD-IP kernel: allowing reciprocal heartbeat validation to complete");
-        fflush(stdout);
-        if (poll(NULL, 0, 5000) < 0) {
-            perror("ADD-IP waiting for reciprocal heartbeat validation");
-            goto out;
-        }
-        puts("ADD-IP kernel: reciprocal heartbeat settling interval completed");
-        fflush(stdout);
-        if (sendto(control_fd, "RECIPROCAL-HEARTBEAT-SETTLED",
-                   sizeof("RECIPROCAL-HEARTBEAT-SETTLED") - 1, 0,
-                   (struct sockaddr *)&control_client, control_client_length) !=
-            (ssize_t)(sizeof("RECIPROCAL-HEARTBEAT-SETTLED") - 1)) {
-            perror("ADD-IP sending reciprocal heartbeat settling acknowledgement");
-            goto out;
-        }
-        puts("ADD-IP kernel: heartbeat settling acknowledgement sent");
-        fflush(stdout);
-        puts("ADD-IP kernel: waiting for client FAILOVER-READY control message");
         fflush(stdout);
         control_length = recvfrom(control_fd, control_message, sizeof(control_message),
                                   0, (struct sockaddr *)&control_client,
