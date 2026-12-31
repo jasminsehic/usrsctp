@@ -1597,7 +1597,7 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                     change->spc_aaddr.ss_family == AF_INET) {
                     const struct sockaddr_in *address =
                         (const struct sockaddr_in *)&change->spc_aaddr;
-                    if (address->sin_addr.s_addr == htonl(0xc0000203U)) {
+                    if (address->sin_addr.s_addr == htonl(0x7f000003U)) {
                         reciprocal_address_added = 1;
                     }
                 }
@@ -1607,23 +1607,23 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     memset(&peer_secondary, 0, sizeof(peer_secondary));
     peer_secondary.sin_family = AF_INET;
     peer_secondary.sin_port = htons(port);
-    peer_secondary.sin_addr.s_addr = htonl(0xc0000203U);
+    peer_secondary.sin_addr.s_addr = htonl(0x7f000003U);
 #if defined(HAVE_SIN_LEN)
     peer_secondary.sin_len = sizeof(peer_secondary);
 #endif
     if (set_peer_address_heartbeat(s, &peer_secondary) < 0) {
-        perror("usrsctp enable heartbeat for peer address 192.0.2.3");
+        perror("usrsctp enable heartbeat for peer address 127.0.0.3");
         goto out;
     }
-    puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 192.0.2.3 and usrsctp received SCTP_ADDR_ADDED");
+    puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
     if (wait_peer_address_active(s, &peer_secondary) < 0) {
         if (errno != ETIMEDOUT) {
-            perror("usrsctp peer address 192.0.2.3 path-state query");
+            perror("usrsctp peer address 127.0.0.3 path-state query");
             goto out;
         }
-        puts("PARTIAL: usrsctp peer address 192.0.2.3 was added but did not become active in the loopback UDP-encapsulation topology");
+        puts("PARTIAL: usrsctp peer address 127.0.0.3 was added but did not become active in the loopback UDP-encapsulation topology");
     } else {
-        puts("PASS usrsctp RFC 5061 ADD-IP: reciprocal peer path 192.0.2.3 became active");
+        puts("PASS usrsctp RFC 5061 ADD-IP: reciprocal peer path 127.0.0.3 became active");
     }
     fflush(stdout);
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {

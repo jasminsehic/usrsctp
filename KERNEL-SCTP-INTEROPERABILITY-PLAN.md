@@ -77,7 +77,7 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 
 - [x] Configure a shared SCTP-AUTH key and verify authenticated chunk negotiation/use. Both endpoints require AUTH for RE-CONFIG; the relay observes AUTH chunks in both directions over IPv4 and IPv6 on Linux and FreeBSD.
 - [ ] Exercise initial multihoming where both kernels support it.
-- [x] Verify RFC 5061 ADD-IP and peer-address notifications in both directions. The reciprocal 192.0.2.3 address is added and reported, but does not become active in the current loopback UDP-encapsulation topology.
+- [x] Verify RFC 5061 ADD-IP and peer-address notifications in both directions. The reciprocal 127.0.0.3 address is added and reported; secondary-path activation is being retested after correcting the loopback source-address selection topology.
 - [ ] Verify address removal and initial multihoming with two independently reachable kernel SCTP paths.
 - [x] Verify SCTP primary-path selection and read-back for an active peer address on Linux and FreeBSD.
 - [ ] Verify deterministic path failure and failover under path-specific impairment.
@@ -2140,3 +2140,11 @@ The investigation is not complete until the reproducer independently demonstrate
 - This is intended to distinguish a wildcard/bound-socket issue from a mismatch between the encapsulated SCTP source address and the outer UDP route/source selection. The diagnostic does not alter socket options, bind addresses, routing, or packet contents.
 - The prior FreeBSD run [52876479947](https://github.com/jasminsehic/usrsctp/actions/runs/52876479947) confirms the /32 alias and host route exist but the secondary ACK send returns EHOSTUNREACH. The new trace must be evaluated on both platforms before changing the test topology.
 - Next: inspect the exact bound address and inner source for primary and secondary HEARTBEAT_ACK sends, then compare with the FreeBSD route and interface state. Keep reciprocal ADD-IP activation/failover PARTIAL until the kernel receives a valid secondary HEARTBEAT_ACK and reports the path active.
+
+
+### Commit 247 - align reciprocal ADD-IP with loopback source selection
+
+- The latest source review corrected the interpretation recorded in Commit 245. FreeBSD has a valid host route for 192.0.2.3 through lo0, but the EHOSTUNREACH is returned inside usrsctp before UDP sendmsg. In sctp_source_address_selection(), 192.0.2.3 is classified as a non-loopback destination because it is outside 127/8; the source-selection plans then exclude loopback interfaces and cannot select the association's 127.0.0.2 local address. This is a loopback test-topology/source-selection mismatch, not a missing OS route.
+- Changed the reciprocal peer address to 127.0.0.3. It remains distinct from primary 127.0.0.1 and the usrsctp-added 127.0.0.2, while being correctly classified as loopback by source selection. Linux now adds the address to lo rather than creating the sctp-addip dummy interface; FreeBSD adds it to lo0. Updated server sctp_bindx(), client SCTP_ADDR_ADDED matching and peer-state query, route diagnostics, packet-capture filter, and cleanup. No SCTP library behavior changed.
+- Commits 6951fa and 9e71cc add targeted user_socket.c UDP sendmsg diagnostics (bound UDP address/port, inner SCTP source, destination and result). Their CI runs were cancelled when the branch advanced; the current run for ccd280 is for an older commit and does not include these diagnostics. Retain the instrumentation temporarily: if source selection succeeds for 127.0.0.3, it should expose the actual secondary sendmsg tuple.
+- Next: run both platforms; confirm the secondary HEARTBEAT_ACK reaches sendmsg and leaves from the correct outer source toward 127.0.0.3:9899, then verify kernel receipt and SCTP_ACTIVE. Add deterministic secondary-path failure/failover only after active-path validation passes. Keep ADD-IP activation and failover PARTIAL until verified.
