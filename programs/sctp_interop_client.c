@@ -1452,6 +1452,10 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     struct sctp_event event;
     struct socket *s = NULL;
     struct sockaddr_in control_local;
+    struct sctp_setprim primary;
+    struct sctp_status status;
+    const struct sockaddr_in *selected_primary;
+    socklen_t status_length;
     struct timeval control_timeout = {15, 0};
     uint8_t buffer[512];
     int control_fd = -1, association_up = 0, rc = 1;
@@ -1625,6 +1629,37 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     } else {
         puts("PASS usrsctp RFC 5061 ADD-IP: reciprocal peer path 127.0.0.3 became active");
     }
+    /*
+     * Verify that the reciprocal path can be selected as the association's
+     * primary path, not merely marked active by heartbeat validation.
+     */
+    memset(&primary, 0, sizeof(primary));
+    memcpy(&primary.ssp_addr, &peer_secondary, sizeof(peer_secondary));
+    primary.ssp_assoc_id = 0;
+    if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PRIMARY_ADDR,
+                           &primary, sizeof(primary)) < 0) {
+        perror("usrsctp SCTP_PRIMARY_ADDR for reciprocal peer 127.0.0.3");
+        goto out;
+    }
+    memset(&status, 0, sizeof(status));
+    status_length = sizeof(status);
+    if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                           &status, &status_length) < 0) {
+        perror("usrsctp SCTP_STATUS after reciprocal primary selection");
+        goto out;
+    }
+    if (status.sstat_primary.spinfo_address.ss_family != AF_INET) {
+        fprintf(stderr, "usrsctp primary peer path has unexpected address family\\n");
+        goto out;
+    }
+    selected_primary = (const struct sockaddr_in *)&status.sstat_primary.spinfo_address;
+    if (selected_primary->sin_addr.s_addr != peer_secondary.sin_addr.s_addr ||
+        selected_primary->sin_port != peer_secondary.sin_port ||
+        status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
+        fprintf(stderr, "usrsctp SCTP_PRIMARY_ADDR did not select active peer 127.0.0.3\\n");
+        goto out;
+    }
+    puts("PASS usrsctp SCTP_PRIMARY_ADDR: selected active reciprocal peer path 127.0.0.3");
     fflush(stdout);
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("ADD-IP graceful shutdown");
