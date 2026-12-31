@@ -1344,31 +1344,51 @@ feature_set_peer_address_heartbeat(int fd, const struct sockaddr_in *address)
 static int
 feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
 {
-    int attempt;
+    for (;;) {
+        uint8_t buffer[512];
+        struct iovec iov;
+        struct msghdr msg;
+        ssize_t length;
 
-    for (attempt = 0; attempt < 15; attempt++) {
-        struct sctp_paddrinfo info;
-        socklen_t length = sizeof(info);
-
-        memset(&info, 0, sizeof(info));
-        memcpy(&info.spinfo_address, address, sizeof(*address));
-        fprintf(stdout, "ADD-IP kernel: querying peer path state attempt=%d\\n", attempt + 1);
+        memset(&msg, 0, sizeof(msg));
+        iov.iov_base = buffer;
+        iov.iov_len = sizeof(buffer);
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        puts("ADD-IP kernel: waiting for peer-address availability notification");
         fflush(stdout);
-        if (getsockopt(fd, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
-                       &info, &length) < 0) {
-            perror("ADD-IP kernel SCTP_GET_PEER_ADDR_INFO");
+        length = recvmsg(fd, &msg, 0);
+        if (length < 0) {
+            if (errno == EINTR) continue;
             return (-1);
         }
-        fprintf(stdout, "ADD-IP kernel: peer path state=%u attempt=%d\\n",
-                info.spinfo_state, attempt + 1);
-        fflush(stdout);
-        if (info.spinfo_state == SCTP_ACTIVE) {
-            return (0);
+        if (!(msg.msg_flags & MSG_NOTIFICATION) ||
+            (size_t)length < sizeof(struct sctp_tlv)) {
+            errno = EPROTO;
+            return (-1);
         }
-        sleep(1);
+        if (((union sctp_notification *)buffer)->sn_header.sn_type ==
+                SCTP_PEER_ADDR_CHANGE &&
+            (size_t)length >= sizeof(struct sctp_paddr_change)) {
+            const struct sctp_paddr_change *change =
+                &((union sctp_notification *)buffer)->sn_paddr_change;
+            if (change->spc_aaddr.ss_family == AF_INET &&
+                ((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr.s_addr ==
+                    address->sin_addr.s_addr) {
+                fprintf(stdout, "ADD-IP kernel: peer-address state notification=%d\\n",
+                        change->spc_state);
+                fflush(stdout);
+                if (change->spc_state == SCTP_ADDR_AVAILABLE ||
+                    change->spc_state == SCTP_ADDR_CONFIRMED) {
+                    return (0);
+                }
+                if (change->spc_state == SCTP_ADDR_UNREACHABLE) {
+                    errno = EHOSTUNREACH;
+                    return (-1);
+                }
+            }
+        }
     }
-    errno = ETIMEDOUT;
-    return (-1);
 }
 
 
