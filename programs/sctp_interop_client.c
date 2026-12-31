@@ -1479,7 +1479,8 @@ wait_peer_address_active(struct socket *s, const struct sockaddr_in *address)
             fflush(stderr);
         }
         length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL, &info,
-                               &info_length, &info_type, &message_flags);
+                               &info_length, &info_type, &message_flags,
+                               MSG_DONTWAIT);
         if (length < 0) {
             if (errno == EWOULDBLOCK || errno == EAGAIN) {
                 sleep(1);
