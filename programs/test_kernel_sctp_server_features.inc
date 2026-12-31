@@ -1363,7 +1363,7 @@ feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
             return (-1);
         }
         if (!(msg.msg_flags & MSG_NOTIFICATION) ||
-            (size_t)length < sizeof(struct sctp_tlv)) {
+            (size_t)length < sizeof(((union sctp_notification *)buffer)->sn_header)) {
             errno = EPROTO;
             return (-1);
         }
