@@ -1411,6 +1411,7 @@ set_peer_address_heartbeat(struct socket *s, const struct sockaddr_in *address)
     memset(&params, 0, sizeof(params));
     memcpy(&params.spp_address, address, sizeof(*address));
     params.spp_hbinterval = 1000;
+    params.spp_pathmaxrxt = 2;
     params.spp_flags = SPP_HB_ENABLE | SPP_HB_DEMAND;
     return usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS,
                               &params, sizeof(params));
@@ -1664,6 +1665,11 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         goto out;
     }
     puts("PASS usrsctp SCTP_PRIMARY_ADDR: selected active reciprocal peer path 127.0.0.3");
+    if (set_peer_address_heartbeat(s, &peer) < 0) {
+        perror("usrsctp configure primary peer path failure detection");
+        goto out;
+    }
+    puts("Configured usrsctp primary peer path heartbeat=1000ms pathmaxrxt=2");
     /*
      * Restore the original 127.0.0.1 path on both endpoints. The harness
      * will suppress only this path, leaving reciprocal 127.0.0.3 available.
