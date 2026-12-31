@@ -2908,3 +2908,8 @@ The investigation is not complete until the reproducer independently demonstrate
 ### Commit 342 - remove unused signal-handoff bookkeeping
 
 - The signal handoff itself uses blocked SIGUSR1/SIGUSR2 plus `sig_atomic_t` flags; a separate local `signal_handoff_prepared` flag was not read and is unnecessary. Remove it to keep strict warning builds clean. Signal preparation errors still abort the scenario, and both signal waits remain ordered around readiness and firewall cleanup.
+
+
+### Commit 343 - remove stale FIFO environment validation
+
+- Follow-up source audit found the ADD-IP dispatcher still rejected missing `SCTP_ADDIP_FAILOVER_GO_FIFO` and `SCTP_ADDIP_FAILOVER_RELEASE_FIFO` environment variables after the FIFO handoff had been replaced by signals. Remove those stale checks; only the readiness and completion marker paths remain required. This was caught before treating the signal implementation as testable.
