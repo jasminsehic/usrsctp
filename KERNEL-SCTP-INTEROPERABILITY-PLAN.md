@@ -2918,3 +2918,10 @@ The investigation is not complete until the reproducer independently demonstrate
 ### Commit 344 - expose POSIX signal declarations in the native test server
 
 - Workflow [53002174551](https://github.com/jasminsehic/usrsctp/actions/runs/53002174551) caught strict C99 build failures: glibc hides `struct sigaction`, `sigprocmask`, `sigsuspend` and signal-set APIs unless a POSIX feature-test level is selected. The new signal handoff uses these POSIX interfaces, so define `_POSIX_C_SOURCE=200809L` at the top of the standalone native test-server translation unit, before system headers. This is scoped to the test executable and does not change library compilation or production ABI. Recheck FreeBSD header compatibility and both strict builds.
+
+
+### Commit 345 - use portable `signal()` plus bounded `poll()` for handoff waits
+
+- Workflow [53002553123](https://github.com/jasminsehic/usrsctp/actions/runs/53002553123) caught a FreeBSD build failure after `_POSIX_C_SOURCE=200809L` exposed POSIX signal declarations but hid FreeBSD/BSD SCTP and socket extensions (`IPPROTO_SCTP`, `MSG_NOTIFICATION`, `CMSG_SPACE`, `INADDR_LOOPBACK`). Do not set a global feature-test macro on this mixed BSD/POSIX test translation unit.
+- Simplify the handoff to the standard C `signal()` interface and `volatile sig_atomic_t` flags. Wait with the already-used `poll()` API and a 100 ms timeout; this avoids the lost-wakeup race because the flag is checked on every bounded poll iteration, while avoiding `sigprocmask`, `sigaction`, and `sigsuspend` feature-test requirements. Remove `_POSIX_C_SOURCE` and `sigset_t` usage. This keeps BSD SCTP declarations visible and preserves the two ordered signal events.
+- Rebuild both strict C99 targets before treating the signal implementation as tested. The previous run was compile-only failure; no handoff behavior was exercised.
