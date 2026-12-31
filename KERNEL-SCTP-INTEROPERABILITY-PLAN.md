@@ -2372,3 +2372,13 @@ The investigation is not complete until the reproducer independently demonstrate
 - Commit 273's source tuple correction produced a nonzero drop count, but the echo timed out because the server-side alternate path assertion stopped the server before it echoed. The next run determines whether the client can receive the echo and meet its path-state assertions with the server acting only as a responding peer.
 - FreeBSD's prior run ended with an SSH timeout during ADD-IP after all preceding scenarios passed; this is an infrastructure/test execution failure, not a verified ADD-IP result. Verify ipfw loading and scenario completion on the next FreeBSD run.
 - Primary acceptance still requires a passing Linux and FreeBSD run of this client failover scenario, repeated full-matrix stability, cleanup of temporary ADD-IP tracing, and final portability/false-positive review. Linux I-DATA FSN remains last.
+
+
+
+### Commit 276 - filter the actual original primary outer UDP tuple
+
+- Re-ran the latest test at [workflow run 52907069760, attempt 3](https://github.com/jasminsehic/usrsctp/actions/runs/52907069760). The Linux build and all scenarios preceding ADD-IP passed, including the six I-DATA scheduler cases and the stream-reconfiguration and one-to-many tests. The failover step did not complete; the server received the tagged request and sent its echo, but the client-side completion signal was not observed before the harness timeout.
+- The packet capture resolves the source-tuple ambiguity. Before impairment, the original primary path is outer UDP 127.0.0.1:9902 -> 127.0.0.1:9899. After selecting the reciprocal alternate path, usrsctp emits from 127.0.0.2:9902 to 127.0.0.3:9899. The previous filter incorrectly dropped 127.0.0.2:9902 -> 127.0.0.1:9899, which is not the original primary tuple. A nonzero counter therefore did not prove that the primary was impaired.
+- Corrected the isolated Linux iptables and FreeBSD ipfw rules to drop only 127.0.0.1:9902 -> 127.0.0.1:9899. The alternate path 127.0.0.2:9902 -> 127.0.0.3:9899 remains unfiltered. Capture already shows the kernel echo addressed to client secondary address 127.0.0.2:9902.
+- The FreeBSD job in the same run again reached the ADD-IP scenario after all preceding scenarios passed, then vmactions lost its SSH connection with ssh exited with code 255 before the ADD-IP test completed. This remains an infrastructure execution failure, not an ADD-IP result.
+- Next: run both platforms on this exact primary tuple, inspect the client failover state and echo validation, and verify that the counter belongs to the dropped original-primary tuple. Do not infer success from a nonzero counter alone. Linux I-DATA FSN remains deferred until the primary mission is accepted.
