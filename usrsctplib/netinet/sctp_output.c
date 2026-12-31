@@ -8815,12 +8815,6 @@ again_one_more_time:
 				outchain = sctp_copy_mbufchain(chk->data, outchain, &endoutchain,
 							       (int)chk->rec.chunk_id.can_take_data,
 							       chk->send_size, chk->copy_by_ref);
-				if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-					hb_ack_in_packet = 1;
-					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled for output net=%p state=0x%x remote_udp_port=%u mtu_remaining=%u packet_size=%u",
-					               (void *)net, (unsigned int)net->dest_state,
-					               (unsigned int)ntohs(net->port), mtu, to_out + chk->send_size);
-				}
 				if (outchain == NULL) {
 					*reason_code = 8;
 					SCTP_LTRACE_ERR_RET(inp, stcb, NULL, SCTP_FROM_SCTP_OUTPUT, ENOMEM);
@@ -9053,6 +9047,12 @@ again_one_more_time:
 				outchain = sctp_copy_mbufchain(chk->data, outchain, &endoutchain,
 							       (int)chk->rec.chunk_id.can_take_data,
 							       chk->send_size, chk->copy_by_ref);
+				if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
+					hb_ack_in_packet = 1;
+					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled for output net=%p state=0x%x remote_udp_port=%u mtu_remaining=%u packet_size=%u",
+					               (void *)net, (unsigned int)net->dest_state,
+					               (unsigned int)ntohs(net->port), mtu, to_out + chk->send_size);
+				}
 				if (outchain == NULL) {
 					*reason_code = 8;
 					SCTP_LTRACE_ERR_RET(inp, stcb, NULL, SCTP_FROM_SCTP_OUTPUT, ENOMEM);
