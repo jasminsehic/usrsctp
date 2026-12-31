@@ -1448,45 +1448,51 @@ feature_write_marker(const char *path)
     return (0);
 }
 
-static int
-feature_wait_marker(const char *path, unsigned int timeout_seconds)
-{
-    struct timeval start, now;
-    unsigned int last_report = 0;
+static volatile sig_atomic_t feature_go_signal_received;
 
-    if (path == NULL || path[0] == '\0') {
-        errno = EINVAL;
+static void
+feature_go_signal_handler(int signal_number)
+{
+    (void)signal_number;
+    feature_go_signal_received = 1;
+}
+
+static int
+feature_wait_for_go_signal(void)
+{
+    sigset_t blocked, previous_mask, wait_mask;
+    struct sigaction action, previous_action;
+
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGUSR1);
+    if (sigprocmask(SIG_BLOCK, &blocked, &previous_mask) < 0) return (-1);
+
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = feature_go_signal_handler;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGUSR1, &action, &previous_action) < 0) {
+        (void)sigprocmask(SIG_SETMASK, &previous_mask, NULL);
         return (-1);
     }
-    if (gettimeofday(&start, NULL) < 0) return (-1);
-    fprintf(stderr, "ADD-IP marker wait: path=%s timeout=%u seconds\\n",
-            path, timeout_seconds);
-    fflush(stderr);
-    for (;;) {
-        unsigned int elapsed;
 
-        if (access(path, F_OK) == 0) {
-            if (gettimeofday(&now, NULL) < 0) return (-1);
-            elapsed = (unsigned int)(now.tv_sec - start.tv_sec);
-            fprintf(stderr, "ADD-IP marker observed: path=%s elapsed=%u seconds\\n",
-                    path, elapsed);
-            fflush(stderr);
-            return (0);
-        }
-        if (gettimeofday(&now, NULL) < 0) return (-1);
-        if (now.tv_sec - start.tv_sec >= (time_t)timeout_seconds) {
-            errno = ETIMEDOUT;
+    wait_mask = previous_mask;
+    sigdelset(&wait_mask, SIGUSR1);
+    fprintf(stderr, "ADD-IP signal wait: server pid=%ld signal=SIGUSR1\\n",
+            (long)getpid());
+    fflush(stderr);
+    while (!feature_go_signal_received) {
+        if (sigsuspend(&wait_mask) < 0 && errno != EINTR) {
+            (void)sigaction(SIGUSR1, &previous_action, NULL);
+            (void)sigprocmask(SIG_SETMASK, &previous_mask, NULL);
             return (-1);
         }
-        elapsed = (unsigned int)(now.tv_sec - start.tv_sec);
-        if (elapsed >= last_report + 5U) {
-            last_report = elapsed;
-            fprintf(stderr, "ADD-IP marker still absent: path=%s elapsed=%u seconds\\n",
-                    path, elapsed);
-            fflush(stderr);
-        }
-        sched_yield();
     }
+
+    if (sigaction(SIGUSR1, &previous_action, NULL) < 0) return (-1);
+    if (sigprocmask(SIG_SETMASK, &previous_mask, NULL) < 0) return (-1);
+    puts("ADD-IP kernel: impairment GO signal received");
+    fflush(stdout);
+    return (0);
 }
 
 static int
@@ -1500,7 +1506,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     struct sctp_event event;
     struct timeval control_timeout = {60, 0};
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
-    const char *go_file = getenv("SCTP_ADDIP_FAILOVER_GO_FILE");
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
     const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
     int association_up = 0, address_added = 0;
@@ -1684,8 +1689,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         uint8_t control_message[64];
         ssize_t control_length;
 
-        if (ready_file == NULL || go_file == NULL || done_file == NULL ||
-            release_file == NULL) {
+        if (ready_file == NULL || done_file == NULL || release_file == NULL) {
             fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
             goto out;
         }
@@ -1735,8 +1739,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: waiting for harness to install primary-path impairment");
         fflush(stdout);
-        if (feature_wait_marker(go_file, 60) < 0) {
-            perror("ADD-IP waiting for impairment installation");
+        if (feature_wait_for_go_signal() < 0) {
+            perror("ADD-IP waiting for impairment GO signal");
             goto out;
         }
         puts("ADD-IP kernel: impairment installed; notifying client");
