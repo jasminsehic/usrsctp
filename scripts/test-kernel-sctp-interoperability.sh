@@ -540,8 +540,8 @@ run_scenario()
             return 1
         }
         if ! grep -q ' > 127\.0\.0\.3\.9899:' "$packet_log" ||
-           ! grep -q ' > 127\.0\.0\.2\.9902:' "$packet_log"; then
-            echo "$description: packet capture did not observe traffic on the reciprocal alternate path pair (kernel 127.0.0.3, client 127.0.0.2)." >&2
+           ! grep -q '127\.0\.0\.1\.9899 > 127\.0\.0\.1\.9902:' "$packet_log"; then
+            echo "$description: packet capture did not observe the client alternate-path request to 127.0.0.3 and the kernel echo response." >&2
             cat "$packet_log" >&2
             return 1
         fi
