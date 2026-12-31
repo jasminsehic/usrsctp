@@ -1164,12 +1164,18 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             make_large_message(large_out[i], 1, i);
         }
         /*
-         * Queue a completed progress message first, then one complete large
-         * user message on each stream. The SCTP stack performs wire
-         * fragmentation and the negotiated I-DATA scheduler interleaves the
-         * two messages. This avoids depending on application-level partial
-         * send/EOR behavior for the interoperability test.
+         * Keep both user messages open while alternating partial sends across
+         * streams. Complete messages queued sequentially do not guarantee that
+         * the scheduler has competing partial messages to interleave.
          */
+        {
+            uint32_t explicit_eor = 1;
+            if (usrsctp_setsockopt(s, IPPROTO_SCTP, SCTP_EXPLICIT_EOR,
+                                   &explicit_eor, sizeof(explicit_eor)) < 0) {
+                perror("SCTP_EXPLICIT_EOR for I-DATA scheduling");
+                goto out;
+            }
+        }
         {
             uint8_t progress[SIZE];
             struct sctp_sndinfo si;
@@ -1184,20 +1190,36 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
                 goto out;
             }
         }
-        for (i = 0; i < LARGE_COUNT; i++) {
-            struct sctp_sndinfo si;
-            memset(&si, 0, sizeof(si));
-            si.snd_sid = large_stream(i);
-            si.snd_ppid = htonl(MAGIC);
-            si.snd_context = 0xabcdef01U + i;
-            if (usrsctp_sendv(s, large_out[i], LARGE_SIZE, NULL, 0,
-                              &si, sizeof(si), SCTP_SENDV_SNDINFO, 0) !=
-                (ssize_t)LARGE_SIZE) {
-                perror("usrsctp_sendv I-DATA message");
-                goto out;
+        {
+            size_t offset;
+            for (offset = 0; offset < LARGE_SIZE; offset += PARTIAL_DELIVERY_POINT) {
+                for (i = 0; i < LARGE_COUNT; i++) {
+                    struct sctp_sndinfo si;
+                    size_t fragment_length = LARGE_SIZE - offset;
+                    if (fragment_length > PARTIAL_DELIVERY_POINT) {
+                        fragment_length = PARTIAL_DELIVERY_POINT;
+                    }
+                    memset(&si, 0, sizeof(si));
+                    si.snd_sid = large_stream(i);
+                    si.snd_ppid = htonl(MAGIC);
+                    si.snd_context = 0xabcdef01U + i;
+                    if (offset + fragment_length == LARGE_SIZE) {
+                        si.snd_flags = SCTP_EOR;
+                    }
+                    if (usrsctp_sendv(s, large_out[i] + offset, fragment_length,
+                                      NULL, 0, &si, sizeof(si),
+                                      SCTP_SENDV_SNDINFO, 0) !=
+                        (ssize_t)fragment_length) {
+                        perror("usrsctp_sendv partial I-DATA message");
+                        goto out;
+                    }
+                    fprintf(stderr, "queued partial I-DATA fragment stream=%u "
+                            "offset=%lu bytes=%lu eor=%d\n",
+                            si.snd_sid, (unsigned long)offset,
+                            (unsigned long)fragment_length,
+                            (si.snd_flags & SCTP_EOR) != 0);
+                }
             }
-            fprintf(stderr, "queued complete I-DATA message stream=%u bytes=%u\n",
-                    si.snd_sid, (unsigned int)LARGE_SIZE);
         }
     }
 
