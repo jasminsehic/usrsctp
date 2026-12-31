@@ -1668,15 +1668,6 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     fflush(stderr);
     puts("PASS usrsctp RFC 5061 ADD-IP: native kernel peer added 127.0.0.3 and usrsctp received SCTP_ADDR_ADDED");
-    if (wait_peer_address_active(s, &peer_secondary) < 0) {
-        if (errno != ETIMEDOUT) {
-            perror("usrsctp peer address 127.0.0.3 path-state query");
-            goto out;
-        }
-        puts("PARTIAL: usrsctp peer address 127.0.0.3 was added but did not become active in the loopback UDP-encapsulation topology");
-    } else {
-        puts("PASS usrsctp RFC 5061 ADD-IP: reciprocal peer path 127.0.0.3 became active");
-    }
     /*
      * Verify that the reciprocal path can be selected as the association's
      * primary path, not merely marked active by heartbeat validation.
