@@ -1490,26 +1490,24 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     const char *release_fifo = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FIFO");
     int association_up = 0, address_added = 0;
 
-    fprintf(stderr, "ADD-IP setup: creating native SCTP listener\\n"); fflush(stderr);
+    puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
     if (listener < 0) { perror("ADD-IP kernel socket"); goto out; }
-    fprintf(stderr, "ADD-IP setup: SCTP listener created\\n"); fflush(stderr);
+    puts("ADD-IP setup: SCTP listener created"); fflush(stdout);
     if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||
         set_feature_receive_timeout(listener) < 0) {
         perror("ADD-IP listener options"); goto out;
     }
-    fprintf(stderr, "ADD-IP setup: configuring AUTH\\n"); fflush(stderr);
+    puts("ADD-IP setup: configuring AUTH"); fflush(stdout);
     if (feature_configure_auth(listener) < 0) goto out;
-    fprintf(stderr, "ADD-IP setup: AUTH configured\\n"); fflush(stderr);
+    puts("ADD-IP setup: AUTH configured"); fflush(stdout);
     asconf.assoc_id = SCTP_FUTURE_ASSOC;
     asconf.assoc_value = 1;
     if (setsockopt(listener, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
                    &asconf, sizeof(asconf)) < 0) {
         perror("kernel SCTP_ASCONF_SUPPORTED"); goto out;
     }
-    fprintf(stderr, "ADD-IP setup: ASCONF configured for future associations (value=%u)\\n",
-            asconf.assoc_value);
-    fflush(stderr);
+    puts("ADD-IP setup: ASCONF configured for future associations"); fflush(stdout);
     memset(&event, 0, sizeof(event));
     event.se_assoc_id = SCTP_FUTURE_ASSOC;
     event.se_type = SCTP_ASSOC_CHANGE;
@@ -1525,13 +1523,13 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     if (setsockopt(listener, IPPROTO_SCTP, SCTP_EVENT, &event, sizeof(event)) < 0) {
         perror("ADD-IP shutdown event"); goto out;
     }
-    fprintf(stderr, "ADD-IP setup: SCTP notifications configured\\n"); fflush(stderr);
+    puts("ADD-IP setup: SCTP notifications configured"); fflush(stdout);
 #if defined(__FreeBSD__)
-    fprintf(stderr, "ADD-IP setup: configuring UDP encapsulation\\n"); fflush(stderr);
+    puts("ADD-IP setup: configuring UDP encapsulation"); fflush(stdout);
     if (set_remote_encapsulation(listener, AF_INET, remote_udp, 1) < 0) {
         perror("ADD-IP UDP encapsulation"); goto out;
     }
-    fprintf(stderr, "ADD-IP setup: UDP encapsulation configured\\n"); fflush(stderr);
+    puts("ADD-IP setup: UDP encapsulation configured"); fflush(stdout);
 #endif
     memset(&local, 0, sizeof(local));
 #if defined(__FreeBSD__)
@@ -1540,12 +1538,12 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     local.sin_family = AF_INET;
     local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     local.sin_port = htons(port);
-    fprintf(stderr, "ADD-IP setup: binding/listening\\n"); fflush(stderr);
+    puts("ADD-IP setup: binding/listening"); fflush(stdout);
     if (bind(listener, (struct sockaddr *)&local, sizeof(local)) < 0 ||
         listen(listener, 1) < 0) {
         perror("ADD-IP kernel bind/listen"); goto out;
     }
-    fprintf(stderr, "ADD-IP setup: listener ready\\n"); fflush(stderr);
+    puts("ADD-IP setup: listener ready"); fflush(stdout);
     printf("READY feature=addip sctp_port=%u remote_udp_port=%u\\n",
            (unsigned int)port, (unsigned int)remote_udp);
     fflush(stdout);
