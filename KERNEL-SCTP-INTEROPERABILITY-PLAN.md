@@ -2868,3 +2868,10 @@ The investigation is not complete until the reproducer independently demonstrate
 
 - Workflow [52996268085](https://github.com/jasminsehic/usrsctp/actions/runs/52996268085) failed both platform builds before tests because the new post-bindx association-status diagnostic redeclared `status` and `status_length`, shadowing variables already declared in `run_addip()` under `-Wshadow -Werror`. Reuse the existing function-scope variables instead. No behavior or test assertion changes.
 - The FreeBSD ASCONF diagnosis from Commit 335 remains untested until this compile-only issue is cleared. Next run must report FreeBSD ASCONF sysctls, both endpoint option readbacks, all received SCTP notifications, and then determine why the peer address 127.0.0.2 is not being reported as added.
+
+
+### Commit 337 - allow the native kernel test server to finish startup
+
+- Workflow [52996646017](https://github.com/jasminsehic/usrsctp/actions/runs/52996646017) built the new ASCONF diagnostics successfully on both platforms, but both jobs failed before the feature test began. The harness's generic kernel-server readiness loop expired at ten seconds; the server emitted its `READY` line at approximately 10.9 seconds. The server is healthy and waiting in `accept()`, but the harness then terminated the scenario. This also prevented the new FreeBSD ASCONF sysctl/notification diagnostics from running.
+- Increase only the server process startup/readiness bound from 10 to 30 seconds and emit a concise progress line every five seconds. This is not an SCTP protocol timeout and does not relax any feature assertion or ADD-IP/failover deadline. It accommodates slower FreeBSD VM startup and the additional strict-build diagnostic code.
+- Next run should proceed into the FreeBSD ADD-IP handshake and expose `net.inet.sctp.asconf_enable`, `auth_enable`, ASCONF option readbacks, and the notification sequence. Linux I-DATA FSN remains deferred until primary interoperability acceptance is complete.
