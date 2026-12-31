@@ -1451,31 +1451,42 @@ feature_write_marker(const char *path)
 static int
 feature_wait_marker(const char *path, unsigned int timeout_seconds)
 {
-    unsigned int elapsed;
+    struct timespec start, now;
+    unsigned int last_report = UINT_MAX;
 
     if (path == NULL || path[0] == '\0') {
         errno = EINVAL;
         return (-1);
     }
+    if (clock_gettime(CLOCK_MONOTONIC, &start) < 0) return (-1);
     fprintf(stderr, "ADD-IP marker wait: path=%s timeout=%u seconds\\n",
             path, timeout_seconds);
     fflush(stderr);
-    for (elapsed = 0; elapsed < timeout_seconds; elapsed++) {
+    for (;;) {
+        unsigned int elapsed;
+
         if (access(path, F_OK) == 0) {
+            if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) return (-1);
+            elapsed = (unsigned int)(now.tv_sec - start.tv_sec);
             fprintf(stderr, "ADD-IP marker observed: path=%s elapsed=%u seconds\\n",
                     path, elapsed);
             fflush(stderr);
             return (0);
         }
-        if ((elapsed % 5U) == 0) {
+        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) return (-1);
+        if (now.tv_sec - start.tv_sec >= (time_t)timeout_seconds) {
+            errno = ETIMEDOUT;
+            return (-1);
+        }
+        elapsed = (unsigned int)(now.tv_sec - start.tv_sec);
+        if ((elapsed / 5U) != last_report / 5U) {
+            last_report = elapsed;
             fprintf(stderr, "ADD-IP marker still absent: path=%s elapsed=%u seconds\\n",
                     path, elapsed);
             fflush(stderr);
         }
-        sleep(1);
+        sched_yield();
     }
-    errno = ETIMEDOUT;
-    return (-1);
 }
 
 static int
