@@ -2448,3 +2448,10 @@ The investigation is not complete until the reproducer independently demonstrate
 - The primary test objective here is one-way automatic failover of the usrsctp client under a directional impairment. The server's exact-payload validation already proves delivery across SCTP. Removed the reverse SCTP echo dependency and now have the kernel server acknowledge receipt over the separate UDP test-control channel. The client waits for this acknowledgement, then independently requires the original peer path to become INACTIVE, alternate 127.0.0.3 to remain ACTIVE, and association state to remain ESTABLISHED.
 - This does not claim bidirectional SCTP failover. It isolates outbound client failover and avoids conflating it with the separate reverse-direction source/local-address selection issue. The acknowledgement is only a test-control signal; the tagged request itself is the data-plane proof.
 - Next run must show: the primary-destination drop counter increases; the exact tagged request reaches the kernel over 127.0.0.3; client receives FAILOVER-RECEIVED on the control channel; path states converge as required; FAILOVER-DONE is sent before rules are removed; and both Linux and FreeBSD finish. No acceptance from server logs alone.
+
+
+
+### Commit 284 - remove the obsolete receive flags variable
+
+- Workflow [52926477205](https://github.com/jasminsehic/usrsctp/actions/runs/52926477205) failed at compilation on both Linux and FreeBSD because the client no longer uses the SCTP recv flags variable after switching the failover acknowledgement to the control channel. Both compilers correctly treat the unused variable as an error.
+- Removed the obsolete local variable. No runtime result is available for the new control-acknowledgement design yet; the next CI run is the first valid build/test of that change.
