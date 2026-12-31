@@ -1448,49 +1448,28 @@ feature_write_marker(const char *path)
     return (0);
 }
 
-static volatile sig_atomic_t feature_go_signal_received;
-
-static void
-feature_go_signal_handler(int signal_number)
-{
-    (void)signal_number;
-    feature_go_signal_received = 1;
-}
-
 static int
-feature_wait_for_go_signal(void)
+feature_wait_for_go_fifo(const char *path)
 {
-    sigset_t blocked, previous_mask, wait_mask;
-    struct sigaction action, previous_action;
+    FILE *fifo;
+    char message[2];
 
-    sigemptyset(&blocked);
-    sigaddset(&blocked, SIGUSR1);
-    if (sigprocmask(SIG_BLOCK, &blocked, &previous_mask) < 0) return (-1);
-
-    memset(&action, 0, sizeof(action));
-    action.sa_handler = feature_go_signal_handler;
-    sigemptyset(&action.sa_mask);
-    if (sigaction(SIGUSR1, &action, &previous_action) < 0) {
-        (void)sigprocmask(SIG_SETMASK, &previous_mask, NULL);
+    if (path == NULL || path[0] == '\0') {
+        errno = EINVAL;
         return (-1);
     }
-
-    wait_mask = previous_mask;
-    sigdelset(&wait_mask, SIGUSR1);
-    fprintf(stderr, "ADD-IP signal wait: server pid=%ld signal=SIGUSR1\\n",
-            (long)getpid());
+    fprintf(stderr, "ADD-IP FIFO wait: path=%s\\n", path);
     fflush(stderr);
-    while (!feature_go_signal_received) {
-        if (sigsuspend(&wait_mask) < 0 && errno != EINTR) {
-            (void)sigaction(SIGUSR1, &previous_action, NULL);
-            (void)sigprocmask(SIG_SETMASK, &previous_mask, NULL);
-            return (-1);
-        }
+    fifo = fopen(path, "r");
+    if (fifo == NULL) return (-1);
+    if (fread(message, 1, sizeof(message), fifo) != sizeof(message) ||
+        memcmp(message, "GO", sizeof(message)) != 0) {
+        (void)fclose(fifo);
+        errno = EPROTO;
+        return (-1);
     }
-
-    if (sigaction(SIGUSR1, &previous_action, NULL) < 0) return (-1);
-    if (sigprocmask(SIG_SETMASK, &previous_mask, NULL) < 0) return (-1);
-    puts("ADD-IP kernel: impairment GO signal received");
+    if (fclose(fifo) != 0) return (-1);
+    puts("ADD-IP kernel: impairment GO token received through FIFO");
     fflush(stdout);
     return (0);
 }
@@ -1506,6 +1485,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     struct sctp_event event;
     struct timeval control_timeout = {60, 0};
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
+    const char *go_fifo = getenv("SCTP_ADDIP_FAILOVER_GO_FIFO");
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
     const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
     int association_up = 0, address_added = 0;
@@ -1689,7 +1669,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         uint8_t control_message[64];
         ssize_t control_length;
 
-        if (ready_file == NULL || done_file == NULL || release_file == NULL) {
+        if (ready_file == NULL || go_fifo == NULL || done_file == NULL || release_file == NULL) {
             fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
             goto out;
         }
@@ -1739,8 +1719,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: waiting for harness to install primary-path impairment");
         fflush(stdout);
-        if (feature_wait_for_go_signal() < 0) {
-            perror("ADD-IP waiting for impairment GO signal");
+        if (feature_wait_for_go_fifo(go_fifo) < 0) {
+            perror("ADD-IP waiting for impairment GO FIFO");
             goto out;
         }
         puts("ADD-IP kernel: impairment installed; notifying client");
