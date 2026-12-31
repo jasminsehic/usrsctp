@@ -1463,23 +1463,10 @@ feature_signal_handler(int signal_number)
 
 
 static int
-feature_prepare_signal_handoff(sigset_t *old_mask)
+feature_prepare_signal_handoff(void)
 {
-    struct sigaction action;
-    sigset_t blocked;
-
-    sigemptyset(&blocked);
-    sigaddset(&blocked, SIGUSR1);
-    sigaddset(&blocked, SIGUSR2);
-    if (sigprocmask(SIG_BLOCK, &blocked, old_mask) < 0) return (-1);
-    memset(&action, 0, sizeof(action));
-    action.sa_handler = feature_signal_handler;
-    sigemptyset(&action.sa_mask);
-    if (sigaction(SIGUSR1, &action, NULL) < 0 ||
-        sigaction(SIGUSR2, &action, NULL) < 0) {
-        int saved_errno = errno;
-        (void)sigprocmask(SIG_SETMASK, old_mask, NULL);
-        errno = saved_errno;
+    if (signal(SIGUSR1, feature_signal_handler) == SIG_ERR ||
+        signal(SIGUSR2, feature_signal_handler) == SIG_ERR) {
         return (-1);
     }
     feature_go_signal_received = 0;
@@ -1489,9 +1476,8 @@ feature_prepare_signal_handoff(sigset_t *old_mask)
 
 
 static int
-feature_wait_for_signal(int signal_number, const sigset_t *old_mask)
+feature_wait_for_signal(int signal_number)
 {
-    sigset_t wait_mask;
     volatile sig_atomic_t *received;
 
     if (signal_number == SIGUSR1) {
@@ -1502,11 +1488,13 @@ feature_wait_for_signal(int signal_number, const sigset_t *old_mask)
         errno = EINVAL;
         return (-1);
     }
-    wait_mask = *old_mask;
-    sigdelset(&wait_mask, SIGUSR1);
-    sigdelset(&wait_mask, SIGUSR2);
+    /*
+     * The signal handler records the handoff event. A short poll timeout
+     * avoids a lost wakeup if the signal arrives between the flag check and
+     * entering poll(), without requiring non-portable signal-mask APIs.
+     */
     while (!*received) {
-        if (sigsuspend(&wait_mask) < 0 && errno != EINTR) return (-1);
+        if (poll(NULL, 0, 100) < 0 && errno != EINTR) return (-1);
     }
     return (0);
 }
@@ -1524,7 +1512,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
     int association_up = 0, address_added = 0;
-    sigset_t old_signal_mask;
 
     puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
@@ -1768,7 +1755,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("PASS kernel SCTP_PRIMARY_ADDR: restored original primary peer path 127.0.0.1 before impairment");
         fflush(stdout);
-        if (feature_prepare_signal_handoff(&old_signal_mask) < 0) {
+        if (feature_prepare_signal_handoff() < 0) {
             perror("ADD-IP preparing signal handoff");
             goto out;
         }
@@ -1781,7 +1768,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: waiting for harness to install primary-path impairment");
         fflush(stdout);
-        if (feature_wait_for_signal(SIGUSR1, &old_signal_mask) < 0) {
+        if (feature_wait_for_signal(SIGUSR1) < 0) {
             perror("ADD-IP waiting for impairment GO signal");
             goto out;
         }
@@ -1868,12 +1855,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             goto out;
         }
         if (feature_write_marker(done_file) < 0 ||
-            feature_wait_for_signal(SIGUSR2, &old_signal_mask) < 0) {
+            feature_wait_for_signal(SIGUSR2) < 0) {
             perror("ADD-IP waiting for impairment cleanup release signal");
-            goto out;
-        }
-        if (sigprocmask(SIG_SETMASK, &old_signal_mask, NULL) < 0) {
-            perror("ADD-IP restoring signal mask");
             goto out;
         }
         puts("ADD-IP kernel: cleanup-release signal received");
