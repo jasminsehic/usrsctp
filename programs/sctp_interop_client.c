@@ -1182,6 +1182,7 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
             make_message(progress, 1, PROGRESS_STREAM, PROGRESS_SEQUENCE, 0);
             memset(&si, 0, sizeof(si));
             si.snd_sid = PROGRESS_STREAM;
+            si.snd_flags = SCTP_EOR;
             si.snd_ppid = htonl(MAGIC);
             si.snd_context = 0xabcdef10U;
             if (usrsctp_sendv(s, progress, sizeof(progress), NULL, 0,
