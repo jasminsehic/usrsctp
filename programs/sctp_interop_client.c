@@ -1537,9 +1537,13 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
         perror("ADD-IP primary bind"); goto out;
     }
+    fprintf(stderr, "ADD-IP client: starting usrsctp_connect\n");
+    fflush(stderr);
     if (usrsctp_connect(s, (struct sockaddr *)&peer, sizeof(peer)) < 0) {
         perror("ADD-IP connect"); goto out;
     }
+    fprintf(stderr, "ADD-IP client: usrsctp_connect returned; waiting for COMM_UP\n");
+    fflush(stderr);
     while (!association_up) {
         int flags = 0;
         ssize_t length = usrsctp_recvv(s, buffer, sizeof(buffer), NULL, NULL,
@@ -1561,17 +1565,23 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             }
         }
     }
+    fprintf(stderr, "ADD-IP client: COMM_UP received; adding local address 127.0.0.2\n");
+    fflush(stderr);
     added = local;
     added.sin_addr.s_addr = htonl(0x7f000002U);
     if (usrsctp_bindx(s, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
         perror("usrsctp_bindx ADD-IP"); goto out;
     }
+    fprintf(stderr, "ADD-IP client: local bindx completed\n");
+    fflush(stderr);
     /*
      * The native kernel peer's SCTP_PEER_ADDR_CHANGE notification is the
      * authoritative confirmation that the address was accepted. The
      * association-scoped usrsctp_getladdrs result does not include this
      * dynamically added address on the current one-to-one socket API path.
      */
+    fprintf(stderr, "ADD-IP client: waiting for kernel ADDIP-OK control datagram\n");
+    fflush(stderr);
     {
         ssize_t length = recvfrom(control_fd, buffer, sizeof(buffer), 0,
                                   (struct sockaddr *)&control_server,
@@ -1582,6 +1592,8 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             goto out;
         }
     }
+    fprintf(stderr, "ADD-IP client: received ADDIP-OK; waiting for reciprocal peer-address notification\n");
+    fflush(stderr);
     {
         int reciprocal_address_added = 0;
         while (!reciprocal_address_added) {
@@ -1613,6 +1625,8 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             }
         }
     }
+    fprintf(stderr, "ADD-IP client: reciprocal address 127.0.0.3 notification received\n");
+    fflush(stderr);
     memset(&peer_secondary, 0, sizeof(peer_secondary));
     peer_secondary.sin_family = AF_INET;
     peer_secondary.sin_port = htons(port);
