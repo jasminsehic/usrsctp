@@ -1751,7 +1751,14 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             perror("usrsctp association did not remain established during ADD-IP failover");
             goto out;
         }
-        puts("PASS usrsctp ADD-IP failover: tagged SCTP echo received and association remained established");
+        if (status.sstat_primary.spinfo_address.ss_family != AF_INET ||
+            ((const struct sockaddr_in *)&status.sstat_primary.spinfo_address)->sin_addr.s_addr !=
+                peer_secondary.sin_addr.s_addr ||
+            status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
+            fprintf(stderr, "usrsctp did not automatically fail over to active peer 127.0.0.3\n");
+            goto out;
+        }
+        puts("PASS usrsctp ADD-IP failover: tagged SCTP echo received over alternate path 127.0.0.3; association remained established");
         fflush(stdout);
     }
     if (sendto(control_fd, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1, 0,
