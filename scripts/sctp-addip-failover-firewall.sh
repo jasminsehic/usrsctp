@@ -46,15 +46,19 @@ install)
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 2))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 3))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 4))" ||
-                  [ "$((rule1 + 4))" = "$allow_rule" ]; do
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 5))" ||
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 6))" ||
+                  [ "$((rule1 + 6))" = "$allow_rule" ]; do
                 rule1=$((rule1 + 1))
             done
             rule2=$((rule1 + 1))
             rule3=$((rule1 + 2))
             rule4=$((rule1 + 3))
             rule5=$((rule1 + 4))
-            [ "$rule5" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
-            printf 'freebsd %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
+            rule6=$((rule1 + 5))
+            rule7=$((rule1 + 6))
+            [ "$rule7" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
+            printf 'freebsd %s %s %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$rule6" "$rule7" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then
                 echo "FreeBSD firewall: adding temporary allow-all rule $allow_rule."
                 ipfw -q add "$allow_rule" allow ip from any to any
@@ -67,15 +71,19 @@ install)
             ipfw -q add "$rule3" allow udp from 127.0.0.1 to 127.0.0.1 10902
             echo "FreeBSD firewall: allowing client-to-kernel control UDP port 10902 with rule $rule4."
             ipfw -q add "$rule4" allow udp from 127.0.0.1 10902 to 127.0.0.1
-            echo "FreeBSD firewall: adding primary-path drop rule $rule5."
-            ipfw -q add "$rule5" deny udp from any to 127.0.0.1 9899
+            echo "FreeBSD firewall: allowing alternate SCTP path to 127.0.0.3:9899 with rule $rule5."
+            ipfw -q add "$rule5" allow udp from any to 127.0.0.3 9899
+            echo "FreeBSD firewall: allowing alternate SCTP path from 127.0.0.3:9899 with rule $rule6."
+            ipfw -q add "$rule6" allow udp from 127.0.0.3 9899 to any
+            echo "FreeBSD firewall: adding primary-path drop rule $rule7."
+            ipfw -q add "$rule7" deny udp from any to 127.0.0.1 9899
             if [ "$old_enable" = "0" ]; then
                 echo "FreeBSD firewall: enabling ipfw."
                 sysctl net.inet.ip.fw.enable=1
             fi
             echo "FreeBSD firewall: active rules:"
             ipfw list
-            echo "Installed isolated ipfw rule $rule5 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH and control UDP explicitly allowed by $rule1-$rule4."
+            echo "Installed isolated ipfw rule $rule7 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH, control UDP and alternate SCTP path explicitly allowed by $rule1-$rule6."
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
     esac
@@ -98,16 +106,20 @@ remove)
             rule3=$value3
             rule4=$value4
             rule5=$value5
-            allow_rule=$value6
-            old_enable=$value7
-            module_loaded=$value8
-            packets=$(ipfw show "$rule5" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            rule6=$value6
+            rule7=$value7
+            allow_rule=$value8
+            old_enable=$value9
+            module_loaded=$value10
+            packets=$(ipfw show "$rule7" 2>/dev/null | awk 'NR == 1 { print $2 }')
             [ -n "$packets" ] || packets=0
             ipfw -q delete "$rule1" 2>/dev/null || true
             ipfw -q delete "$rule2" 2>/dev/null || true
             ipfw -q delete "$rule3" 2>/dev/null || true
             ipfw -q delete "$rule4" 2>/dev/null || true
             ipfw -q delete "$rule5" 2>/dev/null || true
+            ipfw -q delete "$rule6" 2>/dev/null || true
+            ipfw -q delete "$rule7" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
             if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
