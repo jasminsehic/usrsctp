@@ -373,17 +373,18 @@ run_scenario()
         failover_log="$TMP_DIR/addip-failover.log"
         FAILOVER_STATE_FILE="$TMP_DIR/addip-failover.firewall"
         (
+            : >"$failover_log"
+            echo "Harness: waiting for readiness marker $failover_ready." >>"$failover_log"
             attempt=0
             while [ ! -f "$failover_ready" ]; do
                 if [ "$attempt" -ge 60 ]; then
-                    echo "Timed out waiting for both ADD-IP paths to become active." >&2
+                    echo "Harness: timed out waiting for both ADD-IP paths to become active." >>"$failover_log"
                     exit 1
                 fi
                 sleep 1
                 attempt=$((attempt + 1))
             done
-            : >"$failover_log"
-            echo "Harness: installing scoped primary-path impairment." >>"$failover_log"
+            echo "Harness: readiness marker observed; installing scoped primary-path impairment." >>"$failover_log"
             sh "$FAILOVER_HELPER" install "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || {
                 echo "Harness: impairment installation failed." >>"$failover_log"
                 exit 1
