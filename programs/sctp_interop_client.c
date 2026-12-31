@@ -1751,14 +1751,33 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             perror("usrsctp association did not remain established during ADD-IP failover");
             goto out;
         }
-        if (status.sstat_primary.spinfo_address.ss_family != AF_INET ||
-            ((const struct sockaddr_in *)&status.sstat_primary.spinfo_address)->sin_addr.s_addr !=
-                peer_secondary.sin_addr.s_addr ||
-            status.sstat_primary.spinfo_state != SCTP_ACTIVE) {
-            fprintf(stderr, "usrsctp did not automatically fail over to active peer 127.0.0.3\n");
-            goto out;
+        {
+            struct sctp_paddrinfo primary_info, alternate_info;
+            socklen_t info_length = sizeof(primary_info);
+            memset(&primary_info, 0, sizeof(primary_info));
+            memcpy(&primary_info.spinfo_address, &peer, sizeof(peer));
+            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                                   &primary_info, &info_length) < 0) {
+                perror("usrsctp query failed primary peer path");
+                goto out;
+            }
+            memset(&alternate_info, 0, sizeof(alternate_info));
+            memcpy(&alternate_info.spinfo_address, &peer_secondary,
+                   sizeof(peer_secondary));
+            info_length = sizeof(alternate_info);
+            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                                   &alternate_info, &info_length) < 0) {
+                perror("usrsctp query alternate peer path");
+                goto out;
+            }
+            if (primary_info.spinfo_state != SCTP_INACTIVE ||
+                alternate_info.spinfo_state != SCTP_ACTIVE) {
+                fprintf(stderr, "usrsctp path states after failover: primary=%u alternate=%u\n",
+                        primary_info.spinfo_state, alternate_info.spinfo_state);
+                goto out;
+            }
         }
-        puts("PASS usrsctp ADD-IP failover: tagged SCTP echo received over alternate path 127.0.0.3; association remained established");
+        puts("PASS usrsctp ADD-IP failover: tagged echo received; primary peer inactive, alternate 127.0.0.3 active, association established");
         fflush(stdout);
     }
     if (sendto(control_fd, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1, 0,
