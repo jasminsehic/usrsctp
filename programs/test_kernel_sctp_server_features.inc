@@ -1449,7 +1449,7 @@ feature_write_marker(const char *path)
 }
 
 static int
-feature_wait_for_marker(const char *path)
+feature_wait_for_marker(const char *path, const char *description)
 {
     unsigned int attempt;
 
@@ -1457,17 +1457,32 @@ feature_wait_for_marker(const char *path)
         errno = EINVAL;
         return (-1);
     }
-    for (attempt = 0; attempt < 600; attempt++) {
+    fprintf(stderr, "ADD-IP kernel: waiting for %s marker path=%s\\n",
+            description, path);
+    fflush(stderr);
+    for (attempt = 0; attempt < 60; attempt++) {
         if (access(path, F_OK) == 0) {
+            fprintf(stderr, "ADD-IP kernel: observed %s marker path=%s after %u seconds\\n",
+                    description, path, attempt);
+            fflush(stderr);
             return (0);
         }
         if (errno != ENOENT) {
+            fprintf(stderr, "ADD-IP kernel: access(%s) failed for %s: %s\\n",
+                    path, description, strerror(errno));
+            fflush(stderr);
             return (-1);
         }
-        if (poll(NULL, 0, 100) < 0 && errno != EINTR) {
-            return (-1);
+        if (attempt % 5 == 0) {
+            fprintf(stderr, "ADD-IP kernel: %s marker not present yet (attempt=%u)\\n",
+                    description, attempt);
+            fflush(stderr);
         }
+        (void)sleep(1);
     }
+    fprintf(stderr, "ADD-IP kernel: timed out waiting for %s marker path=%s\\n",
+            description, path);
+    fflush(stderr);
     errno = ETIMEDOUT;
     return (-1);
 }
@@ -1739,7 +1754,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         }
         puts("ADD-IP kernel: waiting for harness to install primary-path impairment");
         fflush(stdout);
-        if (feature_wait_for_marker(go_file) < 0) {
+        if (feature_wait_for_marker(go_file, "GO") < 0) {
             perror("ADD-IP waiting for impairment GO signal");
             goto out;
         }
@@ -1826,7 +1841,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             goto out;
         }
         if (feature_write_marker(done_file) < 0 ||
-            feature_wait_for_marker(release_file) < 0) {
+            feature_wait_for_marker(release_file, "cleanup-release") < 0) {
             perror("ADD-IP waiting for impairment cleanup release signal");
             goto out;
         }

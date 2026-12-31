@@ -410,6 +410,8 @@ run_scenario()
             echo "Harness: releasing client after firewall installation."
             : >"$failover_go"
             echo "Harness: created GO marker after firewall installation: $failover_go"
+            ls -l "$failover_go" >>"$failover_log" 2>&1
+            cat "$failover_log"
             attempt=0
             while [ ! -f "$failover_done" ]; do
                 if [ "$attempt" -ge 60 ]; then
@@ -423,6 +425,7 @@ run_scenario()
             sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
             : >"$failover_release"
             echo "Harness: created cleanup-release marker after firewall cleanup: $failover_release"
+            ls -l "$failover_release"
         ) &
         FAILOVER_PID=$!
         tcpdump -l -nn -tt -i "$CAPTURE_INTERFACE" \
