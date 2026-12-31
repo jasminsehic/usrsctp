@@ -1633,9 +1633,13 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             fprintf(stderr, "ADD-IP failover control file paths are not configured\n");
             goto out;
         }
+        puts("ADD-IP kernel: waiting for client FAILOVER-READY control message");
+        fflush(stdout);
         control_length = recvfrom(control_fd, control_message, sizeof(control_message),
                                   0, (struct sockaddr *)&control_client,
                                   &control_client_length);
+        puts("ADD-IP kernel: received client failover control message");
+        fflush(stdout);
         if (control_length != (ssize_t)(sizeof("FAILOVER-READY") - 1) ||
             memcmp(control_message, "FAILOVER-READY", sizeof("FAILOVER-READY") - 1) != 0) {
             if (control_length < 0) perror("ADD-IP waiting for failover readiness");
