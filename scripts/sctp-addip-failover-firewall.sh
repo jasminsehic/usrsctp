@@ -12,10 +12,10 @@ install)
             chain="USRSCTPFO$$"
             printf 'linux %s\n' "$chain" >"$state_file"
             iptables -w -t filter -N "$chain"
-            iptables -w -t filter -A "$chain" -p udp -s 127.0.0.1 --sport 9902 -d 127.0.0.1 --dport 9899 -j DROP
+            iptables -w -t filter -A "$chain" -p udp -d 127.0.0.1 --dport 9899 -j DROP
             iptables -w -t filter -I OUTPUT 1 -j "$chain"
             iptables -w -t filter -I INPUT 1 -j "$chain"
-            echo "Installed isolated iptables chain $chain for client-to-kernel primary UDP tuple 127.0.0.1:9902 -> 127.0.0.1:9899."
+            echo "Installed isolated iptables chain $chain for client-to-kernel primary peer destination 127.0.0.1:9899."
             ;;
         FreeBSD)
             command -v ipfw >/dev/null 2>&1 || { echo "ipfw is required." >&2; exit 1; }
@@ -45,9 +45,9 @@ install)
             [ "$rule2" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
             printf 'freebsd %s %s %s %s %s\n' "$rule1" "$rule2" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then ipfw -q add "$allow_rule" allow ip from any to any; fi
-            ipfw -q add "$rule1" deny udp from 127.0.0.1 9902 to 127.0.0.1 9899
+            ipfw -q add "$rule1" deny udp from any to 127.0.0.1 9899
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=1; fi
-            echo "Installed isolated ipfw rule $rule1 for client-to-kernel primary UDP tuple 127.0.0.1:9902 -> 127.0.0.1:9899."
+            echo "Installed isolated ipfw rule $rule1 for client-to-kernel primary peer destination 127.0.0.1:9899."
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
     esac
