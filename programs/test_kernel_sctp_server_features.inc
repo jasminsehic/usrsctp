@@ -1949,12 +1949,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             else fprintf(stderr, "invalid client address-removal acknowledgement\\n");
             goto out;
         }
-        if (sctp_bindx(conn, (struct sockaddr *)&removed, 1,
-                       SCTP_BINDX_REM_ADDR) < 0) {
-            perror("kernel sctp_bindx REMOVE_ADDR 127.0.0.3");
-            goto out;
-        }
-        puts("ADD-IP kernel: removed local address 127.0.0.3; waiting for peer removal notification");
+        puts("ADD-IP kernel: waiting for peer 127.0.0.2 removal acknowledgement");
         fflush(stdout);
         while (!peer_address_removed) {
             uint8_t notification_buffer[512];
@@ -1996,6 +1991,20 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             }
         }
         puts("PASS kernel RFC 5061 address removal: peer 127.0.0.2 removal notification received");
+        fflush(stdout);
+        if (sendto(control_fd, "CLIENT-ADDRESS-REMOVED-ACK",
+                   sizeof("CLIENT-ADDRESS-REMOVED-ACK") - 1, 0,
+                   (struct sockaddr *)&control_client, control_client_length) !=
+            (ssize_t)(sizeof("CLIENT-ADDRESS-REMOVED-ACK") - 1)) {
+            perror("ADD-IP acknowledge client local-address removal");
+            goto out;
+        }
+        if (sctp_bindx(conn, (struct sockaddr *)&removed, 1,
+                       SCTP_BINDX_REM_ADDR) < 0) {
+            perror("kernel sctp_bindx REMOVE_ADDR 127.0.0.3");
+            goto out;
+        }
+        puts("ADD-IP kernel: removed local address 127.0.0.3; waiting for client peer-removal notification");
         fflush(stdout);
         control_length = recvfrom(control_fd, control_message,
                                   sizeof(control_message), 0, NULL, NULL);
