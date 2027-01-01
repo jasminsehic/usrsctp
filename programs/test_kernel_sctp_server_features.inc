@@ -1893,12 +1893,12 @@ serve_addip(uint16_t port, uint16_t remote_udp)
 
         if (control_length != (ssize_t)(sizeof("FAILOVER-DONE") - 1) ||
             memcmp(control_message, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1) != 0) {
-        fprintf(stderr, "ADD-IP kernel: received FAILOVER-DONE control message\\n");
-        fflush(stderr);
             if (control_length < 0) perror("ADD-IP waiting for failover completion");
             else fprintf(stderr, "invalid ADD-IP failover completion message\n");
             goto out;
         }
+        fprintf(stderr, "ADD-IP kernel: received FAILOVER-DONE control message\\n");
+        fflush(stderr);
         fprintf(stderr, "ADD-IP kernel: writing server completion marker %s\\n", done_file);
         fflush(stderr);
         if (feature_write_marker(done_file) < 0 ||
