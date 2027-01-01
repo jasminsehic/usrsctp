@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   debian:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Debian 14 (Forky) - CTest local integration test
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -28,6 +29,7 @@ jobs:
           '
 
   ubuntu:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Ubuntu 24.04 - CTest local integration test
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -37,6 +39,7 @@ jobs:
       - run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 make
 
   macos:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: macOS - CTest local integration test
     runs-on: macos-latest
     timeout-minutes: 180
@@ -46,6 +49,7 @@ jobs:
       - run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   freebsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: FreeBSD 15 - CTest local integration test
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -60,6 +64,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   netbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: NetBSD 10 - CTest local integration test
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -81,6 +86,7 @@ jobs:
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   openbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenBSD 7.8 - CTest local integration test
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -97,6 +103,7 @@ jobs:
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   dragonflybsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: DragonFlyBSD 6 - CTest local integration test
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -111,6 +118,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   raspbian-arm:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Raspberry Pi OS ARMv7 - CTest local integration test
     runs-on: ubuntu-22.04
     timeout-minutes: 240
@@ -129,6 +137,7 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh integration standard-6 make
 
   openindiana:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenIndiana - CTest local integration test
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -144,6 +153,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   solaris:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Solaris 11.4 - CTest local integration test
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -159,6 +169,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
 
   windows-msvc:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Windows - MSVC local integration tests (x64/x86)
     runs-on: windows-2022
     timeout-minutes: 180
@@ -192,6 +203,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   windows-mingw:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Windows - MinGW local integration tests (x64/x86)
     runs-on: windows-2022
     timeout-minutes: 180

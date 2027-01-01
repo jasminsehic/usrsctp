@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   scan-build:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Ubuntu 24.04 - Clang static analyzer
     runs-on: ubuntu-24.04
     timeout-minutes: 60

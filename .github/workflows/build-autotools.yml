@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   linux:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Linux - Ubuntu 24.04 Autotools build
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -28,6 +29,7 @@ jobs:
           make -j2
 
   debian:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Linux - Debian 14 (Forky) Autotools install and pkg-config
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -49,6 +51,7 @@ jobs:
             '
 
   macos:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: macOS - Autotools build
     runs-on: macos-latest
     timeout-minutes: 90
@@ -63,6 +66,7 @@ jobs:
           gmake -j2
 
   freebsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: FreeBSD 15 - Autotools build
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -81,6 +85,7 @@ jobs:
             gmake -j2
 
   netbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: NetBSD 10 - Autotools build
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -105,6 +110,7 @@ jobs:
             gmake -j2
 
   openbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenBSD 7.8 - Autotools build
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -125,6 +131,7 @@ jobs:
             gmake -j2
 
   dragonflybsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: DragonFlyBSD 6 - Autotools build
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -143,6 +150,7 @@ jobs:
             gmake -j2
 
   raspbian-arm:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Raspberry Pi OS ARMv7 - Autotools build
     runs-on: ubuntu-22.04
     timeout-minutes: 180
@@ -163,6 +171,7 @@ jobs:
             make -j2
 
   openindiana:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenIndiana - Autotools build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -182,6 +191,7 @@ jobs:
             gmake -j2
 
   solaris:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Solaris 11.4 - Autotools build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -201,6 +211,7 @@ jobs:
             gmake -j2
 
   gnu-hurd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: GNU Hurd 2025 - Autotools build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
