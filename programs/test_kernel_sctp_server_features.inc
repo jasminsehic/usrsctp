@@ -1530,7 +1530,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
     const char *go_file = getenv("SCTP_ADDIP_FAILOVER_GO_FILE");
     const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
-    int association_up = 0, address_added = 0;
+    int association_up = 0, address_added = 0, initial_address_added = 0;
 
     puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
@@ -1610,7 +1610,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             asconf_status.assoc_value);
     fflush(stderr);
 
-    while (!association_up || !address_added) {
+    while (!association_up || !address_added || !initial_address_added) {
         uint8_t buffer[512];
         struct iovec iov;
         struct msghdr msg;
@@ -1678,7 +1678,13 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                     change->spc_aaddr.ss_family == AF_INET) {
                     const struct sockaddr_in *address =
                         (const struct sockaddr_in *)&change->spc_aaddr;
-                    if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
+                    if (address->sin_addr.s_addr == htonl(0x7f000004U)) {
+                        initial_address_added = 1;
+                        puts("ADD-IP kernel: initial peer address 127.0.0.4 notification received");
+                        fflush(stdout);
+                        puts("PASS kernel RFC 5061 initial multihoming: INIT advertised peer addresses 127.0.0.1 and 127.0.0.4");
+                        fflush(stdout);
+                    } else if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
                         address_added = 1;
                         puts("ADD-IP kernel: peer address 127.0.0.2 notification received");
                         fflush(stdout);
