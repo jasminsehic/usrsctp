@@ -1471,7 +1471,7 @@ feature_write_marker(const char *path)
         perror("ADD-IP readiness marker not visible after creation");
         return (-1);
     }
-    fprintf(stderr, "ADD-IP readiness marker created and visible: %s\\n", path);
+    fprintf(stderr, "ADD-IP marker created and visible: %s\\n", path);
     fflush(stderr);
     return (0);
 }
@@ -1893,10 +1893,14 @@ serve_addip(uint16_t port, uint16_t remote_udp)
 
         if (control_length != (ssize_t)(sizeof("FAILOVER-DONE") - 1) ||
             memcmp(control_message, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1) != 0) {
+        fprintf(stderr, "ADD-IP kernel: received FAILOVER-DONE control message\\n");
+        fflush(stderr);
             if (control_length < 0) perror("ADD-IP waiting for failover completion");
             else fprintf(stderr, "invalid ADD-IP failover completion message\n");
             goto out;
         }
+        fprintf(stderr, "ADD-IP kernel: writing server completion marker %s\\n", done_file);
+        fflush(stderr);
         if (feature_write_marker(done_file) < 0 ||
             feature_wait_for_marker(release_file, "cleanup-release") < 0) {
             perror("ADD-IP waiting for impairment cleanup release signal");
