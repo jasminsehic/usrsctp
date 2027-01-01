@@ -2128,6 +2128,16 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             perror("ADD-IP client address-removal acknowledgement");
             goto out;
         }
+        {
+            static const char removal_ack[] = "CLIENT-ADDRESS-REMOVED-ACK";
+            length = recv(control_fd, buffer, sizeof(buffer), 0);
+            if (length != (ssize_t)(sizeof(removal_ack) - 1) ||
+                memcmp(buffer, removal_ack, sizeof(removal_ack) - 1) != 0) {
+                if (length < 0) perror("ADD-IP waiting for kernel local-address removal acknowledgement");
+                else fprintf(stderr, "invalid kernel local-address removal acknowledgement\\n");
+                goto out;
+            }
+        }
         for (;;) {
             int flags = 0;
             ssize_t notification_length = usrsctp_recvv(
