@@ -3283,3 +3283,11 @@ The investigation is not complete until the reproducer independently demonstrate
   - **Source discrepancy to verify with a full packet decode:** Linux emits/accepts FSN 0 for the first non-B fragment, while FreeBSD/usrsctp use/require FSN 1. Include the full B/M/E flag, MID, FSN and TSN sequence from both directions before submitting this as a standards defect.
 - This is a reproducible interoperability failure, but the defect report remains a draft until the complete packet-level FSN sequence and RFC interpretation are independently confirmed. No external issue was filed.
 - Reverted the experimental Linux data-exchange enablement in commit `b4d18ae`; routine Linux CI is back to negotiation-only until a compatibility resolution is available. The experiment did not change protocol implementation or weaken any assertions.
+
+
+### Side-task evidence package added as standalone documentation
+
+- Added `docs/linux-idata-fsn-investigation.md` as the technical investigation record: reproduction environment, exact observed behavior, Linux versus usrsctp/FreeBSD source-level FSN hypothesis, evidence gaps, and a packet-capture/decoding checklist.
+- Added `docs/linux-idata-fsn-defect-report-draft.md` as a shareable maintainer-facing report draft. It clearly labels the FSN root cause and RFC interpretation as provisional and lists the evidence required before filing.
+- These are documentation-only additions. No source files, test scripts, CMake configuration, CI workflows, assertions, runtime behavior, or the restored Linux negotiation-only baseline were changed. No public issue or PR communication was created.
+- Current controlled reproduction remains [run 53103234198](https://github.com/jasminsehic/usrsctp/actions/runs/53103234198) on `dc99b4a`; routine baseline restoration is `b4d18ae`. The current PR head before this documentation commit is `bebe7ac23894b63be7e245dbca1aca075061c1f6`.
