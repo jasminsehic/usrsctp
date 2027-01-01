@@ -1915,6 +1915,87 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             goto out;
         }
     }
+    {
+        uint8_t control_message[64];
+        ssize_t control_length;
+        int peer_address_removed = 0;
+        struct sockaddr_in removed;
+        memset(&removed, 0, sizeof(removed));
+#if defined(__FreeBSD__)
+        removed.sin_len = sizeof(removed);
+#endif
+        removed.sin_family = AF_INET;
+        removed.sin_addr.s_addr = htonl(0x7f000003U);
+        removed.sin_port = htons(port);
+        if (sendto(control_fd, "REMOVE-CLIENT-ADDRESS",
+                   sizeof("REMOVE-CLIENT-ADDRESS") - 1, 0,
+                   (struct sockaddr *)&control_client, control_client_length) !=
+            (ssize_t)(sizeof("REMOVE-CLIENT-ADDRESS") - 1)) {
+            perror("ADD-IP request client address removal");
+            goto out;
+        }
+        control_length = recvfrom(control_fd, control_message,
+                                  sizeof(control_message), 0, NULL, NULL);
+        if (control_length != (ssize_t)(sizeof("CLIENT-ADDRESS-REMOVED") - 1) ||
+            memcmp(control_message, "CLIENT-ADDRESS-REMOVED",
+                   sizeof("CLIENT-ADDRESS-REMOVED") - 1) != 0) {
+            if (control_length < 0) perror("ADD-IP waiting for client address removal");
+            else fprintf(stderr, "invalid client address-removal acknowledgement\\n");
+            goto out;
+        }
+        if (sctp_bindx(conn, (struct sockaddr *)&removed, 1,
+                       SCTP_BINDX_REM_ADDR) < 0) {
+            perror("kernel sctp_bindx REMOVE_ADDR 127.0.0.3");
+            goto out;
+        }
+        puts("ADD-IP kernel: removed local address 127.0.0.3; waiting for peer removal notification");
+        fflush(stdout);
+        while (!peer_address_removed) {
+            uint8_t notification_buffer[512];
+            struct iovec notification_iov;
+            struct msghdr notification_msg;
+            ssize_t notification_length;
+            memset(&notification_msg, 0, sizeof(notification_msg));
+            notification_iov.iov_base = notification_buffer;
+            notification_iov.iov_len = sizeof(notification_buffer);
+            notification_msg.msg_iov = &notification_iov;
+            notification_msg.msg_iovlen = 1;
+            notification_length = recvmsg(conn, &notification_msg, 0);
+            if (notification_length < 0) {
+                if (errno == EINTR) continue;
+                perror("kernel waiting for peer address removal notification");
+                goto out;
+            }
+            if (!(notification_msg.msg_flags & MSG_NOTIFICATION) ||
+                (size_t)notification_length < sizeof(struct sctp_tlv)) {
+                fprintf(stderr, "unexpected SCTP data while waiting for peer address removal\\n");
+                goto out;
+            }
+            if (((union sctp_notification *)notification_buffer)->sn_header.sn_type ==
+                SCTP_PEER_ADDR_CHANGE &&
+                (size_t)notification_length >= sizeof(struct sctp_paddr_change)) {
+                const struct sctp_paddr_change *change =
+                    &((union sctp_notification *)notification_buffer)->sn_paddr_change;
+                if (change->spc_aaddr.ss_family == AF_INET &&
+                    ((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr.s_addr ==
+                        htonl(0x7f000002U) &&
+                    change->spc_state == SCTP_ADDR_REMOVED) {
+                    peer_address_removed = 1;
+                }
+            }
+        }
+        puts("PASS kernel RFC 5061 address removal: peer 127.0.0.2 removal notification received");
+        fflush(stdout);
+        control_length = recvfrom(control_fd, control_message,
+                                  sizeof(control_message), 0, NULL, NULL);
+        if (control_length != (ssize_t)(sizeof("PEER-ADDRESS-REMOVED") - 1) ||
+            memcmp(control_message, "PEER-ADDRESS-REMOVED",
+                   sizeof("PEER-ADDRESS-REMOVED") - 1) != 0) {
+            if (control_length < 0) perror("ADD-IP waiting for address-removal completion");
+            else fprintf(stderr, "invalid peer address-removal completion\\n");
+            goto out;
+        }
+    }
     for (;;) {
         uint8_t buffer[256];
         struct iovec iov;
