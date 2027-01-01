@@ -64,11 +64,11 @@ install)
         FreeBSD)
             command -v ipfw >/dev/null 2>&1 || { echo "ipfw is required." >&2; exit 1; }
             command -v kldstat >/dev/null 2>&1 || { echo "kldstat is required." >&2; exit 1; }
-            module_loaded=1
+            module_loaded=0
             if ! kldstat -q -m ipfw; then
                 echo "FreeBSD firewall: loading ipfw module."
                 kldload ipfw
-                module_loaded=0
+                module_loaded=1
                 echo "FreeBSD firewall: ipfw module loaded."
             else
                 echo "FreeBSD firewall: ipfw module already loaded."
@@ -176,8 +176,11 @@ remove)
             packets_out=$(ipfw show "$rule7" 2>/dev/null | awk 'NR == 1 { print $2 }')
             packets_in=$(ipfw show "$rule8" 2>/dev/null | awk 'NR == 1 { print $2 }')
             packets=$((${packets_out:-0} + ${packets_in:-0}))
-            freebsd_control_plane_snapshot before-remove
+            echo "FreeBSD firewall: final primary-path drop counters:"
+            ipfw show "$rule7" 2>&1 || true
+            ipfw show "$rule8" 2>&1 || true
             [ -n "$packets" ] || packets=0
+            echo "FreeBSD firewall: removing scoped rules."
             ipfw -q delete "$rule1" 2>/dev/null || true
             ipfw -q delete "$rule2" 2>/dev/null || true
             ipfw -q delete "$rule3" 2>/dev/null || true
@@ -188,8 +191,12 @@ remove)
             ipfw -q delete "$rule8" 2>/dev/null || true
             ipfw -q delete "$rule9" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
+            echo "FreeBSD firewall: scoped rules removed."
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
-            if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
+            if [ "$module_loaded" = "1" ]; then
+                echo "FreeBSD firewall: unloading ipfw module loaded by this helper."
+                kldunload ipfw
+            fi
             ;;
         *) echo "Invalid failover firewall state: $platform" >&2; exit 1 ;;
     esac
