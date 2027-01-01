@@ -8240,16 +8240,7 @@ sctp_bindx_add_address(struct socket *so, struct sctp_inpcb *inp,
 		*error = EINVAL;
 		return;
 	}
-#ifdef SCTP_ADDIP_TRACE
-	fprintf(stderr, "ADDIP_TRACE: bindx add address=%08x port=%u inp_flags=0x%x laddr_count=%u\n",
-	        ntohl(sinp->sin_addr.s_addr), ntohs(sinp->sin_port),
-	        inp->sctp_flags, inp->laddr_count);
-#endif
 	lep = sctp_pcb_findep(addr_to_use, 1, 0, vrf_id);
-#ifdef SCTP_ADDIP_TRACE
-	fprintf(stderr, "ADDIP_TRACE: bindx endpoint lookup lep=%p inp=%p same=%u\n",
-	        (void *)lep, (void *)inp, lep == inp);
-#endif
 	if (lep == NULL) {
 		/* add the address */
 		*error = sctp_addr_mgmt_ep_sa(inp, addr_to_use,
