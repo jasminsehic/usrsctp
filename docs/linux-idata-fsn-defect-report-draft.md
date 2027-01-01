@@ -69,3 +69,14 @@ This may explain why Linux acknowledges transport traffic but does not complete 
 Do not file this as a confirmed Linux standards defect yet. The interoperability failure is reproducible in the recorded environment; the FSN explanation and standards attribution remain provisional.
 
 The experiment was reverted in commit `b4d18aef1c82ee73ec36ba94a1d51dc4ecab1c9a`. Routine PR #71 Linux I-DATA testing remains negotiation-only, while the FreeBSD payload/interleaving coverage and the primary Linux/FreeBSD interoperability matrix remain unchanged.
+
+
+## Standalone reproducer source
+
+A harness-independent reproducer has been added in the usrsctp repository at `tools/linux-idata-fsn-repro/`. It includes:
+- a usrsctp client and native Linux kernel SCTP server;
+- a single-message fragmentation control and a two-stream interleaving case;
+- a launcher that records kernel identity, logs both endpoints and captures bidirectional UDP-encapsulated SCTP;
+- a pcap decoder that emits timestamp, direction, TSN, stream ID, B/M/E/U flags, MID and PPID/FSN fields.
+
+The package has not yet been compiled or executed. No packet capture or exact FSN sequence is available from this standalone version. The report remains a draft until the source builds, the two cases are run, the pcap is decoded and RFC 8260 is checked against the actual on-wire fields.

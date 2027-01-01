@@ -79,3 +79,12 @@ Retain the packet capture, decoder output, client log, kernel-server log, `uname
 **Not yet confirmed:** the precise FSN value transmitted in the failing capture; whether that value alone explains the failure; whether Linux or usrsctp/FreeBSD is inconsistent with RFC 8260; and whether the behavior reproduces on other Linux kernels.
 
 Do not submit a public defect report as a confirmed standards bug until those open points are resolved.
+
+
+## Standalone reproducer package
+
+A harness-independent implementation has been added under [tools/linux-idata-fsn-repro](../tools/linux-idata-fsn-repro/README.md). It contains a usrsctp client and a native Linux kernel SCTP server, plus a Makefile, launcher and offline pcap decoder.
+
+The launcher runs a single-message 64 KiB fragmentation control and a two-stream 64 KiB interleaving case. Each uses 4 KiB partial sends and final-fragment EOR. It records the exact kernel/distribution and SCTP sysctls, logs association/receive state at both endpoints, captures full-length bidirectional UDP-encapsulated SCTP packets, and produces a timestamped CSV with TSN, stream ID, B/M/E/U flags, MID and PPID/FSN.
+
+The package is source-added but **not yet compiled or run**. It has not produced a new pcap or confirmed any on-wire FSN value. Follow its README to build and run it on the target Linux host. Do not treat its expected timeout as a confirmed FSN root cause; use the generated pcap and independent dissector output to establish the actual sequence.
