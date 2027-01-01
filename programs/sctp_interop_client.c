@@ -1641,8 +1641,22 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         fprintf(stderr, "ADD-IP client association status: state=%u assoc_id=%u\\n",
                 status.sstat_state, status.sstat_assoc_id);
         fflush(stderr);
+        asconf.assoc_id = status.sstat_assoc_id;
+        asconf.assoc_value = 0;
+        {
+            socklen_t asconf_length = sizeof(asconf);
+            if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
+                                   &asconf, &asconf_length) < 0) {
+                perror("ADD-IP client SCTP_ASCONF_SUPPORTED query");
+                goto out;
+            }
+        }
+        fprintf(stderr, "ADD-IP client: negotiated ASCONF support=%u\\n",
+                asconf.assoc_value);
+        fflush(stderr);
     } else {
         perror("ADD-IP client SCTP_STATUS");
+        goto out;
     }
     fflush(stderr);
     /*
