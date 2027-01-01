@@ -337,7 +337,7 @@ run_scenario()
 
     if [ "$feature_mode" = "idata" ]; then
         if [ "$(uname -s)" = "Linux" ]; then
-            "$SERVER" --feature-idata "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
+            "$SERVER" --feature-idata-skip "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         elif [ "$description" = "sctp_interop_client I-DATA scheduler first-come IPv4" ]; then
             "$SERVER" --feature-idata-fcfs "$family" "$sctp_port" "$local_udp_port" >"$server_log" 2>&1 &
         elif [ "$description" = "sctp_interop_client I-DATA scheduler priority IPv4" ]; then
@@ -464,7 +464,7 @@ run_scenario()
             *"scheduler first-come"*) scheduler_option=--scheduler=5 ;;
         esac
         if [ "$(uname -s)" = "Linux" ]; then
-            "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
+            "$client" "$1" "$2" "$3" "$4" --idata-only --skip-idata $scheduler_option >"$client_log" 2>&1 &
         else
             "$client" "$1" "$2" "$3" "$4" --idata-only $scheduler_option >"$client_log" 2>&1 &
         fi
