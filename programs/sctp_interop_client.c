@@ -1658,29 +1658,42 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                 asconf.assoc_value);
         fflush(stderr);
         {
-            struct sockaddr *local_addresses = NULL;
-            int local_address_count = usrsctp_getladdrs(
-                s, status.sstat_assoc_id, &local_addresses);
-            int address_index;
-            if (local_address_count < 0) {
-                perror("ADD-IP client usrsctp_getladdrs");
-                goto out;
-            }
-            for (address_index = 0; address_index < local_address_count;
-                 address_index++) {
-                struct sockaddr_in *address =
-                    &((struct sockaddr_in *)local_addresses)[address_index];
-                char address_text[INET_ADDRSTRLEN];
-                if (address->sin_family != AF_INET) continue;
-                if (inet_ntop(AF_INET, &address->sin_addr,
-                              address_text, sizeof(address_text)) == NULL) {
-                    (void)snprintf(address_text, sizeof(address_text), "(invalid)");
+            const sctp_assoc_t address_query_ids[2] = {
+                SCTP_FUTURE_ASSOC, status.sstat_assoc_id
+            };
+            const char *address_query_labels[2] = {
+                "endpoint", "association"
+            };
+            unsigned int query_index;
+            for (query_index = 0; query_index < 2; query_index++) {
+                struct sockaddr *local_addresses = NULL;
+                int local_address_count = usrsctp_getladdrs(
+                    s, address_query_ids[query_index], &local_addresses);
+                int address_index;
+                if (local_address_count < 0) {
+                    fprintf(stderr, "ADD-IP client: %s local-address query failed: %s\\n",
+                            address_query_labels[query_index], strerror(errno));
+                    continue;
                 }
-                fprintf(stderr, "ADD-IP client: local address after bindx[%d]=%s\\n",
-                        address_index, address_text);
+                fprintf(stderr, "ADD-IP client: %s local-address count=%d\\n",
+                        address_query_labels[query_index], local_address_count);
+                for (address_index = 0; address_index < local_address_count;
+                     address_index++) {
+                    struct sockaddr_in *address =
+                        &((struct sockaddr_in *)local_addresses)[address_index];
+                    char address_text[INET_ADDRSTRLEN];
+                    if (address->sin_family != AF_INET) continue;
+                    if (inet_ntop(AF_INET, &address->sin_addr,
+                                  address_text, sizeof(address_text)) == NULL) {
+                        (void)snprintf(address_text, sizeof(address_text), "(invalid)");
+                    }
+                    fprintf(stderr, "ADD-IP client: %s local address[%d]=%s\\n",
+                            address_query_labels[query_index], address_index,
+                            address_text);
+                }
+                usrsctp_freeladdrs(local_addresses);
+                fflush(stderr);
             }
-            usrsctp_freeladdrs(local_addresses);
-            fflush(stderr);
         }
     } else {
         perror("ADD-IP client SCTP_STATUS");
