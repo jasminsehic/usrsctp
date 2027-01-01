@@ -780,6 +780,8 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
     5105 "$HTTP_CLIENT_UDP_PORT" \
     ::1 5105 0 "$HTTP_CLIENT_UDP_PORT" "$KERNEL_UDP_PORT" /
 
+run_scenario "sctp_interop_client RFC 5061 ADD-IP IPv4" "$FEATURE_CLIENT" --ip4 \
+    5125 9902 127.0.0.1 5125 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \
     5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \
@@ -808,8 +810,6 @@ run_scenario "sctp_interop_client client stream reset IPv6" "$FEATURE_CLIENT" --
     5119 9902 ::1 5119 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client one-to-many IPv4" "$FEATURE_CLIENT" --ip4 \
     5124 9902 127.0.0.1 5124 9902 "$KERNEL_UDP_PORT"
-run_scenario "sctp_interop_client RFC 5061 ADD-IP IPv4" "$FEATURE_CLIENT" --ip4 \
-    5125 9902 127.0.0.1 5125 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv4" "$FEATURE_CLIENT" --ip4 \
     5122 9902 127.0.0.1 5122 9902 "$PROXY_UDP_PORT"
 run_scenario "sctp_interop_client SCTP-AUTH IPv6" "$FEATURE_CLIENT" --ip6 \
