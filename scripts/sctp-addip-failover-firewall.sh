@@ -52,9 +52,10 @@ install)
             printf 'linux %s\n' "$chain" >"$state_file"
             iptables -w -t filter -N "$chain"
             iptables -w -t filter -A "$chain" -p udp --sport 9902 -d 127.0.0.1 --dport 9899 -j DROP
+            iptables -w -t filter -A "$chain" -p udp -s 127.0.0.1 --sport 9899 --dport 9902 -j DROP
             iptables -w -t filter -I OUTPUT 1 -j "$chain"
             iptables -w -t filter -I INPUT 1 -j "$chain"
-            echo "Installed isolated iptables chain $chain for client-to-kernel primary peer 127.0.0.1:9902 -> 127.0.0.1:9899."
+            echo "Installed isolated iptables chain $chain to drop both directions of primary peer 127.0.0.1:9902 <-> 127.0.0.1:9899."
             ;;
         FreeBSD)
             command -v ipfw >/dev/null 2>&1 || { echo "ipfw is required." >&2; exit 1; }
@@ -89,7 +90,8 @@ install)
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 5))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 6))" ||
                   printf '%s\n' "$rules" | grep -qx "$((rule1 + 7))" ||
-                  [ "$((rule1 + 7))" = "$allow_rule" ]; do
+                  printf '%s\n' "$rules" | grep -qx "$((rule1 + 8))" ||
+                  [ "$((rule1 + 8))" = "$allow_rule" ]; do
                 rule1=$((rule1 + 1))
             done
             rule2=$((rule1 + 1))
@@ -99,8 +101,9 @@ install)
             rule6=$((rule1 + 5))
             rule7=$((rule1 + 6))
             rule8=$((rule1 + 7))
-            [ "$rule8" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
-            printf 'freebsd %s %s %s %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$rule6" "$rule7" "$rule8" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
+            rule9=$((rule1 + 8))
+            [ "$rule9" -lt 65534 ] || { echo "Could not allocate isolated ipfw rules." >&2; exit 1; }
+            printf 'freebsd %s %s %s %s %s %s %s %s %s %s %s %s\n' "$rule1" "$rule2" "$rule3" "$rule4" "$rule5" "$rule6" "$rule7" "$rule8" "$rule9" "$allow_rule" "$old_enable" "$module_loaded" >"$state_file"
             if [ "$allow_rule" != "none" ]; then
                 echo "FreeBSD firewall: adding temporary allow-all rule $allow_rule."
                 ipfw -q add "$allow_rule" allow ip from any to any
@@ -119,15 +122,17 @@ install)
             ipfw -q add "$rule6" allow udp from 127.0.0.3 9899 to any
             echo "FreeBSD firewall: adding primary-path drop rule $rule7."
             ipfw -q add "$rule7" deny udp from any 9902 to 127.0.0.1 9899 out via lo0
-            echo "FreeBSD firewall: allowing all traffic not matched by the scoped drop rule with rule $rule8."
-            ipfw -q add "$rule8" allow ip from any to any
+            echo "FreeBSD firewall: adding reverse primary-path drop rule $rule8."
+            ipfw -q add "$rule8" deny udp from 127.0.0.1 9899 to any 9902 out via lo0
+            echo "FreeBSD firewall: allowing all traffic not matched by the scoped drop rules with rule $rule9."
+            ipfw -q add "$rule9" allow ip from any to any
             if [ "$old_enable" = "0" ]; then
                 echo "FreeBSD firewall: enabling ipfw."
                 sysctl net.inet.ip.fw.enable=1
             fi
             echo "FreeBSD firewall: active rules:"
             ipfw list
-            echo "Installed isolated ipfw rule $rule7 for client-to-kernel primary peer destination 127.0.0.1:9899; SSH, control UDP and alternate SCTP path explicitly allowed by $rule1-$rule6."
+            echo "Installed isolated ipfw rules $rule7-$rule8 to drop both directions of primary peer 127.0.0.1:9902 <-> 127.0.0.1:9899; SSH, control UDP and alternate SCTP path explicitly allowed by $rule1-$rule6."
             freebsd_control_plane_snapshot after-install
             ;;
         *) echo "Unsupported platform for ADD-IP failover impairment." >&2; exit 1 ;;
@@ -135,13 +140,13 @@ install)
     ;;
 snapshot)
     [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
-    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 value11 <"$state_file"
+    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 value11 value12 <"$state_file"
     [ "$platform" = "freebsd" ] || { echo "Snapshots are supported only for FreeBSD." >&2; exit 1; }
     freebsd_delayed_snapshot "${3:-delayed}"
     ;;
 remove)
     [ -f "$state_file" ] || { echo "Failover firewall state is missing: $state_file" >&2; exit 1; }
-    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 value11 <"$state_file"
+    IFS=' ' read -r platform value1 value2 value3 value4 value5 value6 value7 value8 value9 value10 value11 value12 <"$state_file"
     case "$platform" in
         linux)
             chain=$value1
@@ -160,10 +165,13 @@ remove)
             rule6=$value6
             rule7=$value7
             rule8=$value8
-            allow_rule=$value9
-            old_enable=$value10
-            module_loaded=$value11
-            packets=$(ipfw show "$rule7" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            rule9=$value9
+            allow_rule=$value10
+            old_enable=$value11
+            module_loaded=$value12
+            packets_out=$(ipfw show "$rule7" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            packets_in=$(ipfw show "$rule8" 2>/dev/null | awk 'NR == 1 { print $2 }')
+            packets=$((${packets_out:-0} + ${packets_in:-0}))
             freebsd_control_plane_snapshot before-remove
             [ -n "$packets" ] || packets=0
             ipfw -q delete "$rule1" 2>/dev/null || true
@@ -174,6 +182,7 @@ remove)
             ipfw -q delete "$rule6" 2>/dev/null || true
             ipfw -q delete "$rule7" 2>/dev/null || true
             ipfw -q delete "$rule8" 2>/dev/null || true
+            ipfw -q delete "$rule9" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
             if [ "$module_loaded" = "1" ]; then kldunload ipfw; fi
@@ -182,7 +191,7 @@ remove)
     esac
     rm -f "$state_file"
     [ "$packets" -gt 0 ] || { echo "No primary-path packets were dropped by the failover filter." >&2; exit 1; }
-    echo "PASS primary-path impairment: dropped $packets UDP packets; scoped rules removed."
+    echo "PASS primary-path impairment: dropped $packets UDP packets (client-to-kernel=${packets_out:-not-applicable}, kernel-to-client=${packets_in:-not-applicable}); scoped rules removed."
     ;;
 *)
     echo "Unknown operation: $mode" >&2
