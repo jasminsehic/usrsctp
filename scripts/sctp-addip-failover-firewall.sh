@@ -179,9 +179,13 @@ remove)
             ipfw show "$rule7" 2>&1 || true
             ipfw show "$rule8" 2>&1 || true
             [ -n "$packets" ] || packets=0
-            echo "FreeBSD firewall: removing scoped rules."
-            ipfw -q delete "$rule1" 2>/dev/null || true
-            ipfw -q delete "$rule2" 2>/dev/null || true
+            echo "FreeBSD firewall: removing SCTP impairment and control rules."
+            if [ "$old_enable" = "0" ]; then
+                ipfw -q delete "$rule1" 2>/dev/null || true
+                ipfw -q delete "$rule2" 2>/dev/null || true
+            else
+                echo "FreeBSD firewall: retaining narrow SSH allow rules $rule1-$rule2 until the ephemeral QEMU guest is torn down."
+            fi
             ipfw -q delete "$rule3" 2>/dev/null || true
             ipfw -q delete "$rule4" 2>/dev/null || true
             ipfw -q delete "$rule5" 2>/dev/null || true
@@ -190,7 +194,7 @@ remove)
             ipfw -q delete "$rule8" 2>/dev/null || true
             ipfw -q delete "$rule9" 2>/dev/null || true
             if [ "$allow_rule" != "none" ]; then ipfw -q delete "$allow_rule" 2>/dev/null || true; fi
-            echo "FreeBSD firewall: scoped rules removed."
+            echo "FreeBSD firewall: SCTP impairment rules removed; SSH control-plane rules retained only when the firewall was already enabled."
             if [ "$old_enable" = "0" ]; then sysctl net.inet.ip.fw.enable=0; fi
             if [ "$module_loaded" = "1" ]; then
                 echo "FreeBSD firewall: unloading ipfw module loaded by this helper."
