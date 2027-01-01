@@ -32,6 +32,21 @@
  *
  */
 
+/* Preserve the pre-existing integration and shutdown diagnostics. */
+#if defined(SCTP_INTEGRATION_TRACE)
+#include <stdio.h>
+#define SCTP_INTEGRATION_LOG(...) do { \
+	fprintf(stderr, "INTEGRATION TRACE: "); \
+	fprintf(stderr, __VA_ARGS__); \
+	fputc('\n', stderr); \
+	fflush(stderr); \
+} while (0)
+#else
+#define SCTP_INTEGRATION_LOG(...) do { } while (0)
+#endif
+#if defined(SCTP_SHUTDOWN_TRACE)
+#include <stdio.h>
+#endif
 #include <netinet/sctp_os.h>
 #include <limits.h>
 
@@ -2293,11 +2308,43 @@ usrsctp_finish(void)
 	}
 	if (SCTP_INP_INFO_TRYLOCK()) {
 		if (!LIST_EMPTY(&SCTP_BASE_INFO(listhead))) {
+#if defined(SCTP_SHUTDOWN_TRACE)
+			struct sctp_inpcb *inp;
+			struct sctp_tcb *stcb;
+			unsigned int endpoint_count = 0;
+
+			LIST_FOREACH(inp, &SCTP_BASE_INFO(listhead), sctp_list) {
+				struct sctp_queued_to_read *control;
+				unsigned int readq_count = 0;
+
+				TAILQ_FOREACH(control, &inp->read_queue, next) {
+					readq_count++;
+				}
+				endpoint_count++;
+				fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint=%p socket=%p flags=0x%08x readq=%u thread=%llu\\n",
+				        (void *)inp, (void *)inp->sctp_socket, inp->sctp_flags,
+				        readq_count, (unsigned long long)pthread_self());
+				LIST_FOREACH(stcb, &inp->sctp_asoc_list, sctp_tcblist) {
+					struct sctp_timer *tmr = &stcb->asoc.strreset_timer;
+
+					fprintf(stderr, "SCTP_FINISH_ASSOC endpoint=%p stcb=%p assoc_id=%u state=0x%x refcnt=%u timer_type=%d timer_self=%p timer_ep=%p timer_tcb=%p timer_ticks=%u stopped_from=0x%x\\n",
+					        (void *)inp, (void *)stcb, (unsigned int)stcb->asoc.assoc_id,
+					        stcb->asoc.state, (unsigned int)stcb->asoc.refcnt,
+					        tmr->type, tmr->self, tmr->ep, tmr->tcb,
+					        tmr->ticks, tmr->stopped_from);
+				}
+			}
+			fprintf(stderr, "SCTP_FINISH_BLOCKED endpoints=%u\\n", endpoint_count);
+#endif
 			SCTP_INP_INFO_RUNLOCK();
 			return (-1);
 		}
 		SCTP_INP_INFO_RUNLOCK();
 	} else {
+#if defined(SCTP_SHUTDOWN_TRACE)
+		fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint-list-lock-busy thread=%llu\\n",
+		        (unsigned long long)pthread_self());
+#endif
 		return (-1);
 	}
 	sctp_finish();
