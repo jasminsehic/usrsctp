@@ -2060,6 +2060,95 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     puts("PASS usrsctp ADD-IP failover: primary-path impairment removed after successful alternate-path exchange");
     fflush(stdout);
+    {
+        static const char request[] = "REMOVE-CLIENT-ADDRESS";
+        static const char response[] = "CLIENT-ADDRESS-REMOVED";
+        ssize_t length;
+        struct sockaddr *local_addresses = NULL;
+        int local_count, address_index, found_original = 0, found_removed = 0;
+        fprintf(stderr, "ADD-IP client: waiting for explicit address-removal request\\n");
+        length = recv(control_fd, buffer, sizeof(buffer), 0);
+        if (length != (ssize_t)(sizeof(request) - 1) ||
+            memcmp(buffer, request, sizeof(request) - 1) != 0) {
+            if (length < 0) perror("ADD-IP waiting for address-removal request");
+            else fprintf(stderr, "invalid ADD-IP address-removal request\\n");
+            goto out;
+        }
+        added = local;
+        added.sin_addr.s_addr = htonl(0x7f000002U);
+        if (usrsctp_bindx(s, (struct sockaddr *)&added, 1,
+                          SCTP_BINDX_REM_ADDR) < 0) {
+            perror("usrsctp_bindx REMOVE_ADDR 127.0.0.2");
+            goto out;
+        }
+        if (sendto(control_fd, response, sizeof(response) - 1, 0,
+                   (struct sockaddr *)&control_server, control_server_length) !=
+            (ssize_t)(sizeof(response) - 1)) {
+            perror("ADD-IP client address-removal acknowledgement");
+            goto out;
+        }
+        for (;;) {
+            int flags = 0;
+            ssize_t notification_length = usrsctp_recvv(
+                s, buffer, sizeof(buffer), NULL, NULL, NULL, NULL, NULL, &flags);
+            if (notification_length < 0) {
+                perror("ADD-IP waiting for peer-address removal notification");
+                goto out;
+            }
+            if (!(flags & MSG_NOTIFICATION) ||
+                (size_t)notification_length < sizeof(struct sctp_tlv)) {
+                fprintf(stderr, "unexpected SCTP data during ADD-IP address removal\\n");
+                goto out;
+            }
+            if (((union sctp_notification *)buffer)->sn_header.sn_type ==
+                SCTP_PEER_ADDR_CHANGE &&
+                (size_t)notification_length >= sizeof(struct sctp_paddr_change)) {
+                const struct sctp_paddr_change *change =
+                    &((union sctp_notification *)buffer)->sn_paddr_change;
+                if (change->spc_aaddr.ss_family == AF_INET &&
+                    ((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr.s_addr ==
+                        htonl(0x7f000003U) &&
+                    change->spc_state == SCTP_ADDR_REMOVED) {
+                    break;
+                }
+            }
+            if (((union sctp_notification *)buffer)->sn_header.sn_type ==
+                SCTP_ASSOC_CHANGE &&
+                (size_t)notification_length >= sizeof(struct sctp_assoc_change) &&
+                ((union sctp_notification *)buffer)->sn_assoc_change.sac_state ==
+                    SCTP_COMM_LOST) {
+                fprintf(stderr, "association lost during ADD-IP address removal\\n");
+                goto out;
+            }
+        }
+        local_count = usrsctp_getladdrs(s, status.sstat_assoc_id, &local_addresses);
+        if (local_count < 0 || local_addresses == NULL) {
+            perror("ADD-IP query local addresses after removal");
+            goto out;
+        }
+        for (address_index = 0; address_index < local_count; address_index++) {
+            const struct sockaddr_in *address =
+                (const struct sockaddr_in *)&local_addresses[address_index];
+            if (address->sin_family != AF_INET) continue;
+            if (address->sin_addr.s_addr == htonl(0x7f000001U)) found_original = 1;
+            if (address->sin_addr.s_addr == htonl(0x7f000002U)) found_removed = 1;
+        }
+        usrsctp_freepaddrs(local_addresses);
+        if (!found_original || found_removed) {
+            fprintf(stderr, "ADD-IP local address removal verification failed: original=%d removed_address_still_present=%d\\n",
+                    found_original, found_removed);
+            goto out;
+        }
+        if (sendto(control_fd, "PEER-ADDRESS-REMOVED",
+                   sizeof("PEER-ADDRESS-REMOVED") - 1, 0,
+                   (struct sockaddr *)&control_server, control_server_length) !=
+            (ssize_t)(sizeof("PEER-ADDRESS-REMOVED") - 1)) {
+            perror("ADD-IP peer-address removal acknowledgement");
+            goto out;
+        }
+        puts("PASS usrsctp RFC 5061 address removal: local 127.0.0.2 removed and kernel peer 127.0.0.3 removal notified");
+        fflush(stdout);
+    }
     if (usrsctp_shutdown(s, SHUT_WR) < 0) {
         perror("ADD-IP graceful shutdown");
         goto out;
