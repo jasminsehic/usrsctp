@@ -2079,6 +2079,12 @@ sctp_asconf_iterator_ep(struct sctp_inpcb *inp, void *ptr, uint32_t val SCTP_UNU
 	int cnt_invalid = 0;
 
 	asc = (struct sctp_asconf_iterator *)ptr;
+#ifdef SCTP_ADDIP_TRACE
+	fprintf(stderr, "ADDIP_TRACE: iterator assoc=%u state=%d inp_flags=0x%x do_asconf=%u asconf_supported=%u ipv4_local_scope=%u\\n",
+	        stcb->asoc.assoc_id, SCTP_GET_STATE(stcb), inp->sctp_flags,
+	        (inp->sctp_flags & SCTP_PCB_FLAGS_DO_ASCONF) != 0,
+	        stcb->asoc.asconf_supported, stcb->asoc.scope.ipv4_local_scope);
+#endif
 	LIST_FOREACH(l, &asc->list_of_work, sctp_nxt_addr) {
 		ifa = l->ifa;
 		switch (ifa->address.sa.sa_family) {
@@ -2227,8 +2233,17 @@ sctp_asconf_iterator_stcb(struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 				continue;
 			}
 #endif
+#ifdef SCTP_ADDIP_TRACE
+			fprintf(stderr, "ADDIP_TRACE: candidate IPv4=%08x local_scope=%u private=%u\\n",
+			        ntohl(sin->sin_addr.s_addr),
+			        stcb->asoc.scope.ipv4_local_scope,
+			        IN4_ISPRIVATE_ADDRESS(&sin->sin_addr));
+#endif
 			if (stcb->asoc.scope.ipv4_local_scope == 0 &&
 			    IN4_ISPRIVATE_ADDRESS(&sin->sin_addr)) {
+#ifdef SCTP_ADDIP_TRACE
+				fprintf(stderr, "ADDIP_TRACE: candidate skipped by private-scope filter\\n");
+#endif
 				continue;
 			}
 			if ((inp->sctp_flags & SCTP_PCB_FLAGS_BOUND_V6) &&
@@ -2294,10 +2309,19 @@ sctp_asconf_iterator_stcb(struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 			}
 		}
 		/* queue an asconf for this address add/delete */
+#ifdef SCTP_ADDIP_TRACE
+		fprintf(stderr, "ADDIP_TRACE: queue gate do_asconf=%u asconf_supported=%u type=%d\\n",
+		        sctp_is_feature_on(inp, SCTP_PCB_FLAGS_DO_ASCONF),
+		        stcb->asoc.asconf_supported, type);
+#endif
 		if (sctp_is_feature_on(inp, SCTP_PCB_FLAGS_DO_ASCONF) &&
 		    stcb->asoc.asconf_supported == 1) {
 			/* queue an asconf for this addr */
 			status = sctp_asconf_queue_add(stcb, ifa, type);
+#ifdef SCTP_ADDIP_TRACE
+			fprintf(stderr, "ADDIP_TRACE: sctp_asconf_queue_add status=%d state=%d\\n",
+			        status, SCTP_GET_STATE(stcb));
+#endif
 			/*
 			 * if queued ok, and in the open state, update the
 			 * count of queued params.  If in the non-open state,
@@ -2314,7 +2338,13 @@ sctp_asconf_iterator_stcb(struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 	/*
 	 * If we have queued params in the open state, send out an ASCONF.
 	 */
+#ifdef SCTP_ADDIP_TRACE
+	fprintf(stderr, "ADDIP_TRACE: iterator queued=%d\\n", num_queued);
+#endif
 	if (num_queued > 0) {
+#ifdef SCTP_ADDIP_TRACE
+		fprintf(stderr, "ADDIP_TRACE: calling sctp_send_asconf\\n");
+#endif
 		sctp_send_asconf(stcb, NULL, SCTP_ADDR_NOT_LOCKED);
 	}
 }
@@ -3257,6 +3287,16 @@ sctp_addr_mgmt_ep_sa(struct sctp_inpcb *inp, struct sockaddr *sa,
 	} else {
 		ifa = NULL;
 	}
+#ifdef SCTP_ADDIP_TRACE
+	fprintf(stderr, "ADDIP_TRACE: addr_mgmt type=%u address=%08x ifa=%p laddr_count=%u asoc_empty=%u\\n",
+	        type,
+#ifdef INET
+	        (sa->sa_family == AF_INET) ? ntohl(((struct sockaddr_in *)sa)->sin_addr.s_addr) : 0,
+#else
+	        0,
+#endif
+	        (void *)ifa, inp->laddr_count, LIST_EMPTY(&inp->sctp_asoc_list));
+#endif
 	if (ifa != NULL) {
 		if (type == SCTP_ADD_IP_ADDRESS) {
 			sctp_add_local_addr_ep(inp, ifa, type);
@@ -3319,6 +3359,9 @@ sctp_addr_mgmt_ep_sa(struct sctp_inpcb *inp, struct sockaddr *sa,
 			                             SCTP_ASOC_ANY_STATE,
 			                             (void *)asc, 0,
 			                             sctp_asconf_iterator_end, inp, 0);
+#ifdef SCTP_ADDIP_TRACE
+			fprintf(stderr, "ADDIP_TRACE: initiate_iterator returned=%d\\n", ret);
+#endif
 			if (ret) {
 				SCTP_PRINTF("Failed to initiate iterator for addr_mgmt_ep_sa\n");
 				SCTP_LTRACE_ERR_RET(inp, NULL, NULL, SCTP_FROM_SCTP_ASCONF, EFAULT);
