@@ -2031,6 +2031,14 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         puts("PASS usrsctp ADD-IP failover: kernel confirmed tagged data; primary peer inactive, alternate 127.0.0.3 active, association established");
         fflush(stdout);
     }
+    {
+        struct timeval cleanup_timeout = {60, 0};
+        if (setsockopt(control_fd, SOL_SOCKET, SO_RCVTIMEO,
+                       &cleanup_timeout, sizeof(cleanup_timeout)) < 0) {
+            perror("ADD-IP set cleanup release timeout");
+            goto out;
+        }
+    }
     if (sendto(control_fd, "FAILOVER-DONE", sizeof("FAILOVER-DONE") - 1, 0,
                (struct sockaddr *)&control_server, control_server_length) !=
         (ssize_t)(sizeof("FAILOVER-DONE") - 1)) {
@@ -2039,7 +2047,10 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     }
     {
         static const char release[] = "FAILOVER-RELEASE";
-        ssize_t length = recv(control_fd, buffer, sizeof(buffer), 0);
+        ssize_t length;
+        fprintf(stderr, "ADD-IP client: waiting for firewall cleanup release\n");
+        fflush(stderr);
+        length = recv(control_fd, buffer, sizeof(buffer), 0);
         if (length != (ssize_t)(sizeof(release) - 1) ||
             memcmp(buffer, release, sizeof(release) - 1) != 0) {
             if (length < 0) perror("ADD-IP waiting for impairment cleanup");
