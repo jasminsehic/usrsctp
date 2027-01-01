@@ -1967,7 +1967,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                 goto out;
             }
             if (!(notification_msg.msg_flags & MSG_NOTIFICATION) ||
-                (size_t)notification_length < sizeof(struct sctp_tlv)) {
+                (size_t)notification_length < 8U) {
                 fprintf(stderr, "unexpected SCTP data while waiting for peer address removal\\n");
                 goto out;
             }
