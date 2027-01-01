@@ -3320,3 +3320,11 @@ The investigation is not complete until the reproducer independently demonstrate
 
 - PR #71 workflow run [53104598632](https://github.com/jasminsehic/usrsctp/actions/runs/53104598632) completed successfully on documentation head `dcb99dd5602e86da24a4a49980697ebfd635027b`: Ubuntu 24.04 and FreeBSD 15 jobs both passed.
 - That workflow run validates the unchanged PR #71 matrix only. It does not compile or execute the standalone reproducer package above.
+
+
+### Standalone reproducer refinement: prove interleaving at the Linux receiver
+
+- The two-stream server now records fragment counts per stream and requires fragments from both messages to arrive before either message completes. If the two-stream workload is serialized, the reproducer fails explicitly instead of misclassifying it as an I-DATA FSN failure.
+- The single-message control remains a separate one-stream fragmentation test. Both modes log Linux association notifications, receive TSN/cumulative-TSN/PPID metadata, partial-delivery lengths and EOR.
+- Refinement commit: `caf2263c7f23c6f91e7c334932cbad3f02904851`.
+- The reproducer still has not been built or run on Linux. The PR #71 CI workflow tests its existing integration matrix and does not compile this standalone directory. Keep the compile/run, packet decode, RFC review and second-kernel tasks open.
