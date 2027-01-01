@@ -799,6 +799,13 @@ run_scenario "http_client_upcall IPv6" "$HTTP_UPCALL" --ip6 \
 
 run_scenario "sctp_interop_client RFC 5061 ADD-IP IPv4" "$FEATURE_CLIENT" --ip4 \
     5125 9902 127.0.0.1 5125 9902 "$KERNEL_UDP_PORT"
+if [ "$ADDIP_INITIAL_ADDRESS_CONFIGURED" = "1" ]; then
+    case "$(uname -s)" in
+        Linux) ip address del 127.0.0.4/8 dev lo ;;
+        FreeBSD) ifconfig lo0 -alias 127.0.0.4 ;;
+    esac
+    ADDIP_INITIAL_ADDRESS_CONFIGURED=0
+fi
 run_scenario "sctp_interop_client I-DATA IPv4" "$FEATURE_CLIENT" --ip4 \
     5110 9902 127.0.0.1 5110 9902 "$KERNEL_UDP_PORT"
 run_scenario "sctp_interop_client I-DATA IPv6" "$FEATURE_CLIENT" --ip6 \
