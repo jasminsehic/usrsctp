@@ -2321,20 +2321,20 @@ usrsctp_finish(void)
 					readq_count++;
 				}
 				endpoint_count++;
-				fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint=%p socket=%p flags=0x%08x readq=%u thread=%llu\\n",
+				fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint=%p socket=%p flags=0x%08x readq=%u thread=%llu\n",
 				        (void *)inp, (void *)inp->sctp_socket, inp->sctp_flags,
 				        readq_count, (unsigned long long)pthread_self());
 				LIST_FOREACH(stcb, &inp->sctp_asoc_list, sctp_tcblist) {
 					struct sctp_timer *tmr = &stcb->asoc.strreset_timer;
 
-					fprintf(stderr, "SCTP_FINISH_ASSOC endpoint=%p stcb=%p assoc_id=%u state=0x%x refcnt=%u timer_type=%d timer_self=%p timer_ep=%p timer_tcb=%p timer_ticks=%u stopped_from=0x%x\\n",
+					fprintf(stderr, "SCTP_FINISH_ASSOC endpoint=%p stcb=%p assoc_id=%u state=0x%x refcnt=%u timer_type=%d timer_self=%p timer_ep=%p timer_tcb=%p timer_ticks=%u stopped_from=0x%x\n",
 					        (void *)inp, (void *)stcb, (unsigned int)stcb->asoc.assoc_id,
 					        stcb->asoc.state, (unsigned int)stcb->asoc.refcnt,
 					        tmr->type, tmr->self, tmr->ep, tmr->tcb,
 					        tmr->ticks, tmr->stopped_from);
 				}
 			}
-			fprintf(stderr, "SCTP_FINISH_BLOCKED endpoints=%u\\n", endpoint_count);
+			fprintf(stderr, "SCTP_FINISH_BLOCKED endpoints=%u\n", endpoint_count);
 #endif
 			SCTP_INP_INFO_RUNLOCK();
 			return (-1);
@@ -2342,7 +2342,7 @@ usrsctp_finish(void)
 		SCTP_INP_INFO_RUNLOCK();
 	} else {
 #if defined(SCTP_SHUTDOWN_TRACE)
-		fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint-list-lock-busy thread=%llu\\n",
+		fprintf(stderr, "SCTP_FINISH_BLOCKED endpoint-list-lock-busy thread=%llu\n",
 		        (unsigned long long)pthread_self());
 #endif
 		return (-1);
