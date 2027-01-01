@@ -412,17 +412,23 @@ run_scenario()
             echo "Harness: created GO marker after firewall installation: $failover_go"
             ls -l "$failover_go" >>"$failover_log" 2>&1
             cat "$failover_log"
+            echo "Harness: waiting for server completion marker $failover_done." >>"$failover_log"
             attempt=0
             while [ ! -f "$failover_done" ]; do
                 if [ "$attempt" -ge 60 ]; then
-                    echo "Timed out waiting for the ADD-IP failover data exchange." >>"$failover_log"
+                    echo "Harness: timed out waiting for server completion marker $failover_done." >>"$failover_log"
                     sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || true
                     exit 1
+                fi
+                if [ $((attempt % 10)) -eq 0 ]; then
+                    echo "Harness: server completion marker not visible (attempt=$attempt)." >>"$failover_log"
                 fi
                 sleep 1
                 attempt=$((attempt + 1))
             done
+            echo "Harness: server completion marker observed; removing impairment rules." >>"$failover_log"
             sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
+            echo "Harness: impairment rules removed; creating cleanup-release marker." >>"$failover_log"
             : >"$failover_release"
             echo "Harness: created cleanup-release marker after firewall cleanup: $failover_release"
             ls -l "$failover_release"
