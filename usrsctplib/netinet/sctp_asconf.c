@@ -2079,12 +2079,6 @@ sctp_asconf_iterator_ep(struct sctp_inpcb *inp, void *ptr, uint32_t val SCTP_UNU
 	int cnt_invalid = 0;
 
 	asc = (struct sctp_asconf_iterator *)ptr;
-#ifdef SCTP_ADDIP_TRACE
-	fprintf(stderr, "ADDIP_TRACE: iterator assoc=%u state=%d inp_flags=0x%x do_asconf=%u asconf_supported=%u ipv4_local_scope=%u\n",
-	        stcb->asoc.assoc_id, SCTP_GET_STATE(stcb), inp->sctp_flags,
-	        (inp->sctp_flags & SCTP_PCB_FLAGS_DO_ASCONF) != 0,
-	        stcb->asoc.asconf_supported, stcb->asoc.scope.ipv4_local_scope);
-#endif
 	LIST_FOREACH(l, &asc->list_of_work, sctp_nxt_addr) {
 		ifa = l->ifa;
 		switch (ifa->address.sa.sa_family) {
@@ -2164,6 +2158,12 @@ sctp_asconf_iterator_stcb(struct sctp_inpcb *inp, struct sctp_tcb *stcb,
 	int num_queued = 0;
 
 	asc = (struct sctp_asconf_iterator *)ptr;
+#ifdef SCTP_ADDIP_TRACE
+	fprintf(stderr, "ADDIP_TRACE: iterator assoc=%u state=%d inp_flags=0x%x do_asconf=%u asconf_supported=%u ipv4_local_scope=%u\n",
+	        stcb->asoc.assoc_id, SCTP_GET_STATE(stcb), inp->sctp_flags,
+	        (inp->sctp_flags & SCTP_PCB_FLAGS_DO_ASCONF) != 0,
+	        stcb->asoc.asconf_supported, stcb->asoc.scope.ipv4_local_scope);
+#endif
 	LIST_FOREACH(l, &asc->list_of_work, sctp_nxt_addr) {
 		ifa = l->ifa;
 		type = l->action;
