@@ -710,6 +710,7 @@ feature_wait_for_outstanding_data(int fd)
 
     for (attempt = 0; attempt < 10; attempt++) {
         struct sctp_status status;
+    struct sctp_assoc_value asconf_status;
         socklen_t length = sizeof(status);
 
         memset(&status, 0, sizeof(status));
@@ -1595,6 +1596,19 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     puts("ADD-IP kernel: accepted client association");
     fflush(stdout);
     if (set_feature_receive_timeout(conn) < 0 || feature_verify_auth(conn) < 0) goto out;
+    memset(&asconf_status, 0, sizeof(asconf_status));
+    asconf_status.assoc_id = 0;
+    {
+        socklen_t asconf_status_length = sizeof(asconf_status);
+        if (getsockopt(conn, IPPROTO_SCTP, SCTP_ASCONF_SUPPORTED,
+                       &asconf_status, &asconf_status_length) < 0) {
+            perror("ADD-IP kernel SCTP_ASCONF_SUPPORTED query");
+            goto out;
+        }
+    }
+    fprintf(stderr, "ADD-IP kernel: negotiated ASCONF support=%u\\n",
+            asconf_status.assoc_value);
+    fflush(stderr);
 
     while (!association_up || !address_added) {
         uint8_t buffer[512];
