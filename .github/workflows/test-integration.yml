@@ -4,6 +4,9 @@ on:
   push:
     branches: [master, 'release/**']
   pull_request:
+    branches:
+      - release/0.9.6.0-candidate-upstream
+      - test/freebsd-kernel-sctp-interoperability
   workflow_dispatch:
 permissions:
   contents: read
