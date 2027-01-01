@@ -240,72 +240,103 @@ feature_receive_large_pair(int fd, uint8_t *data[LARGE_COUNT], int interleaving_
 static int
 feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
 {
+    size_t offset;
     unsigned int i;
+#if defined(__FreeBSD__)
+    int explicit_eor = 1;
 
-    for (i = 0; i < LARGE_COUNT; i++) {
-        char control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
-        struct iovec iov;
-        struct msghdr msg;
-        struct cmsghdr *cm;
-        struct sctp_sndinfo *snd;
+    if (setsockopt(fd, IPPROTO_SCTP, SCTP_EXPLICIT_EOR,
+                   &explicit_eor, sizeof(explicit_eor)) < 0) {
+        perror("SCTP_EXPLICIT_EOR for kernel I-DATA echo");
+        return (-1);
+    }
+#endif
+    /*
+     * Queue both user messages as competing partial messages. FreeBSD's
+     * native kernel SCTP stack supports SCTP_EXPLICIT_EOR. Linux's kernel
+     * I-DATA data exchange remains skipped pending the FSN compatibility
+     * work, but the Linux build must still compile this server.
+     */
+    for (offset = 0; offset < LARGE_SIZE; offset += PARTIAL_DELIVERY_POINT) {
+        for (i = 0; i < LARGE_COUNT; i++) {
+            char control[CMSG_SPACE(sizeof(struct sctp_sndinfo))];
+            struct iovec iov;
+            struct msghdr msg;
+            struct cmsghdr *cm;
+            struct sctp_sndinfo *snd;
+            size_t fragment_length = LARGE_SIZE - offset;
 
-        data[i][5] = 2;
-        memset(&msg, 0, sizeof(msg));
-        memset(control, 0, sizeof(control));
-        iov.iov_base = data[i];
-        iov.iov_len = LARGE_SIZE;
-        msg.msg_iov = &iov;
-        msg.msg_iovlen = 1;
-        msg.msg_control = control;
-        msg.msg_controllen = sizeof(control);
-        cm = CMSG_FIRSTHDR(&msg);
-        cm->cmsg_level = IPPROTO_SCTP;
-        cm->cmsg_type = SCTP_SNDINFO;
-        cm->cmsg_len = CMSG_LEN(sizeof(*snd));
-        snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
-        memset(snd, 0, sizeof(*snd));
-        snd->snd_sid = feature_large_stream(i);
-        snd->snd_ppid = htonl(FEATURE_MAGIC);
-        if (sendmsg(fd, &msg, 0) != (ssize_t)LARGE_SIZE) {
-            perror("feature sendmsg I-DATA");
+            if (fragment_length > PARTIAL_DELIVERY_POINT) {
+                fragment_length = PARTIAL_DELIVERY_POINT;
+            }
+            memset(&msg, 0, sizeof(msg));
+            memset(control, 0, sizeof(control));
+            iov.iov_base = data[i] + offset;
+            iov.iov_len = fragment_length;
+            msg.msg_iov = &iov;
+            msg.msg_iovlen = 1;
+            msg.msg_control = control;
+            msg.msg_controllen = sizeof(control);
+            cm = CMSG_FIRSTHDR(&msg);
+            cm->cmsg_level = IPPROTO_SCTP;
+            cm->cmsg_type = SCTP_SNDINFO;
+            cm->cmsg_len = CMSG_LEN(sizeof(*snd));
+            snd = (struct sctp_sndinfo *)CMSG_DATA(cm);
+            memset(snd, 0, sizeof(*snd));
+            snd->snd_sid = feature_large_stream(i);
+            snd->snd_ppid = htonl(FEATURE_MAGIC);
+            if (offset + fragment_length == LARGE_SIZE) {
+                snd->snd_flags = SCTP_EOR;
+            }
+#if !defined(__FreeBSD__)
+            /* Compile-only fallback: Linux skips this I-DATA data exchange. */
+            if (offset != 0) {
+                continue;
+            }
+            iov.iov_base = data[i];
+            iov.iov_len = LARGE_SIZE;
+            snd->snd_flags = 0;
+#endif
+            if (sendmsg(fd, &msg, 0) != (ssize_t)iov.iov_len) {
+                perror("feature sendmsg I-DATA");
+                return (-1);
+            }
+        }
+    }
+    fprintf(stderr, "kernel queued competing partial I-DATA echoes on streams %u and %u\n",
+            feature_large_stream(0), feature_large_stream(1));
+    {
+        uint8_t ack[FEATURE_SIZE];
+        struct sockaddr_storage source;
+        socklen_t source_length = sizeof(source);
+        uint32_t ack_magic;
+        uint16_t ack_value;
+        ssize_t ack_length;
+
+        ack_length = recvfrom(control_fd, ack, sizeof(ack), 0,
+                              (struct sockaddr *)&source, &source_length);
+        if (ack_length != FEATURE_SIZE) {
+            if (ack_length < 0) perror("recvfrom I-DATA test-control acknowledgement");
+            else fprintf(stderr, "client test-control acknowledgement has wrong length\n");
             return (-1);
         }
-        fprintf(stderr, "kernel queued I-DATA echo stream=%u bytes=%u\n",
-                snd->snd_sid, (unsigned int)LARGE_SIZE);
-        if (i == 0) {
-            uint8_t ack[FEATURE_SIZE];
-            struct sockaddr_storage source;
-            socklen_t source_length = sizeof(source);
-            uint32_t ack_magic;
-            uint16_t ack_value;
-            ssize_t ack_length;
-
-            ack_length = recvfrom(control_fd, ack, sizeof(ack), 0,
-                                  (struct sockaddr *)&source, &source_length);
-            if (ack_length != FEATURE_SIZE) {
-                if (ack_length < 0) perror("recvfrom I-DATA test-control acknowledgement");
-                else fprintf(stderr, "client test-control acknowledgement has wrong length\n");
-                return (-1);
-            }
-            memcpy(&ack_magic, ack, 4);
-            memcpy(&ack_value, ack + 6, 2);
-            if (ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
-                ntohs(ack_value) != FEATURE_PROGRESS_STREAM ||
-                memcmp(ack + 12, "SCTPTEST", 8) != 0) {
-                fprintf(stderr, "invalid I-DATA test-control acknowledgement\n");
-                return (-1);
-            }
-            memcpy(&ack_value, ack + 8, 2);
-            if (ntohs(ack_value) != 102) {
-                fprintf(stderr, "I-DATA test-control acknowledgement sequence mismatch\n");
-                return (-1);
-            }
-            fprintf(stderr, "kernel received test-control UDP acknowledgement; sending next I-DATA stream\n");
+        memcpy(&ack_magic, ack, 4);
+        memcpy(&ack_value, ack + 6, 2);
+        if (ntohl(ack_magic) != FEATURE_MAGIC || ack[4] != 1 || ack[5] != 7 ||
+            ntohs(ack_value) != FEATURE_PROGRESS_STREAM ||
+            memcmp(ack + 12, "SCTPTEST", 8) != 0) {
+            fprintf(stderr, "invalid I-DATA test-control acknowledgement\n");
+            return (-1);
         }
+        memcpy(&ack_value, ack + 8, 2);
+        if (ntohs(ack_value) != 102) {
+            fprintf(stderr, "I-DATA test-control acknowledgement sequence mismatch\n");
+            return (-1);
+        }
+        fprintf(stderr, "kernel received I-DATA echo acknowledgement after both streams completed\n");
     }
     return (0);
 }
-
 static int
 feature_wait_for_added_stream(int fd)
 {
