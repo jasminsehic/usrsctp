@@ -1944,11 +1944,13 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                     struct sctp_paddrinfo primary_info, alternate_info;
                     socklen_t info_length = sizeof(primary_info);
                     int primary_ok, alternate_ok;
+                    int primary_error = 0, alternate_error = 0;
                     memset(&primary_info, 0, sizeof(primary_info));
                     memcpy(&primary_info.spinfo_address, &peer, sizeof(peer));
                     primary_ok = usrsctp_getsockopt(
                         s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
                         &primary_info, &info_length);
+                    if (primary_ok < 0) primary_error = errno;
                     memset(&alternate_info, 0, sizeof(alternate_info));
                     memcpy(&alternate_info.spinfo_address, &peer_secondary,
                            sizeof(peer_secondary));
@@ -1956,13 +1958,12 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
                     alternate_ok = usrsctp_getsockopt(
                         s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
                         &alternate_info, &info_length);
+                    if (alternate_ok < 0) alternate_error = errno;
                     fprintf(stderr,
-                            "ADD-IP client: awaiting kernel ACK attempt=%u association_state=%u primary_state=%s%u alternate_state=%s%u\n",
+                            "ADD-IP client: awaiting kernel ACK attempt=%u association_state=%u primary_result=%d primary_state=%u primary_errno=%d alternate_result=%d alternate_state=%u alternate_errno=%d\n",
                             poll_attempt + 1, status.sstat_state,
-                            primary_ok == 0 ? "" : "error:",
-                            primary_ok == 0 ? primary_info.spinfo_state : (unsigned int)errno,
-                            alternate_ok == 0 ? "" : "error:",
-                            alternate_ok == 0 ? alternate_info.spinfo_state : (unsigned int)errno);
+                            primary_ok, primary_info.spinfo_state, primary_error,
+                            alternate_ok, alternate_info.spinfo_state, alternate_error);
                     fflush(stderr);
                 }
             }
