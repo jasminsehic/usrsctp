@@ -32,18 +32,6 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#if defined(SCTP_ADDIP_TRACE)
-#include <stdio.h>
-#define SCTP_ADDIP_LOG(...) do { \
-	fprintf(stderr, "ADD-IP TRACE: "); \
-	fprintf(stderr, __VA_ARGS__); \
-	fputc('\n', stderr); \
-	fflush(stderr); \
-} while (0)
-#else
-#define SCTP_ADDIP_LOG(...) do { } while (0)
-#endif
-
 #include <netinet/sctp_os.h>
 #include <netinet/sctp_var.h>
 #include <netinet/sctp_sysctl.h>
@@ -5236,19 +5224,10 @@ sctp_process_control(struct mbuf *m, int iphlen, int *offset, int length,
 		}
 		case SCTP_HEARTBEAT_REQUEST:
 			SCTPDBG(SCTP_DEBUG_INPUT3, "SCTP_HEARTBEAT\n");
-			SCTP_ADDIP_LOG("SCTP HEARTBEAT request lookup stcb=%d netp=%d net=%d",
-			               stcb != NULL, netp != NULL,
-			               (netp != NULL) && (*netp != NULL));
 			if ((stcb != NULL) && (netp != NULL) && (*netp != NULL)) {
-				SCTP_ADDIP_LOG("SCTP HEARTBEAT request path state=0x%x errors=%u remote_udp_port=%u",
-				               (unsigned int)(*netp)->dest_state,
-				               (unsigned int)(*netp)->error_count,
-				               (unsigned int)ntohs((*netp)->port));
 				SCTP_STAT_INCR(sctps_recvheartbeat);
 				sctp_send_heartbeat_ack(stcb, m, *offset,
 				                        chk_length, *netp);
-			} else {
-				SCTP_ADDIP_LOG("SCTP HEARTBEAT request ignored: association/path lookup incomplete");
 			}
 			break;
 		case SCTP_HEARTBEAT_ACK:

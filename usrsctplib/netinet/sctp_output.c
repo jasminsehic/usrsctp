@@ -33,18 +33,6 @@
  */
 
 #include <netinet/sctp_os.h>
-#if defined(SCTP_ADDIP_TRACE)
-#include <stdio.h>
-#define SCTP_ADDIP_LOG(...) do { \
-	fprintf(stderr, "ADD-IP TRACE: "); \
-	fprintf(stderr, __VA_ARGS__); \
-	fputc('\n', stderr); \
-	fflush(stderr); \
-} while (0)
-#else
-#define SCTP_ADDIP_LOG(...) do { } while (0)
-#endif
-
 #if defined(__FreeBSD__) && !defined(__Userspace__)
 #include <sys/proc.h>
 #endif
@@ -8503,7 +8491,6 @@ sctp_med_chunk_output(struct sctp_inpcb *inp,
 	/* JRS 5/14/07 - Add flag for whether a heartbeat is sent to
 	   the destination. */
 	int quit_now = 0;
-	int hb_ack_in_packet;
 	bool use_zero_crc;
 
 #if defined(__APPLE__) && !defined(__Userspace__)
@@ -8693,7 +8680,6 @@ again_one_more_time:
 			continue;
 		}
 		bundle_at = 0;
-		hb_ack_in_packet = 0;
 		endoutchain = outchain = NULL;
 		auth = NULL;
 		auth_offset = 0;
@@ -8954,12 +8940,6 @@ again_one_more_time:
 		/************************/
 		/* Now first lets go through the control queue */
 		TAILQ_FOREACH_SAFE(chk, &asoc->control_send_queue, sctp_next, nchk) {
-			if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-				SCTP_ADDIP_LOG("HEARTBEAT_ACK control scan chunk=%p whoTo=%p net=%p state=0x%x sent=%d size=%d mtu=%u",
-				               (void *)chk, (void *)chk->whoTo, (void *)net,
-				               (unsigned int)net->dest_state, chk->sent,
-				               chk->send_size, mtu);
-			}
 			if ((sack_goes_to) &&
 			    (chk->rec.chunk_id.id == SCTP_ECN_ECHO) &&
 			    (chk->whoTo != sack_goes_to)) {
@@ -9047,12 +9027,6 @@ again_one_more_time:
 				outchain = sctp_copy_mbufchain(chk->data, outchain, &endoutchain,
 							       (int)chk->rec.chunk_id.can_take_data,
 							       chk->send_size, chk->copy_by_ref);
-				if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-					hb_ack_in_packet = 1;
-					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled for output net=%p state=0x%x remote_udp_port=%u mtu_remaining=%u packet_size=%u",
-					               (void *)net, (unsigned int)net->dest_state,
-					               (unsigned int)ntohs(net->port), mtu, to_out + chk->send_size);
-				}
 				if (outchain == NULL) {
 					*reason_code = 8;
 					SCTP_LTRACE_ERR_RET(inp, stcb, NULL, SCTP_FROM_SCTP_OUTPUT, ENOMEM);
@@ -9165,11 +9139,6 @@ again_one_more_time:
 						net->last_sent_time = *now;
 						hbflag = 0;
 					}
-					if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-						SCTP_ADDIP_LOG("HEARTBEAT_ACK output attempt net=%p state=0x%x remote_udp_port=%u mtu=%u size=%u",
-						               (void *)net, (unsigned int)net->dest_state,
-						               (unsigned int)ntohs(net->port), mtu, to_out);
-					}
 					if ((error = sctp_lowlevel_chunk_output(inp, stcb, net,
 					                                        (struct sockaddr *)&net->ro._l_addr,
 					                                        outchain,
@@ -9184,9 +9153,6 @@ again_one_more_time:
 #endif
 					                                        use_zero_crc, so_locked))) {
 						/* error, we could not output */
-						if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-							SCTP_ADDIP_LOG("HEARTBEAT_ACK output result error=%d", error);
-						}
 						SCTPDBG(SCTP_DEBUG_OUTPUT3, "Gak send error %d\n", error);
 						if (from_where == 0) {
 							SCTP_STAT_INCR(sctps_lowlevelerrusr);
@@ -9207,9 +9173,6 @@ again_one_more_time:
 						*reason_code = 7;
 						break;
 					} else {
-						if (chk->rec.chunk_id.id == SCTP_HEARTBEAT_ACK) {
-							SCTP_ADDIP_LOG("HEARTBEAT_ACK output result success");
-						}
 						asoc->ifp_had_enobuf = 0;
 					}
 					/*
@@ -9525,11 +9488,6 @@ again_one_more_time:
 				net->last_sent_time = *now;
 			}
 			/* Now send it, if there is anything to send :> */
-			if (hb_ack_in_packet) {
-				SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled output attempt net=%p state=0x%x remote_udp_port=%u bundle_at=%d control_count=%d",
-				               (void *)net, (unsigned int)net->dest_state,
-				               (unsigned int)ntohs(net->port), bundle_at, ctl_cnt);
-			}
 			if ((error = sctp_lowlevel_chunk_output(inp,
 			                                        stcb,
 			                                        net,
@@ -9550,9 +9508,6 @@ again_one_more_time:
 			                                        use_zero_crc,
 			                                        so_locked))) {
 				/* error, we could not output */
-				if (hb_ack_in_packet) {
-					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled output result error=%d", error);
-				}
 				SCTPDBG(SCTP_DEBUG_OUTPUT3, "Gak send error %d\n", error);
 				if (from_where == 0) {
 					SCTP_STAT_INCR(sctps_lowlevelerrusr);
@@ -9579,9 +9534,6 @@ again_one_more_time:
 				ctl_cnt = 0;
 				continue; /* This takes us back to the for() for the nets. */
 			} else {
-				if (hb_ack_in_packet) {
-					SCTP_ADDIP_LOG("HEARTBEAT_ACK bundled output result success");
-				}
 				asoc->ifp_had_enobuf = 0;
 			}
 			endoutchain = NULL;
@@ -9806,17 +9758,12 @@ sctp_send_heartbeat_ack(struct sctp_tcb *stcb,
 	struct sctp_chunkhdr *chdr;
 	struct sctp_tmit_chunk *chk;
 
-	SCTP_ADDIP_LOG("HEARTBEAT_ACK queue entry net=%p state=0x%x remote_udp_port=%u length=%d",
-	               (void *)net, net != NULL ? (unsigned int)net->dest_state : 0,
-	               net != NULL ? (unsigned int)ntohs(net->port) : 0,
-	               chk_length);
 	if (net == NULL)
 		/* must have a net pointer */
 		return;
 
 	outchain = SCTP_M_COPYM(m, offset, chk_length, M_NOWAIT);
 	if (outchain == NULL) {
-		SCTP_ADDIP_LOG("HEARTBEAT_ACK queue failed: copy allocation");
 		/* gak out of memory */
 		return;
 	}
@@ -9833,7 +9780,6 @@ sctp_send_heartbeat_ack(struct sctp_tcb *stcb,
 	}
 	sctp_alloc_a_chunk(stcb, chk);
 	if (chk == NULL) {
-		SCTP_ADDIP_LOG("HEARTBEAT_ACK queue failed: chunk allocation");
 		/* no memory */
 		sctp_m_freem(outchain);
 		return;
@@ -9851,9 +9797,6 @@ sctp_send_heartbeat_ack(struct sctp_tcb *stcb,
 	atomic_add_int(&chk->whoTo->ref_count, 1);
 	TAILQ_INSERT_TAIL(&chk->asoc->control_send_queue, chk, sctp_next);
 	chk->asoc->ctrl_queue_cnt++;
-	SCTP_ADDIP_LOG("HEARTBEAT_ACK queued chunk=%p whoTo=%p ctrl_queue_cnt=%u",
-	               (void *)chk, (void *)net,
-	               (unsigned int)chk->asoc->ctrl_queue_cnt);
 }
 
 void

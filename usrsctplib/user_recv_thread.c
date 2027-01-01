@@ -33,18 +33,6 @@
  *
  */
 
-#if defined(SCTP_ADDIP_TRACE)
-#include <stdio.h>
-#define SCTP_ADDIP_LOG(...) do { \
-	fprintf(stderr, "ADD-IP TRACE: "); \
-	fprintf(stderr, __VA_ARGS__); \
-	fputc('\n', stderr); \
-	fflush(stderr); \
-} while (0)
-#else
-#define SCTP_ADDIP_LOG(...) do { } while (0)
-#endif
-
 #if defined(SCTP_INTEGRATION_TRACE)
 #include <stdio.h>
 #define SCTP_INTEGRATION_LOG(...) do { \
@@ -922,24 +910,6 @@ recv_function_udp(void *arg)
 		offset -= sizeof(struct sctp_chunkhdr);
 
 		port = src.sin_port;
-		if ((src.sin_addr.s_addr == htonl(0xc0000203U)) ||
-		    (dst.sin_addr.s_addr == htonl(0x7f000002U))) {
-			SCTP_ADDIP_LOG("IPv4 UDP input source=%u.%u.%u.%u:%u destination=%u.%u.%u.%u:%u SCTP=%u->%u chunk=%u flags=0x%x bytes=%d",
-			               ((const uint8_t *)&src.sin_addr)[0],
-			               ((const uint8_t *)&src.sin_addr)[1],
-			               ((const uint8_t *)&src.sin_addr)[2],
-			               ((const uint8_t *)&src.sin_addr)[3],
-			               (unsigned int)ntohs(port),
-			               ((const uint8_t *)&dst.sin_addr)[0],
-			               ((const uint8_t *)&dst.sin_addr)[1],
-			               ((const uint8_t *)&dst.sin_addr)[2],
-			               ((const uint8_t *)&dst.sin_addr)[3],
-			               (unsigned int)SCTP_BASE_SYSCTL(sctp_udp_tunneling_port),
-			               (unsigned int)ntohs(sh->src_port),
-			               (unsigned int)ntohs(sh->dest_port),
-			               (unsigned int)ch->chunk_type,
-			               (unsigned int)ch->chunk_flags, n);
-		}
 		src.sin_port = sh->src_port;
 		dst.sin_port = sh->dest_port;
 		if (SCTP_BASE_SYSCTL(sctp_no_csum_on_loopback) &&
