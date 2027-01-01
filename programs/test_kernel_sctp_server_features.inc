@@ -286,9 +286,11 @@ feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
             snd->snd_sid = feature_large_stream(i);
             snd->snd_ppid = htonl(FEATURE_MAGIC);
 #if defined(__FreeBSD__)
-            if (offset + fragment_length == LARGE_SIZE) {
-                snd->snd_flags = SCTP_EOR;
-            }
+            {
+                int send_flags = 0;
+                if (offset + fragment_length == LARGE_SIZE) {
+                    send_flags = MSG_EOR;
+                }
 #else
             /* Compile-only fallback: Linux skips this I-DATA data exchange. */
             if (offset != 0) {
@@ -298,10 +300,19 @@ feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
             iov.iov_len = LARGE_SIZE;
             snd->snd_flags = 0;
 #endif
-            if (sendmsg(fd, &msg, 0) != (ssize_t)iov.iov_len) {
+            if (sendmsg(fd, &msg,
+#if defined(__FreeBSD__)
+                        send_flags
+#else
+                        0
+#endif
+                        ) != (ssize_t)iov.iov_len) {
                 perror("feature sendmsg I-DATA");
                 return (-1);
             }
+#if defined(__FreeBSD__)
+            }
+#endif
         }
     }
     fprintf(stderr, "kernel queued competing partial I-DATA echoes on streams %u and %u\n",
