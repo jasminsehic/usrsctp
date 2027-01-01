@@ -3257,8 +3257,6 @@ sctp_addr_mgmt_ep_sa(struct sctp_inpcb *inp, struct sockaddr *sa,
 	} else {
 		ifa = NULL;
 	}
-	        (void *)ifa, inp->laddr_count, LIST_EMPTY(&inp->sctp_asoc_list));
-#endif
 	if (ifa != NULL) {
 		if (type == SCTP_ADD_IP_ADDRESS) {
 			sctp_add_local_addr_ep(inp, ifa, type);
