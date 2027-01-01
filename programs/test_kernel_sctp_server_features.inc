@@ -1897,9 +1897,9 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             else fprintf(stderr, "invalid ADD-IP failover completion message\n");
             goto out;
         }
-        fprintf(stderr, "ADD-IP kernel: received FAILOVER-DONE control message\\n");
+        fprintf(stderr, "ADD-IP kernel: received FAILOVER-DONE control message\n");
         fflush(stderr);
-        fprintf(stderr, "ADD-IP kernel: writing server completion marker %s\\n", done_file);
+        fprintf(stderr, "ADD-IP kernel: writing server completion marker %s\n", done_file);
         fflush(stderr);
         if (feature_write_marker(done_file) < 0 ||
             feature_wait_for_marker(release_file, "cleanup-release") < 0) {
