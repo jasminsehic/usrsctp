@@ -1966,11 +1966,16 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                 perror("kernel waiting for peer address removal notification");
                 goto out;
             }
+            fprintf(stderr, "ADD-IP removal receive: length=%ld flags=0x%x\\n",
+                    (long)notification_length, notification_msg.msg_flags);
             if (!(notification_msg.msg_flags & MSG_NOTIFICATION) ||
                 (size_t)notification_length < 8U) {
-                fprintf(stderr, "unexpected SCTP data while waiting for peer address removal\\n");
+                fprintf(stderr, "unexpected SCTP data while waiting for peer address removal (length=%ld flags=0x%x)\\n",
+                        (long)notification_length, notification_msg.msg_flags);
                 goto out;
             }
+            fprintf(stderr, "ADD-IP removal notification type=%u\\n",
+                    ((union sctp_notification *)notification_buffer)->sn_header.sn_type);
             if (((union sctp_notification *)notification_buffer)->sn_header.sn_type ==
                 SCTP_PEER_ADDR_CHANGE &&
                 (size_t)notification_length >= sizeof(struct sctp_paddr_change)) {
