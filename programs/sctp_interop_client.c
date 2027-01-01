@@ -1909,11 +1909,65 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         fflush(stderr);
         {
             static const char received[] = "FAILOVER-RECEIVED";
-            length = recvfrom(control_fd, buffer, sizeof(buffer), 0, NULL, NULL);
-            if (length != (ssize_t)(sizeof(received) - 1) ||
-                memcmp(buffer, received, sizeof(received) - 1) != 0) {
-                if (length < 0) perror("usrsctp waiting for kernel failover receive acknowledgement");
-                else fprintf(stderr, "invalid kernel failover receive acknowledgement\n");
+            struct timeval path_poll_timeout = {1, 0};
+            unsigned int poll_attempt;
+            int acknowledgement_received = 0;
+            if (setsockopt(control_fd, SOL_SOCKET, SO_RCVTIMEO,
+                           &path_poll_timeout, sizeof(path_poll_timeout)) < 0) {
+                perror("ADD-IP set failover acknowledgement poll timeout");
+                goto out;
+            }
+            for (poll_attempt = 0; poll_attempt < 30; poll_attempt++) {
+                length = recvfrom(control_fd, buffer, sizeof(buffer), 0, NULL, NULL);
+                if (length >= 0) {
+                    if (length != (ssize_t)(sizeof(received) - 1) ||
+                        memcmp(buffer, received, sizeof(received) - 1) != 0) {
+                        fprintf(stderr, "invalid kernel failover receive acknowledgement\n");
+                        goto out;
+                    }
+                    acknowledgement_received = 1;
+                    break;
+                }
+                if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                    perror("usrsctp waiting for kernel failover receive acknowledgement");
+                    goto out;
+                }
+                if (errno == EINTR) continue;
+                memset(&status, 0, sizeof(status));
+                status_length = sizeof(status);
+                if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                                       &status, &status_length) < 0) {
+                    perror("ADD-IP query association while awaiting kernel acknowledgement");
+                    goto out;
+                }
+                {
+                    struct sctp_paddrinfo primary_info, alternate_info;
+                    socklen_t info_length = sizeof(primary_info);
+                    int primary_ok, alternate_ok;
+                    memset(&primary_info, 0, sizeof(primary_info));
+                    memcpy(&primary_info.spinfo_address, &peer, sizeof(peer));
+                    primary_ok = usrsctp_getsockopt(
+                        s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                        &primary_info, &info_length);
+                    memset(&alternate_info, 0, sizeof(alternate_info));
+                    memcpy(&alternate_info.spinfo_address, &peer_secondary,
+                           sizeof(peer_secondary));
+                    info_length = sizeof(alternate_info);
+                    alternate_ok = usrsctp_getsockopt(
+                        s, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                        &alternate_info, &info_length);
+                    fprintf(stderr,
+                            "ADD-IP client: awaiting kernel ACK attempt=%u association_state=%u primary_state=%s%u alternate_state=%s%u\n",
+                            poll_attempt + 1, status.sstat_state,
+                            primary_ok == 0 ? "" : "error:",
+                            primary_ok == 0 ? primary_info.spinfo_state : (unsigned int)errno,
+                            alternate_ok == 0 ? "" : "error:",
+                            alternate_ok == 0 ? alternate_info.spinfo_state : (unsigned int)errno);
+                    fflush(stderr);
+                }
+            }
+            if (!acknowledgement_received) {
+                fprintf(stderr, "ADD-IP client: kernel did not acknowledge tagged payload within 30 seconds\n");
                 goto out;
             }
         }
