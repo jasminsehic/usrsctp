@@ -1530,7 +1530,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
     const char *go_file = getenv("SCTP_ADDIP_FAILOVER_GO_FILE");
     const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
-    int association_up = 0, address_added = 0;
+    int association_up = 0, address_added = 0, initial_address_active = 0;
 
     puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
@@ -1610,7 +1610,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             asconf_status.assoc_value);
     fflush(stderr);
 
-    while (!association_up || !address_added) {
+    while (!association_up || !address_added || !initial_address_active) {
         uint8_t buffer[512];
         struct iovec iov;
         struct msghdr msg;
@@ -1674,11 +1674,17 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                 fprintf(stderr, "ADD-IP kernel peer-address notification state=%u family=%d address=%s\\n",
                         change->spc_state, change->spc_aaddr.ss_family, address_text);
                 fflush(stderr);
-                if (change->spc_state == SCTP_ADDR_ADDED &&
-                    change->spc_aaddr.ss_family == AF_INET) {
+                if (change->spc_aaddr.ss_family == AF_INET) {
                     const struct sockaddr_in *address =
                         (const struct sockaddr_in *)&change->spc_aaddr;
-                    if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
+                    if (address->sin_addr.s_addr == htonl(0x7f000004U) &&
+                        (change->spc_state == SCTP_ADDR_AVAILABLE ||
+                         change->spc_state == SCTP_ADDR_CONFIRMED)) {
+                        initial_address_active = 1;
+                        puts("PASS kernel RFC 5061 initial multihoming: INIT advertised active peer address 127.0.0.4 alongside 127.0.0.1");
+                        fflush(stdout);
+                    } else if (change->spc_state == SCTP_ADDR_ADDED &&
+                               address->sin_addr.s_addr == htonl(0x7f000002U)) {
                         address_added = 1;
                         puts("ADD-IP kernel: peer address 127.0.0.2 notification received");
                         fflush(stdout);
@@ -1689,22 +1695,6 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             }
         }
     }
-    memset(&added, 0, sizeof(added));
-#if defined(__FreeBSD__)
-    added.sin_len = sizeof(added);
-#endif
-    added.sin_family = AF_INET;
-    added.sin_addr.s_addr = htonl(0x7f000004U);
-    if (port > UINT16_MAX - 1000U) goto out;
-    added.sin_port = htons((uint16_t)(port + 1000U));
-    puts("ADD-IP kernel: verifying INIT-advertised peer address 127.0.0.4 is active");
-    fflush(stdout);
-    if (feature_wait_peer_address_active(conn, &added) < 0) {
-        perror("kernel initial multihoming peer path 127.0.0.4 did not become active");
-        goto out;
-    }
-    puts("PASS kernel RFC 5061 initial multihoming: INIT advertised active peer address 127.0.0.4 alongside 127.0.0.1");
-    fflush(stdout);
     feature_log_local_addresses(conn);
     memset(&added, 0, sizeof(added));
 #if defined(__FreeBSD__)
