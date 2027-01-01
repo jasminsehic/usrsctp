@@ -706,6 +706,8 @@ run_scenario()
             elif [ "$feature_mode" = "addip" ]; then
                 grep -q "PASS usrsctp RFC 5061 ADD-IP:" "$client_log" || { echo "$description: client did not receive kernel ADD-IP confirmation." >&2; return 1; }
                 grep -q "PASS kernel RFC 5061 ADD-IP:" "$server_log" || { echo "$description: kernel peer did not confirm the added address." >&2; return 1; }
+                grep -q "PASS usrsctp RFC 5061 address removal:" "$client_log" || { echo "$description: client did not verify local and peer address removal." >&2; return 1; }
+                grep -q "PASS kernel RFC 5061 address removal:" "$server_log" || { echo "$description: kernel peer did not verify peer address removal." >&2; return 1; }
             elif [ "$feature_mode" = "auth" ]; then
                 grep -q "PASS SCTP-AUTH:" "$client_log" || { echo "$description: usrsctp client did not verify peer AUTH support." >&2; return 1; }
                 grep -q "PASS kernel SCTP-AUTH:" "$server_log" || { echo "$description: kernel peer did not verify peer AUTH support." >&2; return 1; }
