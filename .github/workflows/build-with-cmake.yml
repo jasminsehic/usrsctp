@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   debian:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Debian 14 (Forky) - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -28,6 +29,7 @@ jobs:
           '
 
   apple-sdk:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Apple SDK - iOS, tvOS and watchOS
     runs-on: macos-latest
     timeout-minutes: 90
@@ -59,6 +61,7 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: QNX 8.0 - GitHub-hosted QEMU
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -76,6 +79,7 @@ jobs:
               sh .github/scripts/cmake-feature-matrix.sh build standard-6 make
  
   freebsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: FreeBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -94,6 +98,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build full-32 gmake
 
   netbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: NetBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -118,6 +123,7 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   openbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -138,6 +144,7 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   dragonflybsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: DragonFlyBSD - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -156,6 +163,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build standard-6 gmake
 
   raspbian-arm:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Raspberry Pi OS - CMake feature matrix (ARMv7 QEMU)
     runs-on: ubuntu-22.04
     timeout-minutes: 240
@@ -175,6 +183,7 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh build standard-6 make
 
   openindiana:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenIndiana - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -193,6 +202,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build standard-6 gmake
 
   gnu-hurd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: GNU Hurd - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -215,6 +225,7 @@ jobs:
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh build standard-6 make
 
   windows:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Windows - MSVC, NMake and MinGW build compatibility (x86/x64)
     runs-on: windows-2022
     timeout-minutes: 240
@@ -309,6 +320,7 @@ jobs:
           sh .github/scripts/cmake-feature-matrix.sh build standard-6
 
   build:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: ${{ matrix.platform }} - CMake full feature matrix
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 240
@@ -328,6 +340,7 @@ jobs:
         run: sh .github/scripts/cmake-feature-matrix.sh build full-32
 
   devkitpro-build:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: DevkitPro - CMake feature matrix
     runs-on: ubuntu-24.04-arm
     container:
@@ -358,6 +371,7 @@ jobs:
           sh .github/scripts/cmake-feature-matrix.sh build ipv4-2
 
   solaris:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Solaris 11.4 - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180

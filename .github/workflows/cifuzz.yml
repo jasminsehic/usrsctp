@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   oss-fuzz-build:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Fuzz - OSS-Fuzz build configuration
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -41,6 +42,7 @@ jobs:
           python "$RUNNER_TEMP/oss-fuzz/infra/helper.py" check_build --sanitizer address usrsctp
 
   continuous-fuzzing:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Fuzz - PR source smoke run
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -130,6 +132,7 @@ jobs:
           if-no-files-found: ignore
 
   full-fuzz-audit:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Fuzz - Full committed corpus audit on PR source
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -222,6 +225,7 @@ jobs:
           if-no-files-found: ignore
 
   partial-delivery-race-asan:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Fuzz - ASan partial-delivery concurrency regression
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -248,6 +252,7 @@ jobs:
           ASAN_OPTIONS=abort_on_error=1 timeout 60 ./build-readq-asan/programs/test_partial_delivery_race 100 blocking
 
   callback-deadlock-tsan:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: TSan receive callback deadlock regression
     runs-on: ubuntu-24.04
     timeout-minutes: 30

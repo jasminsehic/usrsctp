@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   debian:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Debian 14 (Forky) - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -28,6 +29,7 @@ jobs:
           '
 
   qnx:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: QNX 8.0 - CTest smoke and regression suite (GitHub-hosted QEMU)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -49,6 +51,7 @@ jobs:
           ctest: build-qnx
 
   ubuntu:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Ubuntu 24.04 - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -61,6 +64,7 @@ jobs:
         run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test standard-6 make
 
   macos:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: macOS - CTest smoke and regression matrix
     runs-on: macos-latest
     timeout-minutes: 180
@@ -73,6 +77,7 @@ jobs:
         run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test standard-6 gmake
 
   freebsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: FreeBSD 15 - CTest smoke and regression matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -87,6 +92,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh test standard-6 gmake
 
   netbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: NetBSD 10 - CTest smoke and regression matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -108,6 +114,7 @@ jobs:
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/cmake-feature-matrix.sh test standard-6 gmake
 
   openbsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenBSD 7.8 - CTest smoke and regression matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -124,6 +131,7 @@ jobs:
             CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/cmake-feature-matrix.sh test standard-6 gmake
 
   dragonflybsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: DragonFlyBSD 6 - CTest smoke and regression matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -138,6 +146,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh test standard-6 gmake
 
   raspbian-arm:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Raspberry Pi OS ARMv7 - CTest smoke and regression matrix
     runs-on: ubuntu-22.04
     timeout-minutes: 240
@@ -156,6 +165,7 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh test standard-6 make
 
   openindiana:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: OpenIndiana - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -171,6 +181,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh test standard-6 gmake
 
   solaris:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Solaris 11.4 - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -186,6 +197,7 @@ jobs:
           run: sh .github/scripts/cmake-feature-matrix.sh test standard-6 gmake
 
   gnu-hurd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: GNU Hurd 2025 - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -205,6 +217,7 @@ jobs:
           run: CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh test standard-6 make
 
   windows-msvc:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Windows - MSVC CMake smoke tests
     runs-on: windows-2022
     timeout-minutes: 180
@@ -249,6 +262,7 @@ jobs:
           ctest --test-dir build-msvc-x86 -C Debug --output-on-failure -LE integration
 
   windows-mingw:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Windows - MinGW CMake smoke and regression tests
     runs-on: windows-2022
     timeout-minutes: 240
@@ -287,6 +301,7 @@ jobs:
           done
 
   devkitpro-test:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: DevkitPro - CTest smoke and regression matrix
     runs-on: ubuntu-24.04-arm
     container:

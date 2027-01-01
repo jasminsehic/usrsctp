@@ -1,0 +1,192 @@
+Linux SCTP I-DATA reassembly: continuation FSN numbering mismatch
+======================================================================
+
+Status: draft for maintainer review only. Not sent.
+
+Summary
+-------
+
+An unmodified upstream Linux 7.4 kernel fails to deliver a fragmented
+I-DATA message sent by usrsctp, even though I-DATA is negotiated and the
+complete message is present in the captured SCTP traffic.
+
+The single-message test sends 65,536 bytes on SID 2, MID 0. The wire
+sequence contains a beginning fragment (B), continuation fragments with
+FSNs starting at 1, and a final fragment (E). The Linux native SCTP
+server receives and echoes a separate progress record on SID 1, but
+does not deliver the completed SID 2 message. This was reproduced in
+three clean QEMU TCG runs.
+
+The evidence points to an off-by-one continuation-FSN mismatch in Linux:
+the Linux sender assigns FSN 0 to the first non-B fragment, and the Linux
+ordered reassembly path expects FSN 0 after the B fragment. usrsctp and
+FreeBSD use FSN 1 for the first continuation. RFC 8260 section 2.1 says
+the B fragment's FSN is implicitly 0; non-B fragments carry the FSN.
+The first continuation is therefore FSN 1.
+
+Reproduction environment
+------------------------
+
+Kernel:
+  Linux 7.4, official kernel.org mainline release
+  Source archive:
+    https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz
+  Detached signature:
+    https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.sign
+  SHA-256:
+    59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6
+  Signing key:
+    Greg Kroah-Hartman
+  Primary fingerprint:
+    647F28654894E3BD457199BE38DBBDC86092693E
+  Signature verification:
+    GOOD; archive signature checked against the pinned primary key
+
+The kernel was built without source modifications and booted in a
+disposable QEMU guest using TCG. The GitHub Actions runner was only the
+build host; its Ubuntu 24.04.5 host kernel was not the kernel under test.
+The guest ran both the native Linux SCTP server and the usrsctp client.
+Guest /proc/sys/kernel/tainted was 0 before and after testing.
+
+Test parameters
+---------------
+
+  SCTP transport: UDP encapsulation
+  Kernel UDP encapsulation port: 9899
+  usrsctp client UDP port: 9900
+  Linux setting: net.sctp.intl_enable=1
+  Payload: 65,536 bytes per message
+  Partial-send size: 4,096 bytes
+  Single case: one message on SID 2
+  Interleaved case: messages on SIDs 2 and 3, submitted alternately
+  EOR: set only on the final fragment of each user message
+  Control: 20-byte progress record on SID 1, successfully echoed
+
+The standalone reproducer and QEMU build/boot workflow are in:
+  tools/linux-idata-fsn-repro/
+  .github/workflows/linux-idata-vanilla-kernel.yml
+
+Run both cases by executing the dedicated Linux I-DATA vanilla-kernel
+workflow on branch:
+  investigation/linux-idata-vanilla-kernel
+
+Observed packet and application behavior
+----------------------------------------
+
+Single-message case:
+  - Wireshark/tshark decodes 46 SID 2 I-DATA chunks.
+  - The B fragment is followed by FSNs 1 through 45.
+  - The final fragment has E set.
+  - Summed user payload is exactly 65,536 bytes.
+  - The progress message on SID 1 is received and echoed.
+  - The Linux server never receives the complete SID 2 message and
+    times out.
+  - The client subsequently observes association loss after the
+    server-side timeout.
+
+This result is repeated in:
+  - Run 21: https://github.com/jasminsehic/usrsctp/actions/runs/53131295241
+    Artifact ID 18399455577
+  - Run 22: https://github.com/jasminsehic/usrsctp/actions/runs/53134847515
+    Artifact ID 18399863283
+  - Run 25: https://github.com/jasminsehic/usrsctp/actions/runs/53136410808
+    Artifact ID 18399999061
+
+Interleaved case:
+  - I-DATA TSNs from SID 2 and SID 3 interleave in the capture.
+  - Both streams have B fragments and continuation FSNs starting at 1.
+  - The Linux server logs partial-delivery fragments of 1,400 bytes on
+    SID 2 and 1,440 bytes on SID 3.
+  - Neither stream has an E fragment in the captured interval, and
+    neither complete message is delivered.
+
+The interleaved capture confirms that cross-stream interleaving is
+actually emitted. It does not, by itself, demonstrate a complete
+two-message reassembly failure because the E fragments are not captured
+before timeout. The single-message case is the decisive complete
+wire-sequence reproduction.
+
+Relevant protocol and source comparison
+---------------------------------------
+
+RFC 8260 section 2.1:
+  - If B is set, the PPID/FSN field carries PPID and the FSN is
+    implicitly considered to be 0.
+  - If B is not set, the field carries FSN.
+  - Thus the first non-B fragment follows the B fragment's implicit
+    FSN 0 and carries FSN 1.
+RFC 8260 section 2.2.3 requires the receiver to use FSN, not TSN, for
+I-DATA message reassembly.
+
+Linux v7.4 net/sctp/stream_interleave.c:
+  - sctp_chunk_assign_mid() initializes cfsn to 0 and assigns it to the
+    first non-B fragment.
+  - sctp_intl_retrieve_ordered() sets next_fsn to 0 after the B fragment
+    and accepts the next middle fragment only when its FSN equals 0.
+  Source:
+    https://github.com/torvalds/linux/blob/v7.4/net/sctp/stream_interleave.c
+
+usrsctp and FreeBSD:
+  - The sender uses the B fragment for PPID while the per-message FSN
+    counter is zero, increments it for that fragment, and emits FSN 1
+    for the first non-B fragment.
+  - FreeBSD receive code rejects FSN 0 on a non-B fragment.
+  Sources:
+    https://github.com/sctplab/usrsctp/blob/master/usrsctplib/netinet/sctp_output.c
+    https://github.com/freebsd/freebsd-src/blob/main/sys/netinet/sctp_indata.c
+
+The RFC Editor errata search returned no matching RFC 8260 errata on
+2027-01-01.
+
+The Linux sender and receiver logic is already present in commit
+bd4d627dbd5adb8130d5c54a4135d89f45e41905, dated 2017-12-08, which
+introduced ulpevent_data for sctp_stream_interleave. This appears to be
+a longstanding implementation mismatch, not a recent regression.
+A git bisect is not currently justified.
+
+Evidence
+--------
+
+The run artifacts preserve:
+  - kernel source URL, detached signature verification and SHA-256;
+  - kernel .config, uname -a and /proc/version;
+  - guest userspace identity and taint before/after;
+  - full dmesg, SCTP sysctls and /proc/net/sctp snapshots;
+  - server/client logs, test parameters and exit statuses;
+  - full bidirectional pcaps and repository CSV decode;
+  - independent Wireshark/tshark verbose dissections;
+  - QEMU command line and host runner metadata.
+
+Run 25 additionally includes the exact output of:
+  perl scripts/get_maintainer.pl -f net/sctp/stream_interleave.c
+from the extracted Linux 7.4 source tree.
+
+Maintainer candidates
+---------------------
+
+To:
+  Marcelo Ricardo Leitner <marcelo.leitner@gmail.com>
+  Xin Long <lucien.xin@gmail.com>
+  linux-sctp@vger.kernel.org
+
+Additional recipients returned by get_maintainer.pl:
+  David S. Miller <davem@davemloft.net>
+  Eric Dumazet <edumazet@kernel.org>
+  Jakub Kicinski <kuba@kernel.org>
+  Paolo Abeni <pabeni@redhat.com>
+  Willem de Bruijn <willemb@google.com>
+  Simon Horman <horms@kernel.org>
+  netdev@vger.kernel.org
+
+Questions
+---------
+
+1. Is the Linux sender's FSN 0 assignment to the first non-B fragment
+   intentional, and how is it reconciled with RFC 8260 section 2.1?
+2. Should Linux's ordered reassembly path expect FSN 1 after the B
+   fragment's implicit FSN 0?
+3. Is there an existing interoperability issue or erratum covering
+   this behavior?
+
+No email, issue, or public report has been sent. This document is a
+draft for technical review only.

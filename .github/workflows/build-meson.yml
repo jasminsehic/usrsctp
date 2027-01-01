@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   ubuntu:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Ubuntu 24.04 - Meson configure and compile
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -24,6 +25,7 @@ jobs:
       - run: meson compile -C build-meson
 
   debian:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: Debian 14 (Forky) - Meson configure and compile
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -39,6 +41,7 @@ jobs:
           '
 
   macos:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: macOS - Meson configure and compile
     runs-on: macos-latest
     timeout-minutes: 90
@@ -56,6 +59,7 @@ jobs:
       - run: meson compile -C build-meson
 
   freebsd:
+    if: github.head_ref != 'investigation/linux-idata-vanilla-kernel' && github.ref != 'refs/heads/investigation/linux-idata-vanilla-kernel'
     name: FreeBSD 15 - Meson configure and compile
     runs-on: ubuntu-latest
     timeout-minutes: 120

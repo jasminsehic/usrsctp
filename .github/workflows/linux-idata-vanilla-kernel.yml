@@ -1,0 +1,102 @@
+name: Linux I-DATA vanilla-kernel reproduction
+
+on:
+  push:
+    branches:
+      - investigation/linux-idata-vanilla-kernel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vanilla-kernel-qemu:
+    if: github.ref == 'refs/heads/investigation/linux-idata-vanilla-kernel'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out investigation branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install kernel build, guest, and QEMU dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev dwarves \
+            curl gpg xz-utils debootstrap cpio gzip rsync \
+            qemu-system-x86 qemu-utils tshark
+
+      - name: Build and verify the official kernel.org mainline release
+        run: |
+          export OUT_DIR="$GITHUB_WORKSPACE/.idata-ci/kernel-org-output"
+          export SOURCE_DIR="$GITHUB_WORKSPACE/.idata-ci/kernel-org-source"
+          export JOBS=4
+          bash tools/linux-idata-fsn-repro/build-kernel-org-release.sh
+
+      - name: Resolve SCTP maintainers from the exact kernel source tree
+        run: |
+          mkdir -p .idata-ci/evidence
+          (
+            cd .idata-ci/kernel-org-source
+            perl scripts/get_maintainer.pl -f net/sctp/stream_interleave.c
+          ) | tee .idata-ci/evidence/get-maintainer.txt
+          test -s .idata-ci/evidence/get-maintainer.txt
+
+      - name: Build the guest userspace and reproducer
+        run: |
+          sudo env \
+            REPO_ROOT="$GITHUB_WORKSPACE" \
+            ROOTFS="$GITHUB_WORKSPACE/.idata-ci/guest-rootfs" \
+            INITRD="$GITHUB_WORKSPACE/.idata-ci/guest-initramfs.cpio.gz" \
+            bash tools/linux-idata-fsn-repro/prepare-qemu-guest.sh
+
+      - name: Boot the unmodified kernel in QEMU TCG and run both cases
+        run: |
+          export KERNEL_OUT="$GITHUB_WORKSPACE/.idata-ci/kernel-org-output"
+          export INITRD="$GITHUB_WORKSPACE/.idata-ci/guest-initramfs.cpio.gz"
+          export OUT_DIR="$GITHUB_WORKSPACE/.idata-ci/evidence"
+          export QEMU_TIMEOUT=30m
+          bash tools/linux-idata-fsn-repro/run-qemu-vanilla.sh
+
+      - name: Independently dissect captured I-DATA with Wireshark
+        if: always()
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/.idata-ci/evidence"
+          for mode in single interleaved; do
+            PCAP="$OUT_DIR/test-evidence/$mode/linux-idata-fsn.pcap"
+            if [ -s "$PCAP" ]; then
+              tshark -r "$PCAP" -d udp.port==9899,sctp -d udp.port==9900,sctp -Y sctp -V \
+                > "$OUT_DIR/test-evidence/$mode/tshark-verbose.txt"
+              grep -Eiq 'I[-_]DATA' "$OUT_DIR/test-evidence/$mode/tshark-verbose.txt"
+              grep -Eiq 'Fragment Sequence Number|FSN' "$OUT_DIR/test-evidence/$mode/tshark-verbose.txt"
+              echo "PASS: tshark decoded I-DATA and FSN fields for $mode"
+            else
+              echo "SKIP: no $mode pcap was produced"
+            fi
+          done
+
+      - name: Upload kernel build and guest evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-idata-vanilla-kernel-evidence
+          path: |
+            .idata-ci/kernel-org-output/bzImage
+            .idata-ci/kernel-org-output/kernel.config
+            .idata-ci/kernel-org-output/System.map
+            .idata-ci/kernel-org-output/source-archive.sha256
+            .idata-ci/kernel-org-output/signature-status.txt
+            .idata-ci/kernel-org-output/signature-verification.txt
+            .idata-ci/kernel-org-output/key-import.log
+            .idata-ci/kernel-org-output/build-metadata.txt
+            .idata-ci/kernel-org-output/build-output.sha256
+            .idata-ci/kernel-org-download/releases.json
+            .idata-ci/kernel-org-download/linux-*.tar.sign
+            .idata-ci/guest-initramfs.cpio.gz
+            .idata-ci/guest-initramfs.cpio.gz.sha256
+            .idata-ci/evidence/
+          if-no-files-found: warn
+          retention-days: 30
+          include-hidden-files: true
