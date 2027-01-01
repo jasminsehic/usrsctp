@@ -3301,7 +3301,7 @@ The investigation is not complete until the reproducer independently demonstrate
 - The launcher records OS/kernel identity and relevant sysctls, saves/restores only `net.sctp.udp_port` and `net.sctp.intl_enable`, captures full-length bidirectional UDP-encapsulated SCTP traffic on loopback, and writes separate logs and pcaps for each case.
 - The offline decoder writes packet timestamps, direction/UDP tuple, TSN, stream ID, B/M/E/U flags, MID and the B-fragment PPID or non-B FSN field to CSV. The original pcap is retained for independent Wireshark/tshark verification.
 - No PR #71 test harness source, scripts, CMake files, workflow YAML, acceptance assertions or protocol implementation were changed. No new workflow was added. No public issue or maintainer communication was made.
-- The package is source-complete but has **not yet been compiled or executed** in a Linux SCTP-capable environment. Its outputs are generated when run; no new pcap or decoded FSN evidence is claimed yet. The existing report remains provisional.
+- The standalone source package was added in commit `d4424faa78173a315b33a5d325837a2230bb182a`. It has **not yet been compiled or executed** in a Linux SCTP-capable environment. Its outputs are generated when run; no new pcap or decoded FSN evidence is claimed yet. The existing report remains provisional.
 
 #### Standalone reproducer task status
 

@@ -14,7 +14,18 @@ Both cases first exchange a short progress record. Only the final fragment of ea
 - C compiler, make, pkg-config, tcpdump, Python 3 and libsctp development headers/library.
 - usrsctp development library and headers available through pkg-config package usrsctp.
 
-Build/install libusrsctp separately if needed. For an installation under /usr/local, set PKG_CONFIG_PATH and LD_LIBRARY_PATH accordingly.
+Build/install libusrsctp separately if needed. From this directory, the following builds and installs the library into a private prefix, then builds the standalone programs:
+
+    sudo apt-get install build-essential cmake pkg-config libsctp-dev tcpdump python3
+    cmake -S ../.. -B "$HOME/build-usrsctp" -Dsctp_build_programs=OFF -Dsctp_werror=OFF -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+    cmake --build "$HOME/build-usrsctp" --target usrsctp
+    cmake --install "$HOME/build-usrsctp"
+    export PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig"
+    export LD_LIBRARY_PATH="$HOME/.local/lib"
+    pkg-config --modversion usrsctp
+    make
+
+The Makefile consumes the installed usrsctp pkg-config file and links the native kernel server with libsctp.
 
 ## Run
 
