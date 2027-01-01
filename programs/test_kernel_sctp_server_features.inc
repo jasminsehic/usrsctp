@@ -1327,6 +1327,34 @@ feature_log_local_addresses(int fd)
 
 
 static int
+feature_log_peer_address_info(int fd, const struct sockaddr_in *address)
+{
+    struct sctp_paddrinfo info;
+    socklen_t info_length = sizeof(info);
+    char address_text[INET_ADDRSTRLEN];
+
+    memset(&info, 0, sizeof(info));
+    memcpy(&info.spinfo_address, address, sizeof(*address));
+    if (getsockopt(fd, IPPROTO_SCTP, SCTP_GET_PEER_ADDR_INFO,
+                   &info, &info_length) < 0) {
+        fprintf(stderr, "ADD-IP kernel: SCTP_GET_PEER_ADDR_INFO failed for 127.0.0.2: %s\n",
+                strerror(errno));
+        return (-1);
+    }
+    if (inet_ntop(AF_INET, &address->sin_addr,
+                  address_text, sizeof(address_text)) == NULL) {
+        (void)snprintf(address_text, sizeof(address_text), "(invalid)");
+    }
+    fprintf(stderr,
+            "ADD-IP kernel: peer-address query address=%s state=%u cwnd=%u srtt=%u rto=%u mtu=%u\n",
+            address_text, info.spinfo_state, info.spinfo_cwnd,
+            info.spinfo_srtt, info.spinfo_rto, info.spinfo_mtu);
+    fflush(stderr);
+    return (0);
+}
+
+
+static int
 feature_set_peer_address_heartbeat(int fd, const struct sockaddr_in *address)
 {
     struct sctp_paddrparams params;
@@ -1580,7 +1608,22 @@ serve_addip(uint16_t port, uint16_t remote_udp)
         msg.msg_iovlen = 1;
         length = recvmsg(conn, &msg, 0);
         if (length < 0) {
-            if (errno == EINTR) continue;
+            int receive_error = errno;
+            if (receive_error == EAGAIN || receive_error == EWOULDBLOCK) {
+                struct sockaddr_in added;
+                memset(&added, 0, sizeof(added));
+#if defined(__FreeBSD__)
+                added.sin_len = sizeof(added);
+#endif
+                added.sin_family = AF_INET;
+                added.sin_addr.s_addr = htonl(0x7f000002U);
+                added.sin_port = htons((uint16_t)(port + 1000U));
+                puts("ADD-IP kernel: notification wait expired; querying peer-address state");
+                fflush(stdout);
+                (void)feature_log_peer_address_info(conn, &added);
+            }
+            if (receive_error == EINTR) continue;
+            errno = receive_error;
             perror("ADD-IP waiting for notification"); goto out;
         }
         if (!(msg.msg_flags & MSG_NOTIFICATION) ||
