@@ -940,6 +940,9 @@ run(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp, int 
         peerlen = sizeof(*a);
     }
     usrsctp_init(local_udp, NULL, debug_printf_stack);
+#ifdef SCTP_DEBUG
+    usrsctp_sysctl_set_sctp_debug_on(0x00010000U); /* SCTP_DEBUG_ASCONF1 */
+#endif
     control_peer = peer;
     if ((test_idata && !skip_idata) || test_reconfig) {
         struct timeval control_timeout = { 15, 0 };
@@ -1654,6 +1657,31 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
         fprintf(stderr, "ADD-IP client: negotiated ASCONF support=%u\\n",
                 asconf.assoc_value);
         fflush(stderr);
+        {
+            struct sockaddr *local_addresses = NULL;
+            int local_address_count = usrsctp_getladdrs(
+                s, status.sstat_assoc_id, &local_addresses);
+            int address_index;
+            if (local_address_count < 0) {
+                perror("ADD-IP client usrsctp_getladdrs");
+                goto out;
+            }
+            for (address_index = 0; address_index < local_address_count;
+                 address_index++) {
+                struct sockaddr_in *address =
+                    &((struct sockaddr_in *)local_addresses)[address_index];
+                char address_text[INET_ADDRSTRLEN];
+                if (address->sin_family != AF_INET) continue;
+                if (inet_ntop(AF_INET, &address->sin_addr,
+                              address_text, sizeof(address_text)) == NULL) {
+                    (void)snprintf(address_text, sizeof(address_text), "(invalid)");
+                }
+                fprintf(stderr, "ADD-IP client: local address after bindx[%d]=%s\\n",
+                        address_index, address_text);
+            }
+            usrsctp_freeladdrs(local_addresses);
+            fflush(stderr);
+        }
     } else {
         perror("ADD-IP client SCTP_STATUS");
         goto out;
