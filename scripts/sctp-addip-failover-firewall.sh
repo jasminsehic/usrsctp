@@ -15,8 +15,7 @@ freebsd_delayed_snapshot()
     ipfw -a list 2>&1 || true
     echo "FreeBSD firewall: dynamic states:"
     ipfw -d show 2>&1 || true
-    echo "FreeBSD firewall: relevant process states:"
-    ps -axww -o pid,state,wchan,command 2>&1 | grep -E 'test_kernel_sctp_server|sctp_interop_client|tcpdump|COMMAND' | grep -v grep || true
+    echo "FreeBSD firewall: skipping process-table enumeration in the periodic supervisor snapshot (ps -axww blocked the guest during the ADD-IP exchange)."
     echo "FreeBSD firewall: kernel messages (last 12):"
     dmesg -a 2>&1 | tail -n 12 || true
 }
