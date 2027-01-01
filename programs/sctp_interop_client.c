@@ -1600,6 +1600,13 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
     if (usrsctp_bind(s, (struct sockaddr *)&local, sizeof(local)) < 0) {
         perror("ADD-IP primary bind"); goto out;
     }
+    added = local;
+    added.sin_addr.s_addr = htonl(0x7f000004U);
+    if (usrsctp_bindx(s, (struct sockaddr *)&added, 1, SCTP_BINDX_ADD_ADDR) < 0) {
+        perror("ADD-IP initial multihoming bindx 127.0.0.4");
+        goto out;
+    }
+    fprintf(stderr, "ADD-IP client: initial local multihoming address 127.0.0.4 bound before connect\\n");
     fprintf(stderr, "ADD-IP client: starting usrsctp_connect\n");
     fflush(stderr);
     if (usrsctp_connect(s, (struct sockaddr *)&peer, sizeof(peer)) < 0) {
@@ -1628,7 +1635,41 @@ run_addip(const char *ip, uint16_t port, uint16_t local_udp, uint16_t remote_udp
             }
         }
     }
-    fprintf(stderr, "ADD-IP client: COMM_UP received; adding local address 127.0.0.2\n");
+    fprintf(stderr, "ADD-IP client: COMM_UP received; verifying initial multihoming\n");
+    fflush(stderr);
+    {
+        struct sockaddr *initial_addresses = NULL;
+        int initial_count, address_index, found_primary = 0, found_initial = 0;
+        memset(&status, 0, sizeof(status));
+        status_length = sizeof(status);
+        if (usrsctp_getsockopt(s, IPPROTO_SCTP, SCTP_STATUS,
+                               &status, &status_length) < 0) {
+            perror("ADD-IP initial multihoming SCTP_STATUS");
+            goto out;
+        }
+        initial_count = usrsctp_getladdrs(s, status.sstat_assoc_id,
+                                          &initial_addresses);
+        if (initial_count < 0 || initial_addresses == NULL) {
+            perror("ADD-IP initial multihoming getladdrs");
+            goto out;
+        }
+        for (address_index = 0; address_index < initial_count; address_index++) {
+            const struct sockaddr_in *address =
+                (const struct sockaddr_in *)&initial_addresses[address_index];
+            if (address->sin_family != AF_INET) continue;
+            if (address->sin_addr.s_addr == htonl(0x7f000001U)) found_primary = 1;
+            if (address->sin_addr.s_addr == htonl(0x7f000004U)) found_initial = 1;
+        }
+        usrsctp_freepaddrs(initial_addresses);
+        if (!found_primary || !found_initial) {
+            fprintf(stderr, "initial multihoming verification failed: primary=%d initial_127.0.0.4=%d\\n",
+                    found_primary, found_initial);
+            goto out;
+        }
+        puts("PASS usrsctp RFC 5061 initial multihoming: INIT included local addresses 127.0.0.1 and 127.0.0.4");
+        fflush(stdout);
+    }
+    fprintf(stderr, "ADD-IP client: adding dynamic local address 127.0.0.2\n");
     fflush(stderr);
     added = local;
     added.sin_addr.s_addr = htonl(0x7f000002U);
