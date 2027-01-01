@@ -428,21 +428,8 @@ run_scenario()
             ls -l "$failover_release"
         ) &
         FAILOVER_PID=$!
-        if [ "$(uname -s)" = "FreeBSD" ]; then
-            (
-                elapsed=0
-                while [ "$elapsed" -lt 120 ]; do
-                    sleep 10
-                    elapsed=$((elapsed + 10))
-                    if [ -f "$FAILOVER_STATE_FILE" ]; then
-                        sh "$FAILOVER_HELPER" snapshot "$FAILOVER_STATE_FILE" "after-${elapsed}s" >>"$failover_log" 2>&1 || true
-                    fi
-                done
-            ) &
-            FAILOVER_MONITOR_PID=$!
-        fi
-        tcpdump -l -nn -tt -i "$CAPTURE_INTERFACE" \
-            'udp and (port 9899 or port 9902) and (host 127.0.0.1 or host 127.0.0.2 or host 127.0.0.3)' &
+        tcpdump -l -nn -tt -X -i "$CAPTURE_INTERFACE" \
+            'udp and (port 9899 or port 9902 or port 10902) and (host 127.0.0.1 or host 127.0.0.2 or host 127.0.0.3)' &
         LIVE_CAPTURE_PID=$!
     fi
 
