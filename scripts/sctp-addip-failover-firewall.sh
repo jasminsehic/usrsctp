@@ -48,10 +48,10 @@ install)
             chain="USRSCTPFO$$"
             printf 'linux %s\n' "$chain" >"$state_file"
             iptables -w -t filter -N "$chain"
-            iptables -w -t filter -A "$chain" -p udp -d 127.0.0.1 --dport 9899 -j DROP
+            iptables -w -t filter -A "$chain" -p udp -s 127.0.0.1 --sport 9902 -d 127.0.0.1 --dport 9899 -j DROP
             iptables -w -t filter -I OUTPUT 1 -j "$chain"
             iptables -w -t filter -I INPUT 1 -j "$chain"
-            echo "Installed isolated iptables chain $chain for client-to-kernel primary peer destination 127.0.0.1:9899."
+            echo "Installed isolated iptables chain $chain for client-to-kernel primary peer 127.0.0.1:9902 -> 127.0.0.1:9899."
             ;;
         FreeBSD)
             command -v ipfw >/dev/null 2>&1 || { echo "ipfw is required." >&2; exit 1; }
@@ -115,7 +115,7 @@ install)
             echo "FreeBSD firewall: allowing alternate SCTP path from 127.0.0.3:9899 with rule $rule6."
             ipfw -q add "$rule6" allow udp from 127.0.0.3 9899 to any
             echo "FreeBSD firewall: adding primary-path drop rule $rule7."
-            ipfw -q add "$rule7" deny udp from any to 127.0.0.1 9899
+            ipfw -q add "$rule7" deny udp from 127.0.0.1 9902 to 127.0.0.1 9899 out via lo0
             echo "FreeBSD firewall: allowing all traffic not matched by the scoped drop rule with rule $rule8."
             ipfw -q add "$rule8" allow ip from any to any
             if [ "$old_enable" = "0" ]; then
