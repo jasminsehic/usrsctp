@@ -249,10 +249,10 @@ run_scenario()
                 if ! ip -4 address show dev lo | grep -q '127\.0\.0\.3/'; then
                     ip address add 127.0.0.3/8 dev lo
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
+                fi
                 if ! ip -4 address show dev lo | grep -q '127\.0\.0\.4/'; then
                     ip address add 127.0.0.4/8 dev lo
                     ADDIP_INITIAL_ADDRESS_CONFIGURED=1
-                fi
                 fi
                 ;;
             FreeBSD)
@@ -263,10 +263,10 @@ run_scenario()
                 if ! ifconfig lo0 | grep -q 'inet 127.0.0.3 '; then
                     ifconfig lo0 alias 127.0.0.3 netmask 255.255.255.255
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
+                fi
                 if ! ifconfig lo0 | grep -q 'inet 127.0.0.4 '; then
                     ifconfig lo0 alias 127.0.0.4 netmask 255.255.255.255
                     ADDIP_INITIAL_ADDRESS_CONFIGURED=1
-                fi
                 fi
                 echo "ADD-IP FreeBSD loopback interface configuration:"
                 ifconfig lo0
