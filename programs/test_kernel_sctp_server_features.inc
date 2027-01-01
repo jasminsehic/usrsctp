@@ -710,7 +710,6 @@ feature_wait_for_outstanding_data(int fd)
 
     for (attempt = 0; attempt < 10; attempt++) {
         struct sctp_status status;
-    struct sctp_assoc_value asconf_status;
         socklen_t length = sizeof(status);
 
         memset(&status, 0, sizeof(status));
@@ -1524,6 +1523,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     struct sockaddr_storage control_client;
     socklen_t control_client_length = sizeof(control_client);
     struct sctp_assoc_value asconf;
+    struct sctp_assoc_value asconf_status;
     struct sctp_event event;
     struct timeval control_timeout = {60, 0};
     const char *ready_file = getenv("SCTP_ADDIP_FAILOVER_READY_FILE");
