@@ -285,10 +285,11 @@ feature_send_large_pair(int fd, int control_fd, uint8_t *data[LARGE_COUNT])
             memset(snd, 0, sizeof(*snd));
             snd->snd_sid = feature_large_stream(i);
             snd->snd_ppid = htonl(FEATURE_MAGIC);
+#if defined(__FreeBSD__)
             if (offset + fragment_length == LARGE_SIZE) {
                 snd->snd_flags = SCTP_EOR;
             }
-#if !defined(__FreeBSD__)
+#else
             /* Compile-only fallback: Linux skips this I-DATA data exchange. */
             if (offset != 0) {
                 continue;
