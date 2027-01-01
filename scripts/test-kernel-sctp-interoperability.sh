@@ -406,20 +406,6 @@ run_scenario()
                 exit 1
             }
             echo "Harness: impairment installation completed; releasing client." >>"$failover_log"
-            if [ "$(uname -s)" = "FreeBSD" ]; then
-                (
-                    previous=0
-                    for checkpoint in 1 2 3 4 5 10 15 20 30 45 60 90 120; do
-                        delay=$((checkpoint - previous))
-                        sleep "$delay"
-                        previous=$checkpoint
-                        [ -f "$FAILOVER_STATE_FILE" ] || break
-                        sh "$FAILOVER_HELPER" snapshot "$FAILOVER_STATE_FILE" "after-${checkpoint}s" >>"$failover_log" 2>&1 || true
-                    done
-                ) &
-                monitor_pid=$!
-                echo "Harness: delayed firewall monitor pid=$monitor_pid." >>"$failover_log"
-            fi
             cat "$failover_log"
             echo "Harness: releasing client after firewall installation."
             : >"$failover_go"
@@ -437,9 +423,6 @@ run_scenario()
                 attempt=$((attempt + 1))
             done
             sh "$FAILOVER_HELPER" remove "$FAILOVER_STATE_FILE" >>"$failover_log" 2>&1 || exit 1
-            if [ -n "${monitor_pid:-}" ]; then
-                wait "$monitor_pid" 2>/dev/null || true
-            fi
             : >"$failover_release"
             echo "Harness: created cleanup-release marker after firewall cleanup: $failover_release"
             ls -l "$failover_release"
@@ -513,14 +496,26 @@ run_scenario()
             kill "$CLIENT_PID" 2>/dev/null || true
             break
         fi
-        if [ "$feature_mode" = "addip" ] && [ $((attempt % 15)) -eq 0 ]; then
-            echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): client progress"
-            grep 'ADD-IP client:' "$client_log" 2>/dev/null || true
-            echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): kernel progress"
-            grep 'ADD-IP kernel:' "$server_log" 2>/dev/null || true
-            echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): impairment harness"
-            tail -n 20 "$failover_log" 2>/dev/null || true
-            tail -n 8 "$server_log" 2>/dev/null || true
+        if [ "$feature_mode" = "addip" ]; then
+            if [ "$(uname -s)" = "FreeBSD" ] && [ "$attempt" -lt 8 ] &&
+               [ -f "$FAILOVER_STATE_FILE" ]; then
+                echo "ADD-IP supervisor snapshot (elapsed=${attempt}s): FreeBSD control-plane and firewall"
+                sh "$FAILOVER_HELPER" snapshot "$FAILOVER_STATE_FILE" "supervisor-after-${attempt}s" || true
+                echo "ADD-IP supervisor snapshot: client progress"
+                grep 'ADD-IP client:' "$client_log" 2>/dev/null || true
+                echo "ADD-IP supervisor snapshot: kernel progress"
+                grep 'ADD-IP kernel:' "$server_log" 2>/dev/null || true
+                echo "ADD-IP supervisor snapshot: harness progress"
+                tail -n 12 "$failover_log" 2>/dev/null || true
+            elif [ $((attempt % 15)) -eq 0 ]; then
+                echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): client progress"
+                grep 'ADD-IP client:' "$client_log" 2>/dev/null || true
+                echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): kernel progress"
+                grep 'ADD-IP kernel:' "$server_log" 2>/dev/null || true
+                echo "ADD-IP diagnostic snapshot (elapsed=${attempt}s): impairment harness"
+                tail -n 20 "$failover_log" 2>/dev/null || true
+                tail -n 8 "$server_log" 2>/dev/null || true
+            fi
         fi
         attempt=$((attempt + 1))
         sleep 1
