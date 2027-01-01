@@ -297,18 +297,6 @@ read_large_pair(struct socket *s, int control_fd,
                 fprintf(stderr, "I-DATA message ended at the wrong length\n");
                 return -1;
             }
-            if (index == 0) {
-                uint8_t ack[SIZE];
-                make_message(ack, 7, PROGRESS_STREAM,
-                             I_DATA_ECHO_ACK_SEQUENCE, 0);
-                if (sendto(control_fd, ack, sizeof(ack), 0,
-                           control_peer, control_peerlen) != SIZE) {
-                    perror("sendto I-DATA test-control acknowledgement");
-                    return -1;
-                }
-                fprintf(stderr, "sent test-control UDP acknowledgement after complete kernel I-DATA echo on stream=%u\n",
-                        large_stream(index));
-            }
         } else if (offsets[index] == LARGE_SIZE) {
             fprintf(stderr, "I-DATA message reached expected length without MSG_EOR\n");
             return -1;
@@ -328,8 +316,22 @@ read_large_pair(struct socket *s, int control_fd,
                     fragments[0], fragments[1], valid0, valid1);
             return -1;
         }
+        if (!interleaved) {
+            fprintf(stderr, "kernel I-DATA echo did not interleave partial messages across streams\n");
+            return -1;
+        }
         fprintf(stderr, "I-DATA echo delivery: interleaved=%d progress=%d fragments=%u/%u\n",
                 interleaved, progress_seen, fragments[0], fragments[1]);
+    }
+    {
+        uint8_t ack[SIZE];
+        make_message(ack, 7, PROGRESS_STREAM, I_DATA_ECHO_ACK_SEQUENCE, 0);
+        if (sendto(control_fd, ack, sizeof(ack), 0,
+                   control_peer, control_peerlen) != SIZE) {
+            perror("sendto I-DATA test-control acknowledgement");
+            return -1;
+        }
+        fprintf(stderr, "sent test-control UDP acknowledgement after both kernel I-DATA echoes\n");
     }
     return (int)total_fragments;
 }
