@@ -725,6 +725,10 @@ run_scenario()
                 grep -q "PASS kernel RFC 5061 initial multihoming:" "$server_log" || { echo "$description: kernel did not verify the initial peer-address set." >&2; return 1; }
                 grep -q "PASS usrsctp RFC 5061 address removal:" "$client_log" || { echo "$description: client did not verify local and peer address removal." >&2; return 1; }
                 grep -q "PASS kernel RFC 5061 address removal:" "$server_log" || { echo "$description: kernel peer did not verify peer address removal." >&2; return 1; }
+                grep -q "PASS usrsctp ADD-IP failover: kernel confirmed tagged data; primary peer inactive, alternate 127.0.0.3 active, association established" "$client_log" || { echo "$description: client did not verify failover to the alternate peer path." >&2; return 1; }
+                grep -q "PASS usrsctp ADD-IP failover: primary-path impairment removed after successful alternate-path exchange" "$client_log" || { echo "$description: client did not verify failover cleanup/release." >&2; return 1; }
+                grep -q "PASS kernel received tagged SCTP payload over alternate peer path 127.0.0.3" "$server_log" || { echo "$description: kernel did not receive the tagged payload over the alternate peer path." >&2; return 1; }
+                grep -q "PASS primary-path impairment:" "$failover_log" || { echo "$description: primary-path packet drops and scoped firewall cleanup were not verified." >&2; return 1; }
             elif [ "$feature_mode" = "auth" ]; then
                 grep -q "PASS SCTP-AUTH:" "$client_log" || { echo "$description: usrsctp client did not verify peer AUTH support." >&2; return 1; }
                 grep -q "PASS kernel SCTP-AUTH:" "$server_log" || { echo "$description: kernel peer did not verify peer AUTH support." >&2; return 1; }
@@ -755,11 +759,7 @@ run_scenario()
             ;;
     esac
     packet_count=$(grep -c 'UDP' "$packet_log" || true)
-    if [ "$feature_mode" = "addip" ] && grep -q "PARTIAL: usrsctp peer address" "$client_log"; then
-        echo "PARTIAL: $description (reciprocal ADD-IP exchange verified; new peer path did not become active in the loopback UDP-encapsulation topology)"
-    else
-        echo "PASS: $description (captured $packet_count UDP packets in both directions)"
-    fi
+    echo "PASS: $description (captured $packet_count UDP packets in both directions)"
     if [ "$feature_mode" = "addip" ]; then
         if [ "$ADDIP_ADDRESS_CONFIGURED" = "1" ]; then
             case "$(uname -s)" in
