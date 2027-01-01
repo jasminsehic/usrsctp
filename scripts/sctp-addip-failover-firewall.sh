@@ -26,6 +26,9 @@ freebsd_control_plane_snapshot()
     echo "FreeBSD firewall: control-plane snapshot ($label):"
     echo "FreeBSD firewall: SSH sockets (sockstat -4 -c -p 22):"
     sockstat -4 -c -p 22 2>&1 || true
+    echo "FreeBSD firewall: UDP control and SCTP-encapsulation sockets:"
+    sockstat -4 -u 2>&1 | awk 'NR == 1 || /:10902|:9899|:9902/'
+    netstat -an -p udp 2>&1 | awk 'NR == 1 || /[.]10902|[.]9899|[.]9902/'
     echo "FreeBSD firewall: TCP sockets involving port 22:"
     netstat -an -p tcp 2>&1 | awk 'NR == 1 || $4 ~ /[.]22$/ || $5 ~ /[.]22$/'
     echo "FreeBSD firewall: numbered rule counters:"
