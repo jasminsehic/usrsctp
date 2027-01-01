@@ -20,6 +20,7 @@ LIVE_CAPTURE_PID=
 FAILOVER_STATE_FILE=
 ADDIP_ADDRESS_CONFIGURED=0
 ADDIP_PEER_ADDRESS_CONFIGURED=0
+ADDIP_INITIAL_ADDRESS_CONFIGURED=0
 
 usage()
 {
@@ -48,6 +49,12 @@ cleanup()
         case "$(uname -s)" in
             Linux) ip address del 127.0.0.3/8 dev lo 2>/dev/null || true ;;
             FreeBSD) ifconfig lo0 -alias 127.0.0.3 2>/dev/null || true ;;
+        esac
+    fi
+    if [ "$ADDIP_INITIAL_ADDRESS_CONFIGURED" = "1" ]; then
+        case "$(uname -s)" in
+            Linux) ip address del 127.0.0.4/8 dev lo 2>/dev/null || true ;;
+            FreeBSD) ifconfig lo0 -alias 127.0.0.4 2>/dev/null || true ;;
         esac
     fi
     if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
@@ -242,6 +249,10 @@ run_scenario()
                 if ! ip -4 address show dev lo | grep -q '127\.0\.0\.3/'; then
                     ip address add 127.0.0.3/8 dev lo
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
+                if ! ip -4 address show dev lo | grep -q '127\.0\.0\.4/'; then
+                    ip address add 127.0.0.4/8 dev lo
+                    ADDIP_INITIAL_ADDRESS_CONFIGURED=1
+                fi
                 fi
                 ;;
             FreeBSD)
@@ -252,6 +263,10 @@ run_scenario()
                 if ! ifconfig lo0 | grep -q 'inet 127.0.0.3 '; then
                     ifconfig lo0 alias 127.0.0.3 netmask 255.255.255.255
                     ADDIP_PEER_ADDRESS_CONFIGURED=1
+                if ! ifconfig lo0 | grep -q 'inet 127.0.0.4 '; then
+                    ifconfig lo0 alias 127.0.0.4 netmask 255.255.255.255
+                    ADDIP_INITIAL_ADDRESS_CONFIGURED=1
+                fi
                 fi
                 echo "ADD-IP FreeBSD loopback interface configuration:"
                 ifconfig lo0
@@ -706,6 +721,8 @@ run_scenario()
             elif [ "$feature_mode" = "addip" ]; then
                 grep -q "PASS usrsctp RFC 5061 ADD-IP:" "$client_log" || { echo "$description: client did not receive kernel ADD-IP confirmation." >&2; return 1; }
                 grep -q "PASS kernel RFC 5061 ADD-IP:" "$server_log" || { echo "$description: kernel peer did not confirm the added address." >&2; return 1; }
+                grep -q "PASS usrsctp RFC 5061 initial multihoming:" "$client_log" || { echo "$description: client did not verify its INIT local-address set." >&2; return 1; }
+                grep -q "PASS kernel RFC 5061 initial multihoming:" "$server_log" || { echo "$description: kernel did not verify the initial peer-address set." >&2; return 1; }
                 grep -q "PASS usrsctp RFC 5061 address removal:" "$client_log" || { echo "$description: client did not verify local and peer address removal." >&2; return 1; }
                 grep -q "PASS kernel RFC 5061 address removal:" "$server_log" || { echo "$description: kernel peer did not verify peer address removal." >&2; return 1; }
             elif [ "$feature_mode" = "auth" ]; then
