@@ -50,9 +50,9 @@ Keep the test topology independent: usrsctp is the client; the operating-system 
 
 - [x] Transfer 128 KiB messages and verify exact byte-for-byte reassembly.
 - [x] Exercise partial-delivery behavior, repeated partial reads, stable receive metadata, and final `MSG_EOR`.
-- [ ] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. Latest FreeBSD runs reassembled both messages on IPv4 and IPv6 but reported interleaved=0; this is not interleaving coverage. The client now reads back max-burst 1, but the sender workload still drains one stream before the other. Make both stream messages pending concurrently and require observed fragment interleaving. Linux negotiates but data exchange remains skipped because its current FSN sequence differs from RFC 8260 and FreeBSD.
-- [ ] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1 in current logs, but the current workload does not demonstrate fragment interleaving. Make the workload genuinely concurrent, then verify IPv4 and IPv6 fragment alternation at the native peer.
-- [ ] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same genuinely competing I-DATA workload with max-burst 1. Latest FreeBSD runs fail the default and fair-bandwidth interleaving assertions because the two streams arrive sequentially; first-come is expected to preserve submission order and not interleave. Linux remains explicitly negotiation-only for I-DATA.
+- [ ] Verify RFC 8260 I-DATA interleaving at the native FreeBSD kernel receiver over IPv4 and IPv6. The client submits alternating partial sends for streams 2 and 3, with both messages left open until their final fragments, but FreeBSD packet/receiver logs still show all fragments of one message before the other (`interleaved=0`). This is not interleaving coverage. Determine why the send queue/scheduler does not keep both messages concurrently eligible; use a genuinely concurrent sender workload if needed and require observed fragment alternation. Linux negotiates but data exchange remains skipped because its current FSN sequence differs from RFC 8260 and FreeBSD.
+- [ ] Verify the usrsctp round-robin-packet scheduler with deterministic concurrent partial messages. The active association reads back scheduler value 2 and max-burst 1, but the same wire-level non-interleaving remains. Verify IPv4 and IPv6 fragment alternation at the native peer once both messages are genuinely pending.
+- [ ] Compare all six usrsctp pluggable stream schedulers (default, round-robin, round-robin-packet, priority, fair-bandwidth, first-come) using the same genuinely competing I-DATA workload with max-burst 1. All six scheduler selections are exercised (round-robin-packet is the baseline selection), and payload reassembly passes, but the receiver still reports no fragment interleaving. First-come is expected to preserve submission order. Require actual fragment alternation for policies that should provide it. Linux remains explicitly negotiation-only for I-DATA.
 
 ### Phase 3: PR-SCTP and retransmission
 
@@ -76,12 +76,12 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 ### Phase 5: authentication and address management
 
 - [x] Configure a shared SCTP-AUTH key and verify authenticated chunk negotiation/use. Both endpoints require AUTH for RE-CONFIG; the relay observes AUTH chunks in both directions over IPv4 and IPv6 on Linux and FreeBSD.
-- [ ] Exercise initial multihoming where both kernels support it.
-- [x] Verify RFC 5061 ADD-IP and peer-address notifications in both directions. The reciprocal 127.0.0.3 address is added and reported; secondary-path activation is being retested after correcting the loopback source-address selection topology.
-- [ ] Verify address removal and initial multihoming with two independently reachable kernel SCTP paths.
+- [x] Exercise initial multihoming where both kernels support it: usrsctp INIT advertises local `127.0.0.1` and `127.0.0.4`; both Linux and FreeBSD native peers confirm the `.4` path active.
+- [x] Verify RFC 5061 ADD-IP, reciprocal peer-address notifications, and activation of the `.2`/`.3` alternate path on Linux and FreeBSD.
+- [x] Verify address removal and initial multihoming: both endpoints observe `SCTP_ADDR_REMOVED` for the peer address, and the client verifies its local address list after removal on Linux and FreeBSD.
 - [x] Verify SCTP primary-path selection and read-back for an active peer address on Linux and FreeBSD.
-- [ ] Verify deterministic path failure and failover under path-specific impairment.
-- [ ] Use IPv4 loopback aliases for deterministic multi-address tests; retain IPv6 baseline coverage.
+- [x] Verify deterministic path failure and failover under scoped primary-path impairment; the native kernel receives tagged SCTP data over alternate peer `127.0.0.3` while the association remains established.
+- [x] Use IPv4 loopback aliases for deterministic multi-address tests; add and remove `.4` only for the ADD-IP scenario when the harness created it; retain IPv6 baseline coverage.
 
 ### Phase 6: one-to-many socket model and lifecycle/API
 
@@ -97,22 +97,22 @@ The current relay intentionally drops selected PR-SCTP DATA and subsequent DATA 
 - [x] Verify PR-SCTP abandonment and reliable successor delivery against observable packet and application outcomes.
 - [x] Ensure relay cleanup and verify its final `pr_seen`/`forward_tsn_seen` summary on success.
 - [x] Add configurable packet delay and bounded general DATA loss profiles to the existing UDP relay.
-- [ ] Add path-specific impairment and verify path failover.
-- [ ] Verify path failover under controlled impairment.
+- [x] Add path-specific impairment and verify path failover.
+- [x] Verify path failover under controlled impairment with kernel receipt, client path-state checks, firewall cleanup and graceful shutdown.
 
 ### Integration and completion
 
 - [x] Configure only the required Linux and FreeBSD SCTP kernel features in the existing runner.
 - [x] Run twenty-seven scenario invocations on Linux: six baseline, two I-DATA negotiation-only, five additional scheduler selections (six values total including baseline), two stream-addition, four reset-direction, one one-to-many, one ADD-IP, two AUTH and four PR-SCTP. Linux I-DATA data transfer is explicitly partial/negotiation-only.
-- [ ] Run twenty-seven scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, five additional scheduler selections (six values total including baseline), two stream-addition, four reset-direction, one one-to-many, one ADD-IP, two AUTH and four PR-SCTP. The latest run failed in the IPv6 I-DATA reverse echo; the remaining matrix was not reached.
+- [x] Run twenty-seven scenario invocations on FreeBSD 15: six baseline, two full I-DATA data-transfer, five additional scheduler selections, two stream-addition, four reset-direction, one one-to-many, one ADD-IP, two AUTH and four PR-SCTP. Full matrix passed in runs [53088888930](https://github.com/jasminsehic/usrsctp/actions/runs/53088888930) and [53093533167](https://github.com/jasminsehic/usrsctp/actions/runs/53093533167). I-DATA payload reassembly passes, but RFC 8260 fragment interleaving remains unproven.
 - [x] Verify the expanded matrix on both platforms: [run 52659784083](https://github.com/jasminsehic/usrsctp/actions/runs/52659784083) passed all twenty-one scenario invocations on Linux and FreeBSD 15. Linux's two I-DATA invocations are explicitly partial (negotiation only); FreeBSD's two I-DATA invocations verify actual data transfer. Both platforms passed the new one-to-many IPv4 scenario.
 - [x] Capture encapsulated SCTP traffic for baseline and multistream tests, with per-scenario packet counts and failure logs.
 - [x] Confirm no new workflow was added; changes remain on the PR #71 branch.
 - [x] Implement and verify RFC 4895 AUTH over IPv4 and IPv6 on Linux and FreeBSD.
 - [x] Implement and verify RFC 5061 ADD-IP and peer-address notifications. The reciprocal peer address is added but remains inactive.
-- [ ] Implement and verify independently reachable multihoming paths and address removal.
+- [x] Implement and verify initial multihoming, dynamic alternate paths and explicit address removal on Linux and FreeBSD.
 - [x] Implement and verify primary-path selection and read-back.
-- [ ] Implement and verify path failover under controlled impairment.
+- [x] Implement and verify path failover under controlled impairment on Linux and FreeBSD.
 - [x] Implement and verify one-to-many `SOCK_SEQPACKET` with at least two associations on one usrsctp socket and per-association routing/metadata on Linux and FreeBSD (IPv4).
 - [x] Compare all six usrsctp scheduler selections using the same I-DATA workload. Scheduler selection is a usrsctp sender control, not a native-kernel peer option; the native kernel validates delivery and metadata.
 - [x] Investigate the Linux I-DATA data-transfer limitation and keep the scenario explicitly negotiation-only: Linux and FreeBSD/usrsctp use different first non-beginning I-DATA FSN values. Do not change the RFC/FreeBSD-compatible usrsctp wire format to accommodate the Linux implementation.
@@ -3210,3 +3210,11 @@ The investigation is not complete until the reproducer independently demonstrate
 - Two consecutive FreeBSD attempts on `371a033` reached and passed initial multihoming, dynamic ADD-IP/path activation, primary-path failover, both address-removal directions, IPv4/IPv6 I-DATA and all five scheduler cases. Both then failed in the later SCTP-AUTH IPv4 scenario: the client association transitioned from COMM_UP to COMM_LOST, and the kernel's `SCTP_PEER_AUTH_CHUNKS` query returned `ENOENT`. The same AUTH IPv4/IPv6 cases passed in the preceding full-green run `53088888930`.
 - The new difference from that green run is the additional loopback alias `127.0.0.4`, which the harness retained for the remainder of the test matrix. The ADD-IP test no longer needs that alias after its scenario finishes. Remove `.4` immediately after successful ADD-IP, but only if the harness created it; retain the existing `.2`/`.3` lifetime and exit cleanup behavior. This is a narrow isolation test of the new alias, not a change to SCTP-AUTH assertions. Commit: `72dc20e`.
 - Next run must show the complete FreeBSD AUTH IPv4/IPv6 and PR-SCTP tail pass, in addition to the already passing ADD-IP/I-DATA coverage. If AUTH still fails, investigate the association's actual abort cause and notification details rather than weakening the test. No pre-existing diagnostics were removed and no workflow YAML was changed.
+
+### Repeatability confirmed: complete Linux and FreeBSD matrices green
+
+- Run [53093533167](https://github.com/jasminsehic/usrsctp/actions/runs/53093533167) passed both Ubuntu 24.04 and FreeBSD 15 on `72dc20e`. FreeBSD completed all 27 scenarios. This is the second full green FreeBSD run after the QEMU supervisor fix (following [53088888930](https://github.com/jasminsehic/usrsctp/actions/runs/53088888930)); full-matrix repeatability is now demonstrated.
+- The scoped `.4` alias change was effective: after the ADD-IP scenario, the harness removed only the `.4` alias it had created. SCTP-AUTH IPv4 and IPv6 both negotiated authenticated RE-CONFIG chunks, the relay observed AUTH in both directions, and all four PR-SCTP scenarios passed. The previous `SCTP_PEER_AUTH_CHUNKS`/COMM_LOST failure did not recur. Keep `.4` scoped to initial multihoming; do not remove the existing `.2`/`.3` aliases or baseline diagnostics as part of this fix.
+- Phase 5 and Phase 7 acceptance now pass on both operating systems: initial `.1`/`.4` multihoming, dynamic `.2`/`.3` ADD-IP, alternate-path activation, primary selection, tagged-data failover under scoped impairment, cleanup/release, and both address-removal notifications. The run logs explicitly show the kernel receiving the tagged payload from alternate peer `.3` and both endpoints passing address removal.
+- Phase 2 remains incomplete despite all I-DATA payload transfers/reassembly and all six scheduler selections passing their current matrix invocations. FreeBSD still reports `interleaved=0` for the two 64-KiB messages: the client issues alternating partial sends, but the wire/receiver ordering remains message-serial. Do not mark RFC 8260 interleaving or the scheduler comparison complete until packet-level/receiver evidence proves fragment interleaving.
+- No workflow YAML changes, public PR communications, or removal of pre-existing diagnostics. Next priority is to make both I-DATA messages concurrently eligible to the usrsctp scheduler, then validate actual interleaving; after Phase 2, complete the portability/false-positive and diagnostics audit. Linux I-DATA FSN reproduction/report remains deferred to the final task.
