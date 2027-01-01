@@ -25,7 +25,7 @@ jobs:
           sudo apt-get install -y build-essential cmake libsctp-dev tcpdump
       - name: Build usrsctp clients
         run: |
-          cmake -S . -B build-linux-kernel -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS=-DSCTP_ADDIP_TRACE \
+          cmake -S . -B build-linux-kernel -DCMAKE_BUILD_TYPE=Debug \
             -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
             -Dsctp_build_programs=ON
           cmake --build build-linux-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client sctp_udp_impairment_proxy
@@ -46,6 +46,6 @@ jobs:
           prepare: pkg install -y cmake gmake
           run: |
             set -eux
-            cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS=-DSCTP_ADDIP_TRACE -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+            cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
             cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall sctp_interop_client sctp_udp_impairment_proxy
             sh scripts/test-kernel-sctp-interoperability.sh --build-dir build-freebsd-kernel
