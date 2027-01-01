@@ -1370,57 +1370,6 @@ feature_set_peer_address_heartbeat(int fd, const struct sockaddr_in *address)
 
 
 static int
-feature_wait_peer_address_active(int fd, const struct sockaddr_in *address)
-{
-    for (;;) {
-        uint8_t buffer[512];
-        struct iovec iov;
-        struct msghdr msg;
-        ssize_t length;
-
-        memset(&msg, 0, sizeof(msg));
-        iov.iov_base = buffer;
-        iov.iov_len = sizeof(buffer);
-        msg.msg_iov = &iov;
-        msg.msg_iovlen = 1;
-        puts("ADD-IP kernel: waiting for peer-address availability notification");
-        fflush(stdout);
-        length = recvmsg(fd, &msg, 0);
-        if (length < 0) {
-            if (errno == EINTR) continue;
-            return (-1);
-        }
-        if (!(msg.msg_flags & MSG_NOTIFICATION) ||
-            (size_t)length < sizeof(((union sctp_notification *)buffer)->sn_header)) {
-            errno = EPROTO;
-            return (-1);
-        }
-        if (((union sctp_notification *)buffer)->sn_header.sn_type ==
-                SCTP_PEER_ADDR_CHANGE &&
-            (size_t)length >= sizeof(struct sctp_paddr_change)) {
-            const struct sctp_paddr_change *change =
-                &((union sctp_notification *)buffer)->sn_paddr_change;
-            if (change->spc_aaddr.ss_family == AF_INET &&
-                ((const struct sockaddr_in *)&change->spc_aaddr)->sin_addr.s_addr ==
-                    address->sin_addr.s_addr) {
-                fprintf(stdout, "ADD-IP kernel: peer-address state notification=%d\\n",
-                        change->spc_state);
-                fflush(stdout);
-                if (change->spc_state == SCTP_ADDR_AVAILABLE ||
-                    change->spc_state == SCTP_ADDR_CONFIRMED) {
-                    return (0);
-                }
-                if (change->spc_state == SCTP_ADDR_UNREACHABLE) {
-                    errno = EHOSTUNREACH;
-                    return (-1);
-                }
-            }
-        }
-    }
-}
-
-
-static int
 feature_set_primary_address(int fd, const struct sockaddr_in *address)
 {
     struct sctp_setprim primary;
@@ -1530,7 +1479,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     const char *done_file = getenv("SCTP_ADDIP_FAILOVER_DONE_FILE");
     const char *go_file = getenv("SCTP_ADDIP_FAILOVER_GO_FILE");
     const char *release_file = getenv("SCTP_ADDIP_FAILOVER_RELEASE_FILE");
-    int association_up = 0, address_added = 0, initial_address_active = 0;
+    int association_up = 0, address_added = 0, address_active = 0, initial_address_active = 0;
 
     puts("ADD-IP setup: creating native SCTP listener"); fflush(stdout);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_SCTP);
@@ -1610,7 +1559,7 @@ serve_addip(uint16_t port, uint16_t remote_udp)
             asconf_status.assoc_value);
     fflush(stderr);
 
-    while (!association_up || !address_added || !initial_address_active) {
+    while (!association_up || !address_added || !address_active || !initial_address_active) {
         uint8_t buffer[512];
         struct iovec iov;
         struct msghdr msg;
@@ -1683,13 +1632,29 @@ serve_addip(uint16_t port, uint16_t remote_udp)
                         initial_address_active = 1;
                         puts("PASS kernel RFC 5061 initial multihoming: INIT advertised active peer address 127.0.0.4 alongside 127.0.0.1");
                         fflush(stdout);
-                    } else if (change->spc_state == SCTP_ADDR_ADDED &&
-                               address->sin_addr.s_addr == htonl(0x7f000002U)) {
-                        address_added = 1;
-                        puts("ADD-IP kernel: peer address 127.0.0.2 notification received");
-                        fflush(stdout);
-                        puts("PASS kernel RFC 5061 ADD-IP: peer address notification confirmed 127.0.0.2");
-                        fflush(stdout);
+                    } else if (address->sin_addr.s_addr == htonl(0x7f000002U)) {
+                        if (change->spc_state == SCTP_ADDR_ADDED && !address_added) {
+                            address_added = 1;
+                            memset(&added, 0, sizeof(added));
+#if defined(__FreeBSD__)
+                            added.sin_len = sizeof(added);
+#endif
+                            added.sin_family = AF_INET;
+                            added.sin_addr.s_addr = htonl(0x7f000002U);
+                            if (port > UINT16_MAX - 1000U) goto out;
+                            added.sin_port = htons((uint16_t)(port + 1000U));
+                            puts("ADD-IP kernel: peer address 127.0.0.2 added; enabling heartbeat");
+                            fflush(stdout);
+                            if (feature_set_peer_address_heartbeat(conn, &added) < 0) {
+                                perror("kernel enable heartbeat for peer address 127.0.0.2");
+                                goto out;
+                            }
+                        } else if (change->spc_state == SCTP_ADDR_AVAILABLE ||
+                                   change->spc_state == SCTP_ADDR_CONFIRMED) {
+                            address_active = 1;
+                            puts("PASS kernel RFC 5061 ADD-IP: peer address 127.0.0.2 became active");
+                            fflush(stdout);
+                        }
                     }
                 }
             }
@@ -1704,21 +1669,8 @@ serve_addip(uint16_t port, uint16_t remote_udp)
     added.sin_addr.s_addr = htonl(0x7f000002U);
     if (port > UINT16_MAX - 1000U) goto out;
     added.sin_port = htons((uint16_t)(port + 1000U));
-    puts("ADD-IP kernel: enabling heartbeat for peer address 127.0.0.2");
+    puts("ADD-IP kernel: peer address 127.0.0.2 is confirmed active");
     fflush(stdout);
-    if (feature_set_peer_address_heartbeat(conn, &added) < 0) {
-        perror("kernel enable heartbeat for peer address 127.0.0.2");
-        goto out;
-    }
-    puts("ADD-IP kernel: heartbeat option set; waiting for peer path ACTIVE");
-    fflush(stdout);
-    if (feature_wait_peer_address_active(conn, &added) < 0) {
-        perror("kernel peer address 127.0.0.2 did not become active");
-        goto out;
-    }
-    puts("ADD-IP kernel: peer path 127.0.0.2 is ACTIVE");
-    fflush(stdout);
-    puts("PASS kernel RFC 5061 ADD-IP: usrsctp peer address 127.0.0.2 became active");
     puts("ADD-IP kernel: selecting peer 127.0.0.2 as primary");
     fflush(stdout);
     if (feature_set_primary_address(conn, &added) < 0) {
