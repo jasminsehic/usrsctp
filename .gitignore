@@ -86,3 +86,6 @@ callgrind.out*
 
 # cmake build
 /build
+
+# Kernel SCTP interoperability results
+/interop-results/

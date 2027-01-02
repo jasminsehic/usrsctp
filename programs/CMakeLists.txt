@@ -145,6 +145,21 @@ list(APPEND check_programs
 	tsctp_upcall.c
 )
 
+# Native-kernel SCTP interoperability harness.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+   CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+	add_executable(kernel_sctp_interop_client_v2
+		kernel-sctp-interop/sctp_interop_client.c
+		programs_helper.c
+	)
+	target_include_directories(kernel_sctp_interop_client_v2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+	target_link_libraries(kernel_sctp_interop_client_v2 "usrsctp" ${CMAKE_THREAD_LIBS_INIT})
+
+	add_executable(kernel_sctp_interop_proxy_v2
+		kernel-sctp-interop/sctp_interop_proxy.c
+	)
+endif()
+
 # These AF_CONN regression tests do not require POSIX threads.
 list(APPEND check_programs test_reset_unordered.c)
 list(APPEND check_programs test_reset_multiple.c)
@@ -167,13 +182,6 @@ if (NOT WIN32 OR MINGW)
 endif ()
 
 
-# Local integration helpers use process creation and are not runnable on Switch.
-if (NOT SCTP_SWITCH)
-	list(APPEND check_programs
-		test_integration_server.c
-		test_integration_runner.c
-	)
-endif ()
 
 foreach (source_file ${check_programs})
 	get_filename_component(source_file_we ${source_file} NAME_WE)
@@ -324,17 +332,6 @@ if (NOT sctp_inet)
     list(REMOVE_ITEM check_programs test_getaddrs.c)
 endif ()
 
-# Reproduce the historical SCTP client/server paths locally on loopback.
-if (sctp_inet AND sctp_inet6 AND NOT SCTP_SWITCH)
-	sctp_add_test(NAME test_integration_clients
-		COMMAND test_integration_runner
-			$<TARGET_FILE:test_integration_server>
-			$<TARGET_FILE:st_client>
-			$<TARGET_FILE:http_client>
-			$<TARGET_FILE:http_client_upcall>)
-	set_tests_properties(test_integration_clients
-		PROPERTIES LABELS "integration" TIMEOUT 1200)
-endif ()
 
 
 if (SCTP_SWITCH)

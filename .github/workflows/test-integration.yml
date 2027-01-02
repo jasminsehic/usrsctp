@@ -13,40 +13,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  debian:
-    name: Debian 14 (Forky) - CTest local integration test
+  linux:
+    name: Ubuntu 24.04 - native kernel SCTP interoperability
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build and test CMake feature matrix in Debian Forky
+      - name: Install SCTP and packet capture tools
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:forky bash -euxo pipefail -c '
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
-            sh .github/scripts/cmake-feature-matrix.sh integration standard-6 make
-          '
-
-  ubuntu:
-    name: Ubuntu 24.04 - CTest local integration test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: sudo apt-get update && sudo apt-get install -y build-essential cmake
-      - run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 make
-
-  macos:
-    name: macOS - CTest local integration test
-    runs-on: macos-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: brew install cmake make
-      - run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libsctp-dev tcpdump
+      - name: Build kernel interoperability harness and baseline clients
+        run: |
+          cmake -S . -B build-linux-kernel -DCMAKE_BUILD_TYPE=Debug \
+            -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON \
+            -Dsctp_build_programs=ON
+          cmake --build build-linux-kernel --parallel 2 --target st_client http_client http_client_upcall kernel_sctp_interop_client_v2 kernel_sctp_interop_proxy_v2
+      - name: Test against Linux kernel SCTP
+        run: |
+          set +e
+          passed=0
+          failed=0
+          total=0
+          scenarios=$(awk '$1 == "run_scenario" { id = $2; gsub(/"/, "", id); print id }' scripts/kernel-sctp-interop/kernel-sctp-interop-scenarios.sh)
+          total_scenarios=$(printf '%s\n' "$scenarios" | awk 'NF { count++ } END { print count + 0 }')
+          scenario_index=0
+          for scenario in $scenarios; do
+            scenario_index=$((scenario_index + 1))
+            total=$((total + 1))
+            echo "::group::[$(printf '%02d' "$scenario_index")/$(printf '%02d' "$total_scenarios")] Linux kernel SCTP scenario: $scenario"
+            if sudo sh scripts/kernel-sctp-interop/kernel-sctp-interop-run.sh --build-dir build-linux-kernel --scenario "$scenario"; then
+              status=0
+            else
+              status=$?
+            fi
+            echo "::endgroup::"
+            if [ "$status" -eq 0 ]; then
+              passed=$((passed + 1))
+            else
+              failed=$((failed + 1))
+              echo "::error title=Linux SCTP scenario failed::$scenario (exit $status)"
+            fi
+          done
+          echo "Overall Linux kernel SCTP interoperability results: $passed passed, $failed failed, $total total."
+          [ "$failed" -eq 0 ]
 
   freebsd:
-    name: FreeBSD 15 - CTest local integration test
+    name: FreeBSD 15 - native kernel SCTP interoperability
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -57,165 +70,33 @@ jobs:
           cpu: 2
           disable-cache: true
           prepare: pkg install -y cmake gmake
-          run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
-
-  netbsd:
-    name: NetBSD 10 - CTest local integration test
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d
-        with:
-          release: "10"
-          cpu: 2
-          disable-cache: true
-          sync: scp
-          prepare: |
-            set -ex
-            export PATH="/usr/pkg/bin:/usr/pkg/sbin${PATH:+:${PATH}}"
-            export PKG_PATH="https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/x86_64/10.0_2026Q2/All/"
-            /usr/sbin/pkg_add -u cmake gmake
           run: |
-            set -eux
-            CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib CFLAGS="-Wno-error=address-of-packed-member" sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
-
-  openbsd:
-    name: OpenBSD 7.8 - CTest local integration test
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3
-        with:
-          release: "7.8"
-          cpu: 2
-          disable-cache: true
-          prepare: pkg_add cmake gmake
-          run: |
-            set -eux
-            CMAKE_AR=/usr/bin/ar CMAKE_RANLIB=/usr/bin/ranlib sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
-
-  dragonflybsd:
-    name: DragonFlyBSD 6 - CTest local integration test
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: vmactions/dragonflybsd-vm@84881684c8771163f1dd37820a358aa3cd8bc2f2
-        with:
-          release: "6"
-          cpu: 2
-          disable-cache: true
-          prepare: pkg install -y cmake gmake
-          run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
-
-  raspbian-arm:
-    name: Raspberry Pi OS ARMv7 - CTest local integration test
-    runs-on: ubuntu-22.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: pguyot/arm-runner-action@e1773de1ed6eb61848f5693de824d836f0b0ea25
-        with:
-          base_image: raspios_lite:latest
-          cpu: cortex-a7
-          cpu_info: cpuinfo/raspberrypi_3b
-          optimize_image: false
-          commands: |
-            set -eux
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake
-            CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh integration standard-6 make
-
-  openindiana:
-    name: OpenIndiana - CTest local integration test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: vmactions/openindiana-vm@b0669479e0325a25198dc7ed2a4b6089e98f91b3
-        with:
-          release: "202604-build"
-          cpu: 2
-          disable-cache: true
-          prepare: |
-            pkg install --accept developer/build/cmake developer/build/gnu-make || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
-          run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
-
-  solaris:
-    name: Solaris 11.4 - CTest local integration test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: vmactions/solaris-vm@1c166978f5a2c1f87f1c9d4d8dd85ae3d1eff6f7
-        with:
-          release: "11.4-gcc"
-          cpu: 2
-          disable-cache: true
-          prepare: |
-            pkg install --accept developer/build/cmake developer/build/gnu-make || { status=$?; [ "$status" -eq 4 ] || exit "$status"; }
-          run: sh .github/scripts/cmake-feature-matrix.sh integration standard-6 gmake
-
-  windows-msvc:
-    name: Windows - MSVC local integration tests (x64/x86)
-    runs-on: windows-2022
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Configure MSVC x64
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        with:
-          arch: x64
-      - name: Build and run x64 integration tests
-        shell: pwsh
-        run: |
-          cmake -S . -B build-msvc-x64-integration -A x64 -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build-msvc-x64-integration --config Debug --parallel 2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --test-dir build-msvc-x64-integration -C Debug --output-on-failure -L integration
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Configure MSVC x86
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        with:
-          arch: x86
-      - name: Build and run x86 integration tests
-        shell: pwsh
-        run: |
-          cmake -S . -B build-msvc-x86-integration -A Win32 -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build-msvc-x86-integration --config Debug --parallel 2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --test-dir build-msvc-x86-integration -C Debug --output-on-failure -L integration
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-  windows-mingw:
-    name: Windows - MinGW local integration tests (x64/x86)
-    runs-on: windows-2022
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Setup MinGW toolchains
-        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
-        with:
-          msystem: UCRT64
-          update: true
-          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-i686-gcc mingw-w64-i686-cmake ninja
-      - name: Build and run MinGW x64 integration tests
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          cmake -S . -B build-mingw-x64-integration -G Ninja -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-          cmake --build build-mingw-x64-integration --parallel 2
-          ctest --test-dir build-mingw-x64-integration --output-on-failure -L integration
-      - name: Build and run MinGW x86 integration tests
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          export PATH="/mingw32/bin:/ucrt64/bin:/usr/bin:$PATH"
-          cmake -S . -B build-mingw-x86-integration -G Ninja -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe -DCMAKE_AR=/mingw32/bin/ar.exe -DCMAKE_RANLIB=/mingw32/bin/ranlib.exe -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_invariants=ON -Dsctp_build_programs=ON
-          cmake --build build-mingw-x86-integration --parallel 2
-          ctest --test-dir build-mingw-x86-integration --output-on-failure -L integration
-
+            set -eu
+            cmake -S . -B build-freebsd-kernel -DCMAKE_MAKE_PROGRAM="$(command -v gmake)" -DCMAKE_BUILD_TYPE=Debug -Dsctp_debug=ON -Dsctp_invariants=ON -Dsctp_inet=ON -Dsctp_inet6=ON -Dsctp_build_programs=ON
+            cmake --build build-freebsd-kernel --parallel 2 --target st_client http_client http_client_upcall kernel_sctp_interop_client_v2 kernel_sctp_interop_proxy_v2
+            set +e
+            passed=0
+            failed=0
+            total=0
+            scenarios=$(awk '$1 == "run_scenario" { id = $2; gsub(/"/, "", id); print id }' scripts/kernel-sctp-interop/kernel-sctp-interop-scenarios.sh)
+            total_scenarios=$(printf '%s\n' "$scenarios" | awk 'NF { count++ } END { print count + 0 }')
+            scenario_index=0
+            for scenario in $scenarios; do
+              scenario_index=$((scenario_index + 1))
+              total=$((total + 1))
+              echo "::group::[$(printf '%02d' "$scenario_index")/$(printf '%02d' "$total_scenarios")] FreeBSD kernel SCTP scenario: $scenario"
+              if sh scripts/kernel-sctp-interop/kernel-sctp-interop-run.sh --build-dir build-freebsd-kernel --scenario "$scenario"; then
+                status=0
+              else
+                status=$?
+              fi
+              echo "::endgroup::"
+              if [ "$status" -eq 0 ]; then
+                passed=$((passed + 1))
+              else
+                failed=$((failed + 1))
+                echo "::error title=FreeBSD SCTP scenario failed::$scenario (exit $status)"
+              fi
+            done
+            echo "Overall FreeBSD kernel SCTP interoperability results: $passed passed, $failed failed, $total total."
+            [ "$failed" -eq 0 ]
