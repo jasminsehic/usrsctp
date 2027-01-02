@@ -39,7 +39,7 @@ jobs:
           '
 
   macos:
-    name: macOS - Meson configure and compile
+    name: MacOS 26 - Meson configure and compile
     runs-on: macos-latest
     timeout-minutes: 90
     steps:

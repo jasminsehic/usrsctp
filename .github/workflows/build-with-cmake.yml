@@ -28,7 +28,7 @@ jobs:
           '
 
   apple-sdk:
-    name: Apple SDK - iOS, tvOS and watchOS
+    name: Apple SDK ${{ matrix.target }} ${{ matrix.deployment }} - CMake feature matrix
     runs-on: macos-latest
     timeout-minutes: 90
     strategy:
@@ -59,7 +59,7 @@ jobs:
           cmake --build "build-${{ matrix.sdk }}" --config Release --target usrsctp
 
   qnx:
-    name: QNX 8.0 - GitHub-hosted QEMU
+    name: QNX 8.0 - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -76,7 +76,7 @@ jobs:
               sh .github/scripts/cmake-feature-matrix.sh build standard-6 make
  
   freebsd:
-    name: FreeBSD - CMake feature matrix
+    name: FreeBSD 15 - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -94,7 +94,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build full-32 gmake
 
   netbsd:
-    name: NetBSD - CMake feature matrix
+    name: NetBSD 10 - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -118,7 +118,7 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   openbsd:
-    name: OpenBSD - CMake feature matrix
+    name: OpenBSD 7.8 - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -138,7 +138,7 @@ jobs:
             find . -name 'core' -o -name 'core.*'
 
   dragonflybsd:
-    name: DragonFlyBSD - CMake feature matrix
+    name: DragonFlyBSD 6 - CMake feature matrix
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -156,7 +156,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build standard-6 gmake
 
   raspbian-arm:
-    name: Raspberry Pi OS - CMake feature matrix (ARMv7 QEMU)
+    name: Raspberry Pi OS ARMv7 - CMake feature matrix
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     steps:
@@ -175,7 +175,7 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh build standard-6 make
 
   openindiana:
-    name: OpenIndiana - CMake feature matrix
+    name: OpenIndiana 2026.04 - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -193,7 +193,7 @@ jobs:
             sh .github/scripts/cmake-feature-matrix.sh build standard-6 gmake
 
   gnu-hurd:
-    name: GNU Hurd - CMake feature matrix
+    name: GNU Hurd 2025 - CMake feature matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -215,7 +215,7 @@ jobs:
             CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh build standard-6 make
 
   windows:
-    name: Windows - MSVC, NMake and MinGW build compatibility (x86/x64)
+    name: Windows 2022 - MSVC, NMake and MinGW build compatibility (x86/x64)
     runs-on: windows-2022
     timeout-minutes: 240
     steps:
@@ -309,7 +309,7 @@ jobs:
           sh .github/scripts/cmake-feature-matrix.sh build standard-6
 
   build:
-    name: ${{ matrix.platform }} - CMake full feature matrix
+    name: ${{ matrix.platform == 'ubuntu-latest' && 'Ubuntu 24.04' || matrix.platform == 'macos-latest' && 'MacOS 26' || 'Windows 2022' }} - CMake feature matrix
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 240
     strategy:

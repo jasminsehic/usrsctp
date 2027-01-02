@@ -28,7 +28,7 @@ jobs:
           '
 
   qnx:
-    name: QNX 8.0 - CTest smoke and regression suite (GitHub-hosted QEMU)
+    name: QNX 8.0 - CTest smoke and regression suite
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -61,7 +61,7 @@ jobs:
         run: CMAKE_BUILD_TYPE=RelWithDebInfo BUILD_ROOT=build-cmake-relwithdebinfo TEST_TIMEOUT_SECONDS=1800 sh .github/scripts/cmake-feature-matrix.sh matrix-test standard-6 make
 
   macos:
-    name: macOS - CTest smoke and regression matrix
+    name: MacOS 26 - CTest smoke and regression matrix
     runs-on: macos-latest
     timeout-minutes: 180
     steps:
@@ -156,7 +156,7 @@ jobs:
             CMAKE_BUILD_TYPE=Release CLEAN_BUILD_DIRS=1 sh .github/scripts/cmake-feature-matrix.sh test standard-6 make
 
   openindiana:
-    name: OpenIndiana - CTest smoke and regression matrix
+    name: OpenIndiana 2026.04 - CTest smoke and regression matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -205,7 +205,7 @@ jobs:
           run: CFLAGS="-D_GNU_SOURCE -pthread" sh .github/scripts/cmake-feature-matrix.sh test standard-6 make
 
   windows-msvc:
-    name: Windows - MSVC CMake smoke tests
+    name: Windows 2022 - MSVC CMake smoke tests
     runs-on: windows-2022
     timeout-minutes: 180
     steps:
@@ -249,7 +249,7 @@ jobs:
           ctest --test-dir build-msvc-x86 -C Debug --output-on-failure -LE integration
 
   windows-mingw:
-    name: Windows - MinGW CMake smoke and regression tests
+    name: Windows 2022 - MinGW CMake smoke and regression tests
     runs-on: windows-2022
     timeout-minutes: 240
     steps:
