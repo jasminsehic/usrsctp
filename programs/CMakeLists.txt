@@ -145,6 +145,21 @@ list(APPEND check_programs
 	tsctp_upcall.c
 )
 
+# Parallel kernel SCTP interoperability harness. Keep these targets and sources
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+   CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+	add_executable(kernel_sctp_interop_client_v2
+		kernel-sctp-interop/sctp_interop_client.c
+		programs_helper.c
+	)
+	target_include_directories(kernel_sctp_interop_client_v2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+	target_link_libraries(kernel_sctp_interop_client_v2 "usrsctp" ${CMAKE_THREAD_LIBS_INIT})
+
+	add_executable(kernel_sctp_interop_proxy_v2
+		kernel-sctp-interop/sctp_interop_proxy.c
+	)
+endif()
+
 # These AF_CONN regression tests do not require POSIX threads.
 list(APPEND check_programs test_reset_unordered.c)
 list(APPEND check_programs test_reset_multiple.c)

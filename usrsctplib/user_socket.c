@@ -3157,6 +3157,11 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 #else
 	struct iovec send_iovec[MAXLEN_MBUF_CHAIN];
 	struct msghdr msg_hdr;
+#if defined(__linux__) && defined(IP_PKTINFO)
+	char control[CMSG_SPACE(sizeof(struct in_pktinfo))];
+#elif defined(__FreeBSD__) && defined(IP_SENDSRCADDR)
+	char control[CMSG_SPACE(sizeof(struct in_addr))];
+#endif
 #endif
 	int use_udp_tunneling;
 
@@ -3240,6 +3245,49 @@ sctp_userspace_ip_output(int *result, struct mbuf *o_pak,
 	msg_hdr.msg_iovlen = iovcnt;
 	msg_hdr.msg_control = NULL;
 	msg_hdr.msg_controllen = 0;
+#if defined(__FreeBSD__) && defined(IP_SENDSRCADDR)
+	/*
+	 * Keep the outer UDP source aligned with the encapsulated SCTP source
+	 * for loopback-to-loopback traffic. Do not override source selection for
+	 * non-loopback traffic, where the selected address may be on another
+	 * interface.
+	 */
+	/* 0xff000000U masks the first IPv4 octet, matching the 127/8 loopback range. */
+	if (((ntohl(ip->ip_src.s_addr) & 0xff000000U) == 0x7f000000U) &&
+	    ((ntohl(dst.sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)) {
+		struct cmsghdr *cmsg;
+		memset(control, 0, sizeof(control));
+		msg_hdr.msg_control = control;
+		msg_hdr.msg_controllen = sizeof(control);
+		cmsg = CMSG_FIRSTHDR(&msg_hdr);
+		cmsg->cmsg_level = IPPROTO_IP;
+		cmsg->cmsg_type = IP_SENDSRCADDR;
+		cmsg->cmsg_len = CMSG_LEN(sizeof(struct in_addr));
+		memcpy(CMSG_DATA(cmsg), &ip->ip_src, sizeof(struct in_addr));
+	}
+#elif defined(__linux__) && defined(IP_PKTINFO)
+	/*
+	 * Linux otherwise chooses the primary loopback address for the shared
+	 * UDP encapsulation socket, even when SCTP is transmitting on a secondary
+	 * local address. Preserve the SCTP source address in the outer UDP tuple.
+	 */
+	/* 0xff000000U masks the first IPv4 octet, matching the 127/8 loopback range. */
+	if (((ntohl(ip->ip_src.s_addr) & 0xff000000U) == 0x7f000000U) &&
+	    ((ntohl(dst.sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)) {
+		struct cmsghdr *cmsg;
+		struct in_pktinfo pktinfo;
+		memset(control, 0, sizeof(control));
+		memset(&pktinfo, 0, sizeof(pktinfo));
+		pktinfo.ipi_spec_dst = ip->ip_src;
+		msg_hdr.msg_control = control;
+		msg_hdr.msg_controllen = sizeof(control);
+		cmsg = CMSG_FIRSTHDR(&msg_hdr);
+		cmsg->cmsg_level = IPPROTO_IP;
+		cmsg->cmsg_type = IP_PKTINFO;
+		cmsg->cmsg_len = CMSG_LEN(sizeof(pktinfo));
+		memcpy(CMSG_DATA(cmsg), &pktinfo, sizeof(pktinfo));
+	}
+#endif
 	msg_hdr.msg_flags = 0;
 
 	if ((!use_udp_tunneling) && (SCTP_BASE_VAR(userspace_rawsctp) != -1)) {

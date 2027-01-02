@@ -86,3 +86,6 @@ callgrind.out*
 
 # cmake build
 /build
+
+# Parallel kernel SCTP interoperability results
+/interop-results/

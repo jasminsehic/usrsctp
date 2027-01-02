@@ -2,6 +2,9 @@ name: CIFuzz
 
 on:
   pull_request:
+    branches-ignore:
+      - release/0.9.6.0-candidate-upstream
+      - test/freebsd-kernel-sctp-interoperability
   workflow_dispatch:
 permissions:
   contents: read
