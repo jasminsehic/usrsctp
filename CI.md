@@ -8,7 +8,7 @@ The workflow files and CMake test registrations remain the source of truth for e
 
 - **CMake is the primary build-and-test path.** Its shared feature-matrix script is used by the main platform builds and CTest workflows.
 - **Autotools and Meson provide additional build-system coverage.** They verify configure and compile paths; the main regression and integration test suites are driven through CMake/CTest.
-- **CTest separates smoke, regression, full registered-suite, and local integration tests** using labels.
+- **CTest separates smoke, regression and full registered-suite checks** using labels; kernel interoperability has a dedicated workflow.
 - **CIFuzz and sanitizer jobs provide focused runtime analysis** outside the platform build matrix.
 - **ABI checking and static-analysis workflows** cover compatibility and source-level defect classes that ordinary compilation and tests may not detect.
 
@@ -19,20 +19,18 @@ The workflows use native GitHub-hosted runners where available and virtual machi
 | Platform group | Environments represented | Main CI coverage |
 | --- | --- | --- |
 | Linux | Ubuntu 24.04; Debian 14 (Forky) | Full CMake matrix on Ubuntu; standard CMake profile on Debian; Autotools, Meson, CTest, integration, fuzzing and analysis jobs as defined by their workflows. |
-| macOS | GitHub-hosted macOS runner | Full CMake build matrix; CMake/CTest smoke and registered-suite checks; Autotools and Meson builds; local SCTP integration tests. |
+| macOS | GitHub-hosted macOS runner | Full CMake build matrix; CMake/CTest smoke and registered-suite checks; Autotools and Meson builds. |
 | Windows | Windows Server 2022 / Windows runner; MSVC, NMake and MinGW x86/x64 | Full CMake matrix on the general Windows runner; dedicated MSVC and NMake builds; MinGW x86/x64 builds and CTest coverage. |
 | Apple SDKs | iOS, tvOS and watchOS SDKs, arm64 | Dedicated Xcode/CMake library cross-builds. These are compile checks, not runtime tests on Apple devices. |
 | FreeBSD | FreeBSD 15 VM | Full CMake feature matrix, plus Autotools, Meson, CTest and integration coverage. |
-| NetBSD | NetBSD 10 VM | Standard CMake profile, Autotools, CTest and integration coverage. |
-| OpenBSD | OpenBSD 7.8 VM | Standard CMake profile, Autotools, CTest and integration coverage. |
-| DragonFlyBSD | DragonFlyBSD 6 VM | Standard CMake profile, Autotools, CTest and integration coverage. |
-| Solaris family | OpenIndiana VM and Solaris 11.4 VM | Standard CMake profile, Autotools, CTest and integration coverage. |
+| NetBSD | NetBSD 10 VM | Standard CMake profile, Autotools and CTest coverage. |
+| OpenBSD | OpenBSD 7.8 VM | Standard CMake profile, Autotools and CTest coverage. |
+| DragonFlyBSD | DragonFlyBSD 6 VM | Standard CMake profile, Autotools and CTest coverage. |
+| Solaris family | OpenIndiana VM and Solaris 11.4 VM | Standard CMake profile, Autotools and CTest coverage. |
 | GNU Hurd | GNU Hurd 2025 x86_64 VM | Standard CMake profile, Autotools and CTest coverage. |
-| ARM Linux | Raspberry Pi OS 32-bit ARMv7 environment | Standard CMake profile, Autotools, CTest and integration coverage under emulation. |
+| ARM Linux | Raspberry Pi OS 32-bit ARMv7 environment | Standard CMake profile, Autotools and CTest coverage under emulation. |
 | Nintendo Switch | DevkitPro toolchain / Switch test environment | IPv4-only CMake library configurations and dedicated CTest smoke/regression execution on the target test environment. |
 | QNX | QNX 8.0 hosted QEMU environment | CMake build and CTest jobs run the standard-6 profile using the encrypted QNX SDK cache. |
-
-A VM or emulator job establishes coverage in that configured environment; it is not equivalent to qualification on every hardware model or deployment configuration. Likewise, a successful library build is not evidence that the complete runtime test suite ran on that target.
 
 ## Build systems and workflows
 
@@ -91,13 +89,13 @@ CTest is the common test runner for the CMake-based test workflows. Tests are re
 
 The set of tests that can execute varies by operating system, toolchain and available facilities. Platform-specific exclusions in test registration should be read as explicit coverage boundaries, not as evidence that a test passed on that platform.
 
-### Local SCTP integration tests
+### Kernel SCTP interoperability tests
 
-[test-integration.yml](.github/workflows/test-integration.yml) runs the CTest `integration` label. These tests exercise local SCTP client/server communication rather than only testing individual library or API behaviours.
+[test-integration.yml](.github/workflows/test-integration.yml) runs the kernel SCTP interoperability test harness. It tests communication between the usrsctp userland stack and the native SCTP implementation provided by the operating system kernel, rather than testing communication between two usrsctp applications.
 
-The shared script uses one Debug configuration with SCTP debug and invariants enabled and both IPv4 and IPv6 enabled. The workflow covers Ubuntu, Debian, macOS, FreeBSD, NetBSD, OpenBSD, DragonFlyBSD, Raspberry Pi OS ARMv7, OpenIndiana, Solaris, and Windows through MSVC and MinGW x86/x64 jobs.
+The harness uses dedicated client, server, and proxy programs, with shell scripts to configure and execute the test scenarios. It runs a 27-scenario matrix on Ubuntu and FreeBSD, covering IPv4 and IPv6 interoperability and the supported SCTP behaviours exercised by the individual scenarios.
 
-Integration tests are kept separate from the smoke/regression matrix so that their longer runtime and process-level behaviour do not inflate every feature-matrix configuration.
+Each scenario runs independently, with its own setup, execution, and diagnostic output. The workflow continues through the complete scenario matrix when an individual scenario fails, then reports aggregate results for the platform. This provides coverage against independent kernel SCTP implementations and helps identify interoperability regressions that local usrsctp-to-usrsctp tests cannot detect.
 
 ## Fuzzing and concurrency analysis
 
@@ -148,18 +146,3 @@ Most build and test workflows run for pull requests, pushes to `master` and `rel
 - Each workflow defines its own concurrency group and cancellation behaviour.
 
 For a particular check, use the corresponding workflow file linked above to confirm its trigger, platform, profile, test labels and exclusions. A green build job means that job's configured build completed; it should not be interpreted as a pass of CTest, integration tests, fuzzing or static analysis unless those checks ran as part of that job.
-
-## Scope and limitations
-
-This matrix aims to combine broad compile portability with focused, repeatable runtime validation without running every expensive test on every feature combination and every operating system.
-
-It does not claim:
-
-- that every SCTP feature combination is built on every platform;
-- that every registered test runs on every operating system;
-- that Apple SDK cross-builds are runtime tests;
-- that emulated ARM, VM-based BSD/Solaris, or hosted QNX jobs qualify physical hardware;
-- that bounded CIFuzz runs replace continuous fuzzing; or
-- that a successful build alone establishes production support for every deployment.
-
-The exact supported combinations are defined by the workflow and test-registration code at the branch revision being evaluated. CI results should be interpreted against those definitions.
