@@ -47,6 +47,7 @@
 #include <sys/time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <errno.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -259,7 +260,7 @@ conn_output(void *addr, void *buf, size_t length, uint8_t tos, uint8_t set_df)
 int
 main(int argc, char *argv[])
 {
-	struct sockaddr_in sin;
+	struct addrinfo hints, *local_address = NULL, *remote_address = NULL;
 	struct sockaddr_conn sconn;
 #ifdef _WIN32
 	SOCKET fd;
@@ -285,60 +286,63 @@ main(int argc, char *argv[])
 	}
 #endif
 	usrsctp_init_nothreads(0, conn_output, debug_printf_stack);
-	/* set up a connected UDP socket */
+	/* Set up a connected UDP socket for either IPv4 or IPv6. */
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_DGRAM;
+	hints.ai_protocol = IPPROTO_UDP;
+	hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
+	if (getaddrinfo(argv[1], argv[2], &hints, &local_address) != 0) {
+		fprintf(stderr, "error: invalid local UDP address or port\n");
+		exit(EXIT_FAILURE);
+	}
+	hints.ai_family = local_address->ai_family;
+	if (getaddrinfo(argv[3], argv[4], &hints, &remote_address) != 0) {
+		fprintf(stderr, "error: invalid remote UDP address or port\n");
+		freeaddrinfo(local_address);
+		exit(EXIT_FAILURE);
+	}
 #ifdef _WIN32
-	if ((fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) == INVALID_SOCKET) {
+	if ((fd = socket(local_address->ai_family, SOCK_DGRAM, IPPROTO_UDP)) == INVALID_SOCKET) {
 		printf("socket() failed with error: %d\n", WSAGetLastError());
+		freeaddrinfo(remote_address);
+		freeaddrinfo(local_address);
 		exit(EXIT_FAILURE);
 	}
-#else
-	if ((fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
-		perror("socket");
-		exit(EXIT_FAILURE);
-	}
-#endif
-	memset(&sin, 0, sizeof(struct sockaddr_in));
-	sin.sin_family = AF_INET;
-#ifdef HAVE_SIN_LEN
-	sin.sin_len = sizeof(struct sockaddr_in);
-#endif
-	sin.sin_port = htons(atoi(argv[2]));
-	if (!inet_pton(AF_INET, argv[1], &sin.sin_addr.s_addr)){
-		printf("error: invalid address\n");
-		exit(EXIT_FAILURE);
-	}
-#ifdef _WIN32
-	if (bind(fd, (struct sockaddr *)&sin, sizeof(struct sockaddr_in)) == SOCKET_ERROR) {
+	if (bind(fd, local_address->ai_addr, (int)local_address->ai_addrlen) == SOCKET_ERROR) {
 		printf("bind() failed with error: %d\n", WSAGetLastError());
+		freeaddrinfo(remote_address);
+		freeaddrinfo(local_address);
 		exit(EXIT_FAILURE);
 	}
-#else
-	if (bind(fd, (struct sockaddr *)&sin, sizeof(struct sockaddr_in)) < 0) {
-		perror("bind");
-		exit(EXIT_FAILURE);
-	}
-#endif
-	memset(&sin, 0, sizeof(struct sockaddr_in));
-	sin.sin_family = AF_INET;
-#ifdef HAVE_SIN_LEN
-	sin.sin_len = sizeof(struct sockaddr_in);
-#endif
-	sin.sin_port = htons(atoi(argv[4]));
-	if (!inet_pton(AF_INET, argv[3], &sin.sin_addr.s_addr)){
-		printf("error: invalid address\n");
-		exit(EXIT_FAILURE);
-	}
-#ifdef _WIN32
-	if (connect(fd, (struct sockaddr *)&sin, sizeof(struct sockaddr_in)) == SOCKET_ERROR) {
+	if (connect(fd, remote_address->ai_addr, (int)remote_address->ai_addrlen) == SOCKET_ERROR) {
 		printf("connect() failed with error: %d\n", WSAGetLastError());
+		freeaddrinfo(remote_address);
+		freeaddrinfo(local_address);
 		exit(EXIT_FAILURE);
 	}
 #else
-	if (connect(fd, (struct sockaddr *)&sin, sizeof(struct sockaddr_in)) < 0) {
+	if ((fd = socket(local_address->ai_family, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
+		perror("socket");
+		freeaddrinfo(remote_address);
+		freeaddrinfo(local_address);
+		exit(EXIT_FAILURE);
+	}
+	if (bind(fd, local_address->ai_addr, local_address->ai_addrlen) < 0) {
+		perror("bind");
+		freeaddrinfo(remote_address);
+		freeaddrinfo(local_address);
+		exit(EXIT_FAILURE);
+	}
+	if (connect(fd, remote_address->ai_addr, remote_address->ai_addrlen) < 0) {
 		perror("connect");
+		freeaddrinfo(remote_address);
+		freeaddrinfo(local_address);
 		exit(EXIT_FAILURE);
 	}
 #endif
+	freeaddrinfo(remote_address);
+	freeaddrinfo(local_address);
 #ifdef SCTP_DEBUG
 	usrsctp_sysctl_set_sctp_debug_on(SCTP_DEBUG_NONE);
 #endif
